@@ -20,7 +20,7 @@ Phase 2 work: `git diff phase-01-baseline..main`.
 
 ### Issue tracker
 
-GitHub Issues on `14m6d4/sa-phase-02` (not the `upstream` remote). See `docs/agents/issue-tracker.md`.
+GitHub Issues on `14m6d4/sa-phase-02`. See `docs/agents/issue-tracker.md`.
 
 ### Triage labels
 

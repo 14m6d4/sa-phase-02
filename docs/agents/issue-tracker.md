@@ -14,7 +14,7 @@ Issues and specs for this repo live as GitHub issues. Use the `gh` CLI for all o
 - **Apply / remove labels**: `gh issue edit <number> --add-label "..."` / `--remove-label "..."`
 - **Close**: post the explanation with `gh issue comment <number> --body "..."`, then `gh issue close <number>`. On an already-closed issue, `gh issue close --comment` drops the comment and still exits 0.
 
-Issues live in `14m6d4/sa-phase-02` (the `origin` remote). The `upstream` remote (`Lauyrl/ticket`) is the phase 1 team's repo: never file issues there. `gh repo set-default` is pinned to `origin` locally; on a fresh clone, run `gh repo set-default 14m6d4/sa-phase-02` first.
+Issues live in `14m6d4/sa-phase-02` (the `origin` remote). Never file issues into `Lauyrl/ticket`, the phase 1 team's repo. If a clone has more than one remote, run `gh repo set-default 14m6d4/sa-phase-02` first.
 
 Before the first `gh issue create` of a session, check the target with `gh repo view --json nameWithOwner`. If it is not `14m6d4/sa-phase-02`, stop and confirm with the user.
 
