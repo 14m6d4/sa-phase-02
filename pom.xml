@@ -28,6 +28,8 @@
 	</scm>
 	<properties>
 		<java.version>25</java.version>
+		<!-- Windows JVMs in Vietnam report Asia/Saigon, which PostgreSQL 18 rejects -->
+		<argLine>-Duser.timezone=UTC</argLine>
 	</properties>
 	<dependencies>
 		<dependency>
