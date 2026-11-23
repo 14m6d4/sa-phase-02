@@ -53,6 +53,22 @@ _Avoid_: Order item
 The most Seats one Customer may own or claim in one Event, counting Seats of Paid Orders and of the Pending Order. Set per Event.
 _Avoid_: Quota, limit
 
+### On-sale
+
+**Seat Map**:
+The view of an Event's Seats showing which look free. It may lag a little behind: a Seat shown free can already be claimed, and only placing an Order decides.
+_Avoid_: Seat chart, availability
+
+**Gated Event**:
+An Event whose Seats can be ordered only after Admission. An Admin marks an Event as gated for a hot on-sale.
+
+**Waiting Room**:
+The line Customers join to buy Seats of a Gated Event. Those who join before the sale opens get a random place; later arrivals line up in order of arrival. One place per Customer per Event.
+_Avoid_: Queue, lobby
+
+**Admission**:
+The permission, handed out from the Waiting Room at a fixed pace, for one Customer to place an Order for one Gated Event within a short time.
+
 ### People
 
 **Customer**:
