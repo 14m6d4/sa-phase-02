@@ -1,7 +1,7 @@
 # Hot on-sale patterns: waiting rooms, load leveling, reservations, idempotency, anti-bot
 
 Research ticket: [#6](https://github.com/14m6d4/sa-phase-02/issues/6) (map: [#1](https://github.com/14m6d4/sa-phase-02/issues/1)).
-Sources were read on 2026-11-23. Claims marked **[uncertain]** are inferences or could not be confirmed from a primary source.
+Vietnamese: [hot-on-sale-patterns.vi.md](hot-on-sale-patterns.vi.md). Sources were read on 2026-11-23. Claims marked **[uncertain]** are inferences or could not be confirmed from a primary source.
 
 ## Answer in brief
 
