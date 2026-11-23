@@ -12,8 +12,10 @@ Phase 2 work: `git diff phase-01-baseline..main`.
 # Conventions
 
 - Commits follow Conventional Commits: `<type>[scope][!]: <description>`.
-- Docs are English only (`X.md`) for now. Vietnamese translations (`X.vi.md`,
-  full diacritics, technical terms stay as is) will be added after phase 2.
+- Docs are English only (`X.md`) while building. Vietnamese translations
+  (`X.vi.md`, full diacritics, technical terms stay as is) of the main docs
+  (README, improvement report, ADRs) are added after implementation, before
+  the submission deadline.
 - Build and test: `./mvnw clean verify` (needs Postgres, see `docker-compose.yml`).
 
 ## Agent skills
