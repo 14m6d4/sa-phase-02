@@ -1,28 +1,43 @@
+# Whole system under test. Each container is pinned to a cpuset; the homelab run script
+# overrides the *_CPUS variables with the split it reports alongside every result.
 services:
-  backend:
-    build: .
+  gateway:
+    image: nginx:1.29-alpine
+    cpuset: ${GATEWAY_CPUS:-0}
     ports:
       - "8080:8080"
+    volumes:
+      - ./gateway/nginx.conf:/etc/nginx/nginx.conf:ro
+    depends_on:
+      - sales
+
+  sales:
+    build:
+      context: .
+      args:
+        SERVICE: sales
+    cpuset: ${SALES_CPUS:-1-2}
     environment:
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/ticket
-      SPRING_DATASOURCE_USERNAME: ticket
-      SPRING_DATASOURCE_PASSWORD: 123
     depends_on:
       postgres:
         condition: service_healthy
 
   postgres:
     image: postgres:18
+    cpuset: ${POSTGRES_CPUS:-3}
+    command: ["postgres", "-c", "shared_preload_libraries=pg_stat_statements"]
     environment:
       POSTGRES_DB: ticket
-      POSTGRES_USER: ticket
-      POSTGRES_PASSWORD: 123
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
     ports:
       - "5432:5432"
     volumes:
+      - ./deploy/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
       - postgres-data:/var/lib/postgresql
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ticket -d ticket"] # check if postgres is ready to accept connections
+      test: ["CMD-SHELL", "pg_isready -U postgres -d ticket"]
       interval: 3s
       timeout: 3s
       retries: 20

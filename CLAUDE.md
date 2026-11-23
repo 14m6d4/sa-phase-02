@@ -1,3 +1,7 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
 # Context
 
 This repo is phase 2 of a course project: our team is improving an event
@@ -7,7 +11,61 @@ point, not the style reference: when changing or adding code, follow the
 conventions in this file and do not copy existing patterns just because they
 are already there.
 
-Phase 2 work: `git diff phase-01-baseline..main`.
+Phase 2 work: `git diff phase-01-baseline..main`. Phase 1 docs are archived
+as-is in `docs/archive/phase-1/`; the baseline code lives only at the tag.
+
+Every design decision is the resolution comment of a closed child ticket of
+the map issue "Phase 2: plan the quality improvements of the ticketing system"
+(#1); its body indexes them. Read the ticket before changing what it decided.
+Implementation work is tracked as sub-issues of "Phase 2 implementation" (#24).
+
+# Commands
+
+JDK 25 is required: `./mvnw` uses `JAVA_HOME`. Docker is required for tests
+(Testcontainers starts PostgreSQL 18).
+
+- Build and test everything: `./mvnw clean verify`
+- One module: `./mvnw -pl sales -am verify`
+- One test: `./mvnw -pl sales -am test -Dtest=PlaceOrderTest -Dsurefire.failIfNoSpecifiedTests=false`
+- Whole system: `docker compose up -d --build --wait`, then `bash deploy/smoke.sh`
+  places one Order through the gateway (CI runs the same). `docker compose down -v` wipes data.
+- Load tests compare baseline and phase 2 with the same scripts: `loadtest/README.md`.
+
+# Architecture
+
+Microservices split by quality-attribute driver, one Maven module per service,
+one image per service (`Dockerfile` with `--build-arg SERVICE=<module>`):
+
+- **sales** owns every write (Event, Seat, Order, Ticket). PostgreSQL is the
+  arbiter of Seat ownership: integrity lives in constraints, partial unique
+  indexes and conditional `UPDATE ... WHERE` statements written by hand with
+  `JdbcClient` (no JPA, ADR 0001). The exact claim, expiry and payment rules
+  are the resolution of "Specify how a Seat claim is enforced in the database"
+  (#23); match it statement for statement.
+- **identity**, **catalogue** (CQRS read side fed by a sales outbox via Kafka),
+  **waiting-room**, **payment-stub**, plus the libraries **common-security** and
+  **events**, start as placeholder poms filled in by their owners.
+- **gateway** is Nginx (`gateway/nginx.conf`), not a Maven module: a new
+  endpoint is reachable only once its route is added there.
+
+Rules that span services:
+
+- **Hexagonal per service.** `..domain..` is plain Java; Spring, Jakarta and
+  adapters stay in `..adapter..` and use cases are wired as beans in
+  `adapter/Wiring`. `ArchitectureTest` fails the build otherwise.
+- **Schema-per-service.** One PostgreSQL; each service logs in as its own role
+  and owns one schema (`deploy/postgres/init.sql`, `spring.datasource.hikari.schema`,
+  `spring.flyway.schemas`). A service reads another's data only through its API or events.
+- **Public API** keeps the baseline's paths and payloads, except that an Order
+  claims all its Seats in one request (`POST /api/v1/orders {eventId, seatIds}`);
+  there is no hold endpoint.
+- Until identity ships token verification, sales takes the Customer from the
+  `X-Customer-Id` header.
+- Every container in `docker-compose.yml` is pinned with `cpuset: ${<NAME>_CPUS:-...}`;
+  a new service gets its own variable, since the homelab runs report the split.
+
+Domain terms (Order, Hold, Seat Cap, Gated Event, ...) are defined in
+`GLOSSARY.md`; use them in code and docs.
 
 # Conventions
 
@@ -18,8 +76,8 @@ Phase 2 work: `git diff phase-01-baseline..main`.
   (`X.vi.md`, full diacritics, technical terms stay as is) of the main docs
   (README, improvement report, ADRs) are added after implementation, before
   the submission deadline.
-- Build and test: `./mvnw clean verify` (needs Docker: tests start
-  PostgreSQL with Testcontainers).
+- Mark a deliberate shortcut with a `ponytail:` comment naming the slice that
+  replaces it.
 
 ## Agent skills
 

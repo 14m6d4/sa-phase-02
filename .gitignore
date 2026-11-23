@@ -32,11 +32,6 @@ build/
 ### VS Code ###
 .vscode/
 
-src/test/java/com/example/ticket/EventsIntegrationTest.java
-src/test/resources/*
-
-api_endpoints.md
-
 ### Load-test output ###
 loadtest/results/
 __pycache__/
