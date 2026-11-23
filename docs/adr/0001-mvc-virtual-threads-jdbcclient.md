@@ -11,8 +11,9 @@ would also force a rewrite onto R2DBC and drop JDBC Flyway.
 
 ## Considered Options
 
-- **JPA/Hibernate, as in phase 1**: rejected for the reasons above. Phase 1's `@Version` and
-  read-then-write patterns are the races this phase fixes.
+- **JPA/Hibernate, as in phase 1**: rejected for the reasons above. Phase 1's JPA services read
+  an entity, check its state in Java and save it back, with no lock or version. That pattern is
+  behind the races I1 to I5 that this phase fixes.
 - **WebFlux + R2DBC**: rejected. More complexity with no throughput gain against a fixed pool.
 - **Quarkus / Micronaut / Helidon**: rejected. Deployability has no target, and every library in
   the stack integrates with Spring.
