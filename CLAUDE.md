@@ -18,7 +18,8 @@ Phase 2 work: `git diff phase-01-baseline..main`.
   (`X.vi.md`, full diacritics, technical terms stay as is) of the main docs
   (README, improvement report, ADRs) are added after implementation, before
   the submission deadline.
-- Build and test: `./mvnw clean verify` (needs Postgres, see `docker-compose.yml`).
+- Build and test: `./mvnw clean verify` (needs Docker: tests start
+  PostgreSQL with Testcontainers).
 
 ## Agent skills
 
