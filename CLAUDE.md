@@ -12,6 +12,20 @@ Phase 2 work: `git diff phase-01-baseline..main`.
 # Conventions
 
 - Commits follow Conventional Commits: `<type>[scope][!]: <description>`.
-- Docs are bilingual: English in `X.md`, Vietnamese translation in `X.vi.md`
-  (full diacritics, technical terms stay as is). Update both in the same change.
+- Docs are English only (`X.md`) for now. Vietnamese translations (`X.vi.md`,
+  full diacritics, technical terms stay as is) will be added after phase 2.
 - Build and test: `./mvnw clean verify` (needs Postgres, see `docker-compose.yml`).
+
+## Agent skills
+
+### Issue tracker
+
+GitHub Issues on `14m6d4/sa-phase-02` (not the `upstream` remote). See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+Default five-role vocabulary (`needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`). See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context: `GLOSSARY.md` + `docs/adr/` at the repo root. See `docs/agents/domain.md`.
