@@ -1,0 +1,7 @@
+# Local load-test overrides for the repo's docker-compose.yml: preloads pg_stat_statements
+# (footprint.py and the SQL telemetry need it). Point the first -f at any checkout of the
+# service, e.g. a worktree of phase-01-baseline:
+#   docker compose -p loadtest -f <checkout>/docker-compose.yml -f loadtest/compose.yml up -d --build
+services:
+  postgres:
+    command: ["postgres", "-c", "shared_preload_libraries=pg_stat_statements"]

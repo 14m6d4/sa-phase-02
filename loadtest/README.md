@@ -1,0 +1,106 @@
+# Load-test harness
+
+k6 scripts, seed data, SQL checks and a Kaggle notebook that measure the ticketing service, so the
+phase 1 baseline (tag `phase-01-baseline`) and phase 2 can be compared with the same scripts. Ported
+from the phase 1 team's harness of [se-phase-01](https://github.com/14m6d4/se-phase-01).
+
+Measured runs happen on Kaggle (`kaggle.ipynb`); a local run checks that the scripts work.
+
+## What it runs
+
+| Script | What it measures |
+| --- | --- |
+| `k6/browse.js` | event list page and one 1,000-seat map per iteration |
+| `k6/book.js` | hold → order → pay on a fresh seat per iteration |
+| `k6/contention.js` | every VU holds one of the same ten seats; 409 is expected |
+| `k6/login.js` | logins (BCrypt) |
+| `k6/hot-sale.js` | spike on one 5,000-seat event: 80% view the map, 20% buy, 10% of buyers abandon; end-to-end time per buyer, goodput, sell-out time |
+| `k6/race.js` | `RACE=I1..I5`: the data-integrity findings of `docs/phase-1-findings.md`, 100 rounds of concurrent requests each |
+| `sql/invariants.sql` | what PostgreSQL kept for the events matching `-v events=<LIKE pattern>`: seats sold twice, orphan orders or holds, per-user caps, holds on events not on sale |
+| `sql/hot-sale.sql` | a hot-sale event's seats sold, unsold, holds left active and stale PENDING orders (`-v event_id=<id>`) |
+| `footprint.py` | at no load: seat-map bytes on the wire, SQL statements per request |
+| `report.py` | judges results (`test_report.py` checks it) |
+
+The four stepped scenarios follow the method of se-phase-01 ADR 0007: the rate doubles from 50
+iterations/s, each step holds for 60 s, and a step breaks on p95 > 200 ms, > 1% failed requests,
+< 99% checks, dropped iterations or < 95% of the target rate; the midpoint between the last step that
+held and the first that broke is then tried. Hot sale and races have no break criterion: the report
+prints their numbers and verdicts.
+
+`seed.sql` creates Customers `loadtest-<n>@loadtest.local` (n = 1..12000, password
+`loadtest-password`) in blocks per scenario (1..2000 book and login, 2001..4000 contention,
+4001..10000 hot sale, 10001..11999 races, 12000 footprint) and named events for each scenario. It
+expects a fresh database and is not idempotent. Each contention step, hot-sale run (`RUN=1..4`) and
+race seat is used once; reseed for more.
+
+## Kaggle run
+
+One-time setup:
+
+1. A Kaggle account with a verified phone (Internet access needs it).
+2. A GitHub fine-grained token with read-only *Contents* access to this repository.
+3. New Notebook → File → Import Notebook → `loadtest/kaggle.ipynb`. Settings → Internet on.
+   Add-ons → Secrets → add the token as `GITHUB_TOKEN` and attach it.
+
+Each run: set the Parameters cell (`SERVICE_REF` is what is measured: `phase-01-baseline` for the
+"before" numbers, `main` or a branch for phase 2; `HARNESS_REF` is the version of these scripts),
+then Save Version → Save & Run All. A full run takes a few hours. Results are in the Output tab
+under `results/`; the last cell prints the report and fails the run if a scenario aborted.
+
+**Instrumentation.** The phase 1 service has no Spring Boot Actuator. When the service's `pom.xml`
+lacks it, the notebook adds `spring-boot-starter-actuator` to that build only, so the telemetry has
+Hikari, Tomcat and GC numbers; `results/env.txt` records `instrumented: True`. Reports quoting the
+baseline must say its numbers come from this instrumented build.
+
+**Hot-sale rate.** `HOT_SALE_RATE = None` uses the highest book rate that held in the same run, so
+the spike is sized to the machine; set a number to compare runs at the same rate.
+
+## Local run
+
+Needs Docker, [k6](https://grafana.com/docs/k6/latest/set-up/install-k6/) v2.3.0 and Python 3. Run
+the service to test from any checkout, for example a worktree of the baseline:
+
+```sh
+git worktree add ../baseline phase-01-baseline
+docker compose -p loadtest -f ../baseline/docker-compose.yml -f loadtest/compose.yml up -d --build
+PSQL="docker compose -p loadtest -f ../baseline/docker-compose.yml exec -T postgres psql -U ticket -d ticket"
+$PSQL -v ON_ERROR_STOP=1 -q < loadtest/seed.sql
+```
+
+`loadtest/compose.yml` preloads `pg_stat_statements`. Then, from the repository root (k6 opens a
+relative `TOKENS_FILE` from the script's directory, so pass an absolute path):
+
+```sh
+mkdir -p loadtest/results/{browse,book,hot-sale,race/I1}
+k6 run -e COUNT=200 -e TOKENS_FILE=$PWD/loadtest/results/tokens-book.json loadtest/k6/tokens.js
+k6 run -e RATE=20 -e DURATION=10s -e RESULTS_DIR=loadtest/results/browse loadtest/k6/browse.js
+k6 run -e RATE=20 -e DURATION=10s -e TOKENS_FILE=$PWD/loadtest/results/tokens-book.json \
+  -e RESULTS_DIR=loadtest/results/book loadtest/k6/book.js
+python3 loadtest/report.py loadtest/results/book/summary.json
+
+k6 run -e COUNT=200 -e FIRST=10001 -e TOKENS_FILE=$PWD/loadtest/results/tokens-race.json loadtest/k6/tokens.js
+k6 run -e RACE=I1 -e TOKENS_FILE=$PWD/loadtest/results/tokens-race.json \
+  -e RESULTS_DIR=loadtest/results/race/I1 loadtest/k6/race.js
+$PSQL -v events='Loadtest Race I1' < loadtest/sql/invariants.sql
+
+k6 run -e COUNT=2000 -e FIRST=4001 -e TOKENS_FILE=$PWD/loadtest/results/tokens-hot.json loadtest/k6/tokens.js
+k6 run -e RATE=30 -e DURATION=30s -e RUN=1 -e TOKENS_FILE=$PWD/loadtest/results/tokens-hot.json \
+  -e RESULTS_DIR=loadtest/results/hot-sale loadtest/k6/hot-sale.js
+$PSQL -v event_id=<eventId from loadtest/results/hot-sale/hot-sale.json> < loadtest/sql/hot-sale.sql
+
+PSQL="$PSQL" python3 loadtest/footprint.py
+python3 loadtest/test_report.py
+```
+
+`docker compose -p loadtest -f ../baseline/docker-compose.yml down -v` removes the stack and its
+data, so the next `seed.sql` starts fresh.
+
+## Reading the results
+
+- Stepped scenarios: the step table, the highest rate that held and the telemetry of the first step
+  that broke.
+- Hot sale: end-to-end p50/p95 per buyer, buyers by outcome (no outcome in 120 s is a failure),
+  goodput (paid orders per second until sell-out), sell-out time and the share of server errors.
+- Races: rounds that broke the rule out of 100, server errors, and the SQL invariant verdict.
+- Server errors include an empty 401 on a request with a valid token: the phase 1 service forwards
+  unhandled exceptions to `/error`, which Spring Security guards, so a 500 reaches the client as 401.
