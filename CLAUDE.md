@@ -12,6 +12,8 @@ Phase 2 work: `git diff phase-01-baseline..main`.
 # Conventions
 
 - Commits follow Conventional Commits: `<type>[scope][!]: <description>`.
+- Changes reach `main` only through a PR; the `build` CI check must pass
+  before merge (enforced by branch protection, admins included).
 - Docs are English only (`X.md`) while building. Vietnamese translations
   (`X.vi.md`, full diacritics, technical terms stay as is) of the main docs
   (README, improvement report, ADRs) are added after implementation, before
