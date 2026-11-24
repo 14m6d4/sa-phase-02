@@ -34,6 +34,21 @@ class JdbcOrders implements Orders {
 	@Override
 	@Transactional
 	public Order place(long customerId, long eventId, List<Long> seatIds) {
+		jdbc.sql("SET LOCAL lock_timeout = '200ms'").update();
+
+		jdbc.sql("""
+				WITH expired AS (
+				    UPDATE orders SET status = 'EXPIRED'
+				    WHERE customer_id = :customer AND event_id = :event AND status = 'PENDING'
+				      AND expires_at + make_interval(secs => :grace) <= now()
+				    RETURNING id)
+				UPDATE seats SET order_id = NULL, claimed_until = NULL
+				WHERE order_id IN (SELECT id FROM expired)""")
+			.param("customer", customerId)
+			.param("event", eventId)
+			.param("grace", grace.toSeconds())
+			.update();
+
 		var created = jdbc.sql("""
 				INSERT INTO orders (customer_id, event_id, status, seat_count, expires_at)
 				SELECT :customer, id, 'PENDING', :count, now() + make_interval(secs => :hold)

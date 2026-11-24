@@ -63,6 +63,22 @@ class PlaceOrderTest {
 	}
 
 	@Test
+	void lapsedPendingOrderStillBlocksDuringGrace() {
+		long first = orderId(order(1, event, seatA));
+		lapse(first, "1 second");
+		assertThat(order(1, event, seatB)).hasStatus(409)
+			.bodyJson().extractingPath("$.orderId").isEqualTo((int) first);
+	}
+
+	@Test
+	void ownPendingOrderPastGraceIsExpiredByTheNextOrder() {
+		long first = orderId(order(1, event, seatA));
+		lapse(first, "1 hour");
+		assertThat(order(1, event, seatA, seatB)).hasStatus(201);
+		assertThat(statusOf(first)).isEqualTo("EXPIRED");
+	}
+
+	@Test
 	void duplicateSeatIsBadRequest() {
 		assertThat(order(1, event, seatA, seatA)).hasStatus(400);
 	}
@@ -78,6 +94,19 @@ class PlaceOrderTest {
 		var result = request.exchange();
 		assertThat(result).hasStatus(201);
 		return Long.parseLong(com.jayway.jsonpath.JsonPath.read(new String(result.getResponse().getContentAsByteArray(), java.nio.charset.StandardCharsets.UTF_8), "$.id").toString());
+	}
+
+	/** Moves the Order's Hold into the past by the given interval, as the clock would. */
+	private void lapse(long orderId, String ago) {
+		jdbc.sql("UPDATE orders SET expires_at = now() - CAST(:ago AS interval) WHERE id = :o")
+			.param("ago", ago).param("o", orderId).update();
+		jdbc.sql("""
+				UPDATE seats SET claimed_until = (SELECT expires_at FROM orders WHERE id = :o) + interval '30 seconds'
+				WHERE order_id = :o""").param("o", orderId).update();
+	}
+
+	private String statusOf(long orderId) {
+		return jdbc.sql("SELECT status FROM orders WHERE id = :o").param("o", orderId).query(String.class).single();
 	}
 
 	private long newEvent(String status) {
