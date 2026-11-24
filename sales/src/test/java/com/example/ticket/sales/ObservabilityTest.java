@@ -44,7 +44,7 @@ class ObservabilityTest {
 
 	@Test
 	void continuesTheGatewayTrace() {
-		assertThat(mvc.post().uri("/api/v1/orders").header("X-Customer-Id", 1)
+		assertThat(mvc.post().uri("/api/v1/orders").header("Authorization", "Bearer " + TestTokens.valid(1))
 			.header("traceparent", "00-" + TRACE + "-" + GATEWAY_SPAN + "-01")
 			.contentType(MediaType.APPLICATION_JSON).content("{\"eventId\":-1,\"seatIds\":[-1]}"))
 			.hasStatus4xxClientError();
@@ -71,7 +71,7 @@ class ObservabilityTest {
 
 	@Test
 	void requestsAreExposedToPrometheus() {
-		mvc.post().uri("/api/v1/orders").header("X-Customer-Id", 1)
+		mvc.post().uri("/api/v1/orders").header("Authorization", "Bearer " + TestTokens.valid(1))
 			.contentType(MediaType.APPLICATION_JSON).content("{\"eventId\":-1,\"seatIds\":[-1]}").exchange();
 		assertThat(mvc.get().uri("/actuator/prometheus")).hasStatusOk()
 			.bodyText().contains("http_server_requests_seconds_bucket{").contains("uri=\"/api/v1/orders\"");

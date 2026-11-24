@@ -1,0 +1,92 @@
+package com.example.ticket.sales;
+
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.Date;
+import java.util.concurrent.atomic.AtomicInteger;
+
+import com.nimbusds.jose.JOSEException;
+import com.nimbusds.jose.JWSAlgorithm;
+import com.nimbusds.jose.JWSHeader;
+import com.nimbusds.jose.crypto.RSASSASigner;
+import com.nimbusds.jose.jwk.JWKSet;
+import com.nimbusds.jose.jwk.RSAKey;
+import com.nimbusds.jose.jwk.gen.RSAKeyGenerator;
+import com.nimbusds.jwt.JWTClaimsSet;
+import com.nimbusds.jwt.SignedJWT;
+import com.sun.net.httpserver.HttpServer;
+
+/** Stands in for identity: signs access tokens and serves their JWKS, counting fetches. */
+final class TestTokens {
+
+	static final AtomicInteger jwksFetches = new AtomicInteger();
+	static final String jwksUri;
+	private static final RSAKey key = newKey();
+
+	static {
+		try {
+			HttpServer server = HttpServer.create(new InetSocketAddress("localhost", 0), 0);
+			server.createContext("/.well-known/jwks.json", exchange -> {
+				jwksFetches.incrementAndGet();
+				byte[] body = new JWKSet(key).toString().getBytes(StandardCharsets.UTF_8);
+				exchange.getResponseHeaders().add("Content-Type", "application/json");
+				exchange.sendResponseHeaders(200, body.length);
+				exchange.getResponseBody().write(body);
+				exchange.close();
+			});
+			server.start();
+			jwksUri = "http://localhost:" + server.getAddress().getPort() + "/.well-known/jwks.json";
+		}
+		catch (IOException e) {
+			throw new UncheckedIOException(e);
+		}
+	}
+
+	static String valid(long customer) {
+		return sign(key, customer, Instant.now().plus(Duration.ofMinutes(5)));
+	}
+
+	static String expired(long customer) {
+		return sign(key, customer, Instant.now().minus(Duration.ofMinutes(5)));
+	}
+
+	/** Same key id as identity's key, signed with another key. */
+	static String forged(long customer) {
+		RSAKey other = newKey(key.getKeyID());
+		return sign(other, customer, Instant.now().plus(Duration.ofMinutes(5)));
+	}
+
+	private static String sign(RSAKey signer, long customer, Instant expiresAt) {
+		try {
+			var jwt = new SignedJWT(new JWSHeader.Builder(JWSAlgorithm.RS256).keyID(signer.getKeyID()).build(),
+					new JWTClaimsSet.Builder().subject(Long.toString(customer))
+						.issueTime(Date.from(expiresAt.minus(Duration.ofMinutes(5))))
+						.expirationTime(Date.from(expiresAt)).build());
+			jwt.sign(new RSASSASigner(signer));
+			return jwt.serialize();
+		}
+		catch (JOSEException e) {
+			throw new IllegalStateException(e);
+		}
+	}
+
+	private static RSAKey newKey() {
+		return newKey("test-key");
+	}
+
+	private static RSAKey newKey(String kid) {
+		try {
+			return new RSAKeyGenerator(2048).keyID(kid).generate();
+		}
+		catch (JOSEException e) {
+			throw new IllegalStateException(e);
+		}
+	}
+
+	private TestTokens() {
+	}
+}
