@@ -27,6 +27,10 @@ jobs:
       - name: Build and test
         run: ./mvnw clean verify
 
+      # gateway/nginx.conf against stub upstreams: micro-cache, ETag, retries, limit_req
+      - name: Gateway test
+        run: bash gateway/test.sh
+
       # build every image and place one Order through the gateway
       - name: Smoke test on Docker Compose
         # hosted runners have 2 CPUs; the compose defaults assume 4
