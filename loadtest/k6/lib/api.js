@@ -13,8 +13,9 @@ if (API_VERSION !== 'v1' && API_VERSION !== 'v2') throw new Error(`API must be v
 const V2 = API_VERSION === 'v2';
 const JSON_TYPE = { 'Content-Type': 'application/json' };
 
-function withAuth(params, token) {
-	const headers = { ...(params && params.headers) };
+// The params with extra headers and, when token is given, the Authorization header added.
+function withAuth(params, token, extra) {
+	const headers = { ...(params && params.headers), ...extra };
 	if (token) headers.Authorization = `Bearer ${token}`;
 	return { ...params, headers };
 }
@@ -65,8 +66,7 @@ export function releaseHold(eventId, seatId, token, params) {
 }
 
 export function orderRequest(holdId, token, params) {
-	return ['POST', `${API}/orders`, JSON.stringify({ holdId }),
-		withAuth({ ...params, headers: { ...(params && params.headers), ...JSON_TYPE } }, token)];
+	return ['POST', `${API}/orders`, JSON.stringify({ holdId }), withAuth(params, token, JSON_TYPE)];
 }
 
 export function createOrder(holdId, token, params) {
@@ -81,8 +81,7 @@ const noParams = () => undefined;
 export function claimRequest(eventId, seatId, token, tagged = noParams) {
 	if (!V2) return holdRequest(eventId, seatId, token, tagged(CLAIM_NAME));
 	const params = tagged(CLAIM_NAME);
-	return ['POST', `${API}/orders`, JSON.stringify({ eventId, seatIds: [seatId] }),
-		withAuth({ ...params, headers: { ...(params && params.headers), ...JSON_TYPE } }, token)];
+	return ['POST', `${API}/orders`, JSON.stringify({ eventId, seatIds: [seatId] }), withAuth(params, token, JSON_TYPE)];
 }
 
 export function claim(eventId, seatId, token, tagged = noParams) {
@@ -135,8 +134,7 @@ export function cancelRequest(orderId, token, params) {
 }
 
 export function loginRequest(email, password, params) {
-	return ['POST', `${API}/auth/login`, JSON.stringify({ email, password }),
-		{ ...params, headers: JSON_TYPE }];
+	return ['POST', `${API}/auth/login`, JSON.stringify({ email, password }), withAuth(params, null, JSON_TYPE)];
 }
 
 // A server-side failure: 5xx, no response, or - on a request with a valid token - 401. The phase 1

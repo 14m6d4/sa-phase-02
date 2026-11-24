@@ -5,7 +5,7 @@
 //
 //   I1  pay || cancel on one PENDING order       more than one of them succeeds
 //   I2  POST /orders || POST /orders, one hold   more than one order created (each is then paid)
-//   I3  claims of distinct seats by one Customer more claims than the event's per-user cap
+//   I3  claims of distinct seats by one Customer more claims than the Event's Seat Cap
 //   I4  claims on UPCOMING/CANCELLED/ENDED events any claim succeeds
 //   I5  A orders, releases, B re-claims, A pays  A's pay succeeds or fails server-side
 //
@@ -59,7 +59,7 @@ export function setup() {
 		.map((map) => map.filter((seat) => seat.status === 'AVAILABLE').map((seat) => seat.id));
 	if (seats.some((ids) => ids.length < needed)) fail(`${RACE} needs ${needed} seats per event`);
 	if (RACE === 'I3' && tokens.length < ROUNDS) fail(`I3 needs a fresh Customer per round: ${ROUNDS} tokens`);
-	return { events: events.map((e, i) => ({ id: e.id, cap: e.maxSeatsPerUser, seats: seats[i] })) };
+	return { events: events.map((e, i) => ({ id: e.id, seatCap: e.maxSeatsPerUser, seats: seats[i] })) };
 }
 
 function count(responses, status) {
@@ -110,7 +110,7 @@ const RACES = {
 		const seats = event.seats.slice(round * CONCURRENCY, (round + 1) * CONCURRENCY);
 		const responses = http.batch(seats.map((seatId) => claimRequest(event.id, seatId, token)));
 		countServerErrors(...responses);
-		return responses.filter(claimed).length > event.cap;
+		return responses.filter(claimed).length > event.seatCap;
 	},
 	I4({ events }, round) {
 		const event = events[round % events.length];
