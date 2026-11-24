@@ -1,8 +1,13 @@
 package com.example.ticket.sales.adapter.web;
 
+import java.sql.SQLException;
 import java.time.Instant;
+import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
 import java.util.List;
 
+import org.springframework.core.NestedExceptionUtils;
+import org.springframework.dao.DataAccessException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -42,7 +47,20 @@ class OrderController {
 
 	@ExceptionHandler(OrderRejectedException.class)
 	ProblemDetail rejected(OrderRejectedException e) {
-		return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, e.getMessage());
+		var problem = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, e.getMessage());
+		if (e.existingOrderId() != null) {
+			problem.setProperty("orderId", e.existingOrderId());
+		}
+		return problem;
+	}
+
+	/** A lock held past lock_timeout (200 ms) is contention, so it fails fast like a claimed Seat. */
+	@ExceptionHandler(DataAccessException.class)
+	ProblemDetail contended(DataAccessException e) {
+		if (NestedExceptionUtils.getMostSpecificCause(e) instanceof SQLException sql && "55P03".equals(sql.getSQLState())) {
+			return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, "busy, try again");
+		}
+		throw e;
 	}
 
 	@ExceptionHandler(IllegalArgumentException.class)
@@ -53,10 +71,23 @@ class OrderController {
 	record CreateOrderRequest(@NotNull Long eventId, @NotEmpty List<@NotNull Long> seatIds) {
 	}
 
-	record OrderResponse(long id, long eventId, OrderStatus status, List<Long> seatIds, Instant expiresAt) {
+	// ponytail: totalAmount, paidAt and the items' id, zoneName, rowLabel, seatNumber and unitPrice are
+	// left out until Seat zones and prices exist ("expire orders with sweeper and add event admin api",
+	// #29) and Paid exists ("pay orders via payment-stub", #28); the contract marks no field required.
+	record OrderResponse(long id, String orderCode, long eventId, String eventName, OrderStatus status, Instant expiresAt,
+			Instant createdAt, List<Item> items) {
 
 		static OrderResponse from(Order o) {
-			return new OrderResponse(o.id(), o.eventId(), o.status(), o.seatIds(), o.expiresAt());
+			return new OrderResponse(o.id(), orderCode(o), o.eventId(), o.eventName(), o.status(), o.expiresAt(),
+					o.createdAt(), o.seatIds().stream().map(Item::new).toList());
 		}
+
+		/** The baseline's TKR-yyyyMMdd-XXXXXX shape, derived from the id so it needs no column. */
+		private static String orderCode(Order o) {
+			return "TKR-%s-%06X".formatted(DateTimeFormatter.BASIC_ISO_DATE.withZone(ZoneOffset.UTC).format(o.createdAt()), o.id());
+		}
+	}
+
+	record Item(long seatId) {
 	}
 }
