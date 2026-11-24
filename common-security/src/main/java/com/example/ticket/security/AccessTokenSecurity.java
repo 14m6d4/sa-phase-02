@@ -11,7 +11,7 @@ import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.web.SecurityFilterChain;
 
 /**
- * Every request but health needs an access token from identity, verified locally: the JWKS is
+ * Every request but health and metrics needs an access token from identity, verified locally: the JWKS is
  * fetched once and cached, so a forged or expired token is rejected without calling identity.
  * The token subject is the Customer id.
  */
@@ -25,7 +25,9 @@ public class AccessTokenSecurity {
 
 	@Bean
 	SecurityFilterChain accessTokens(HttpSecurity http) {
-		return http.authorizeHttpRequests(r -> r.requestMatchers("/actuator/health/**").permitAll()
+		return http.authorizeHttpRequests(r -> r
+				// Prometheus scrapes metrics on the VM's private address; the gateway does not route /actuator
+				.requestMatchers("/actuator/health/**", "/actuator/prometheus").permitAll()
 				.anyRequest().authenticated())
 			.oauth2ResourceServer(o -> o.jwt(Customizer.withDefaults()))
 			.sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))

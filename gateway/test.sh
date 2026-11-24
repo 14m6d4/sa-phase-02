@@ -20,7 +20,7 @@ server {
 }
 EOF
 run() { # container-name alias config-source config-target [docker args...]
-    docker create --name "$p-$1" --hostname "$1" --network "$p" --network-alias "$2" "${@:5}" nginx:1.29-alpine >/dev/null
+    docker create --name "$p-$1" --hostname "$1" --network "$p" --network-alias "$2" "${@:5}" nginx:1.29-alpine-otel >/dev/null
     docker cp "$3" "$p-$1:$4"
     docker start "$p-$1" >/dev/null
 }

@@ -1,0 +1,16 @@
+global:
+  scrape_interval: 5s
+
+scrape_configs:
+  # ponytail: one sales instance; list each published port once the scaling runs add instances
+  - job_name: sales
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: ["sut:9101"]
+  - job_name: postgres
+    static_configs:
+      - targets: ["sut:9187"]
+  - job_name: cadvisor
+    static_configs:
+      - targets: ["sut:9102"]
+  # ponytail: catalogue (#36), identity, waiting-room and payment-stub get a job once they publish a port

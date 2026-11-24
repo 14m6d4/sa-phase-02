@@ -20,4 +20,9 @@ docker compose down -v
 
 - What phase 1 got wrong: `docs/phase-1-findings.md`, verified in `docs/phase-1-verification.md`.
 - Load tests: `loadtest/README.md`.
+- Monitoring: `docker compose -f deploy/observability/compose.yml up -d` starts Jaeger
+  (http://localhost:16686), Prometheus and Grafana (http://localhost:3000, dashboard "Hot sale");
+  add `-f deploy/observability/exporters.yml` to the system's `docker compose` for the PostgreSQL and
+  container exporters. On the homelab they run on `load` and `sut` (`SUT_HOST`, `LOAD_HOST`,
+  `PRIVATE_IP`); the UIs listen on 127.0.0.1 only, reach them over an SSH tunnel (`compose.yml` header).
 - Domain terms: `GLOSSARY.md`. Decisions: `docs/adr/`.

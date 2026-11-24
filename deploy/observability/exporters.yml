@@ -1,0 +1,30 @@
+# Exporters on sut, added to either version's stack so both carry the same monitoring overhead
+# (ticket #9). Prometheus on the load VM scrapes them (prometheus.yml). They listen only on
+# PRIVATE_IP, this VM's homelab address.
+#   phase 2:  PRIVATE_IP=<sut ip> docker compose -f docker-compose.yml -f deploy/observability/exporters.yml up -d
+#   baseline: PRIVATE_IP=<sut ip> PG_EXPORTER_DSN='postgresql://ticket:123@postgres:5432/ticket?sslmode=disable' \
+#             docker compose -f <baseline>/docker-compose.yml -f deploy/observability/exporters.yml up -d
+services:
+  postgres-exporter:
+    image: quay.io/prometheuscommunity/postgres-exporter:v0.18.1
+    cpuset: ${POSTGRES_EXPORTER_CPUS:-3}
+    environment:
+      DATA_SOURCE_NAME: ${PG_EXPORTER_DSN:-postgresql://postgres:postgres@postgres:5432/ticket?sslmode=disable}
+    ports:
+      - "${PRIVATE_IP:?}:9187:9187"
+    depends_on:
+      - postgres
+
+  cadvisor:
+    image: gcr.io/cadvisor/cadvisor:v0.52.1
+    cpuset: ${CADVISOR_CPUS:-3}
+    # not privileged: cgroups are read from /sys, names from the Docker socket and layer store.
+    # Docker Desktop's containerd image store has no layer store, so per-container series need Linux.
+    devices:
+      - /dev/kmsg
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - /sys:/sys:ro
+      - /var/lib/docker/:/var/lib/docker:ro
+    ports:
+      - "${PRIVATE_IP:?}:9102:8080"
