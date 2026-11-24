@@ -22,6 +22,7 @@ import org.springframework.web.bind.annotation.RestController;
 import com.example.ticket.sales.domain.Order;
 import com.example.ticket.sales.domain.OrderRejectedException;
 import com.example.ticket.sales.domain.OrderStatus;
+import com.example.ticket.sales.domain.PendingOrderExistsException;
 import com.example.ticket.sales.domain.PlaceOrder;
 
 import jakarta.validation.Valid;
@@ -47,10 +48,13 @@ class OrderController {
 
 	@ExceptionHandler(OrderRejectedException.class)
 	ProblemDetail rejected(OrderRejectedException e) {
+		return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, e.getMessage());
+	}
+
+	@ExceptionHandler(PendingOrderExistsException.class)
+	ProblemDetail pendingOrderExists(PendingOrderExistsException e) {
 		var problem = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, e.getMessage());
-		if (e.existingOrderId() != null) {
-			problem.setProperty("orderId", e.existingOrderId());
-		}
+		problem.setProperty("orderId", e.orderId());
 		return problem;
 	}
 

@@ -7,33 +7,58 @@ import java.time.ZoneOffset;
 import java.util.List;
 
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.NestedExceptionUtils;
+import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import com.example.ticket.events.OrderStateChanged;
 import com.example.ticket.sales.domain.Order;
 import com.example.ticket.sales.domain.OrderRejectedException;
 import com.example.ticket.sales.domain.OrderStatus;
 import com.example.ticket.sales.domain.Orders;
+import com.example.ticket.sales.domain.PendingOrderExistsException;
 
 @Repository
 class JdbcOrders implements Orders {
 
 	private final JdbcClient jdbc;
+	private final TransactionTemplate tx;
 	private final Duration hold;
 	private final Duration grace;
 
-	JdbcOrders(JdbcClient jdbc, @Value("${sales.hold}") Duration hold, @Value("${sales.grace}") Duration grace) {
+	JdbcOrders(JdbcClient jdbc, PlatformTransactionManager transactions, @Value("${sales.hold}") Duration hold,
+			@Value("${sales.grace}") Duration grace) {
 		this.jdbc = jdbc;
+		this.tx = new TransactionTemplate(transactions);
 		this.hold = hold;
 		this.grace = grace;
 	}
 
-	/** Statement for statement the Order creation of #23, in READ COMMITTED; any rejection rolls all of it back. */
+	/**
+	 * The Order creation of #23, retried once in a new transaction when a lock outlives lock_timeout. The lock
+	 * is the Pending slot of an overlapping double click (or the sweeper on the lapsed Order): the uncommitted
+	 * first click is invisible to a read, so only waiting on the slot again shows its outcome, its Order id
+	 * (409) or a free slot if it rolled back. A second timeout answers 409 busy.
+	 */
 	@Override
-	@Transactional
 	public Order place(long customerId, long eventId, List<Long> seatIds) {
+		try {
+			return tx.execute(s -> placeOnce(customerId, eventId, seatIds));
+		}
+		catch (DataAccessException e) {
+			if (!(NestedExceptionUtils.getMostSpecificCause(e) instanceof java.sql.SQLException sql
+					&& "55P03".equals(sql.getSQLState()))) {
+				throw e;
+			}
+			return tx.execute(s -> placeOnce(customerId, eventId, seatIds));
+		}
+	}
+
+	/** Statement for statement the Order creation of #23, in READ COMMITTED; any rejection rolls all of it back. */
+	private Order placeOnce(long customerId, long eventId, List<Long> seatIds) {
 		jdbc.sql("SET LOCAL lock_timeout = '200ms'").update();
 
 		jdbc.sql("""
@@ -114,7 +139,7 @@ class JdbcOrders implements Orders {
 			.param("event", eventId)
 			.query(Long.class)
 			.optional()
-			.map(id -> new OrderRejectedException("a pending order already exists for this event", id))
+			.<OrderRejectedException>map(PendingOrderExistsException::new)
 			.orElseGet(() -> new OrderRejectedException("event is not on sale"));
 	}
 
