@@ -24,9 +24,10 @@ import com.nimbusds.jose.proc.SecurityContext;
 /**
  * Every request but health and metrics needs an access token from identity, verified locally: the JWKS is
  * fetched once and cached, so a forged or expired token is rejected without calling identity. A token with an
- * unknown key id refetches the JWKS at most once per 30 s (Nimbus' rate limit) and is rejected as unsigned in
- * between, so forged key ids cannot make every request call identity. The cost: a token signed by a key identity
- * has just rotated in (a restart) can be rejected for up to 30 s.
+ * unknown key id refetches the JWKS, at most twice per 30 s (Nimbus' rate limit, failed fetches included), and is
+ * rejected as unsigned once that budget is spent, so forged key ids cannot make every request call identity. The
+ * cost: after identity restarts with a new key, its tokens are rejected only while the budget is spent (e.g. by
+ * forged key ids), until the 30 s window ends; a steady stream of forged key ids extends that.
  * The token must name identity's issuer (spring.security.oauth2.resourceserver.jwt.issuer-uri, one issuer; used
  * as a plain value, no discovery). The token subject is the Customer id.
  */
