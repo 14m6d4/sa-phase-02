@@ -26,8 +26,9 @@ services:
     extra_hosts:
       - "load:${LOAD_HOST:-host-gateway}"
     ports:
-      # Prometheus on the load VM scrapes /actuator/prometheus here; the gateway does not route it
-      - "9101:8080"
+      # Prometheus on the load VM scrapes /actuator/prometheus here; the gateway does not route it.
+      # PRIVATE_IP: this VM's homelab address (deploy/observability/exporters.yml)
+      - "${PRIVATE_IP:-127.0.0.1}:9101:8080"
     depends_on:
       postgres:
         condition: service_healthy
