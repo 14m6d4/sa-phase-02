@@ -41,7 +41,7 @@ There is no `@Version`, `@Lock`, `SELECT ... FOR UPDATE` or isolation setting an
 | ID | Sev | Finding | Evidence | Status |
 |---|---|---|---|---|
 | P1 | med | `spring.jpa.open-in-view` defaults to true and Hikari/Tomcat are at defaults: a DB connection is held for the whole request, 10 connections serve up to 200 threads. No virtual threads despite Java 25. | `application.properties` | confirmed (config); impact to verify |
-| P2 | med | `GET /events/{id}/seats` (public, the hot path during a sale) returns every seat, about 23 KB for 1000 seats, with no compression, ETag or cache, recomputed with a join on every call. | `SeatRepository.java`, `test-kaggle/results_*_stats.csv` (Average Content Size) | confirmed |
+| P2 | med | `GET /events/{id}/seats` (public, the hot path during a sale) returns every seat, about 23 KB for 1000 seats, with no compression, ETag or cache, recomputed with a join on every call. | `SeatRepository.java`, `docs/archive/phase-1/test-kaggle/results_*_stats.csv` (Average Content Size) | confirmed |
 | P3 | med | N+1 queries: order summaries lazily load `event` and `items` per row; ticket responses load `seat`, `seat.event` and `seat.zone` per item. | `OrderSummaryResponse.java:37-41`, `TicketResponse.java:57-59`, `OrderItemRepository.java:21` | traced |
 | P4 | low | Event search uses `ILIKE '%x%'` with no trigram index although `pg_trgm` is installed; no ORDER BY, so pagination order is unstable. | `EventRepository.java:20-21`, `V1__create_schema.sql:4` | traced |
 | P5 | low | No caching anywhere (no `@Cacheable`); event list and detail are recomputed on every request. | whole codebase | confirmed |
@@ -68,7 +68,7 @@ There is no `@Version`, `@Lock`, `SELECT ... FOR UPDATE` or isolation setting an
 
 ## Phase 1 load-test report
 
-The report (`test-kaggle/bao-cao-kiem-thu.md`) and its notebook (`test-kaggle/test-file.ipynb`) cannot serve as a baseline:
+The report (`docs/archive/phase-1/test-kaggle/bao-cao-kiem-thu.md`) and its notebook (`docs/archive/phase-1/test-kaggle/test-file.ipynb`) cannot serve as a baseline:
 
 | ID | Finding |
 |---|---|

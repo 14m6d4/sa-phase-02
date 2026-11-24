@@ -1,0 +1,85 @@
+package com.example.ticket.sales;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.test.web.servlet.assertj.MockMvcTester;
+
+@SpringBootTest
+@AutoConfigureMockMvc
+@Import(TestcontainersConfiguration.class)
+class PlaceOrderTest {
+
+	@Autowired
+	MockMvcTester mvc;
+
+	@Autowired
+	JdbcClient jdbc;
+
+	long event;
+	long seatA;
+	long seatB;
+
+	@BeforeEach
+	void seed() {
+		event = newEvent("ON_SALE");
+		seatA = newSeat(event, "A1");
+		seatB = newSeat(event, "A2");
+	}
+
+	@Test
+	void claimsAllSeatsInOneOrder() {
+		assertThat(order(1, event, seatA, seatB)).hasStatus(201)
+			.bodyJson().extractingPath("$.status").isEqualTo("PENDING");
+		assertThat(claimedBy(seatA)).isNotNull().isEqualTo(claimedBy(seatB));
+	}
+
+	@Test
+	void secondCustomerGetsConflictAndClaimsNothing() {
+		assertThat(order(1, event, seatA)).hasStatus(201);
+		assertThat(order(2, event, seatB, seatA)).hasStatus(409);
+		assertThat(claimedBy(seatB)).isNull();
+	}
+
+	@Test
+	void eventNotOnSaleIsConflict() {
+		long upcoming = newEvent("UPCOMING");
+		assertThat(order(1, upcoming, newSeat(upcoming, "B1"))).hasStatus(409);
+	}
+
+	@Test
+	void duplicateSeatIsBadRequest() {
+		assertThat(order(1, event, seatA, seatA)).hasStatus(400);
+	}
+
+	private MockMvcTester.MockMvcRequestBuilder order(long customer, long eventId, long... seats) {
+		var ids = java.util.Arrays.stream(seats).mapToObj(Long::toString).toList();
+		return mvc.post().uri("/api/v1/orders").header("X-Customer-Id", customer)
+			.contentType(MediaType.APPLICATION_JSON)
+			.content("{\"eventId\":%d,\"seatIds\":[%s]}".formatted(eventId, String.join(",", ids)));
+	}
+
+	private long newEvent(String status) {
+		return jdbc.sql("""
+				INSERT INTO events (name, status, starts_at, seat_cap)
+				VALUES ('Test', :status, now() + interval '1 day', 4) RETURNING id""")
+			.param("status", status).query(Long.class).single();
+	}
+
+	private long newSeat(long eventId, String label) {
+		return jdbc.sql("INSERT INTO seats (event_id, label) VALUES (:e, :l) RETURNING id")
+			.param("e", eventId).param("l", label).query(Long.class).single();
+	}
+
+	private Long claimedBy(long seat) {
+		return jdbc.sql("SELECT order_id FROM seats WHERE id = :s").param("s", seat)
+			.query((rs, n) -> rs.getObject(1, Long.class)).list().getFirst();
+	}
+}
