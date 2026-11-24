@@ -60,6 +60,11 @@ final class TestTokens {
 		return sign(other, customer, Instant.now().plus(Duration.ofMinutes(5)));
 	}
 
+	/** Signed with a key whose id identity never published. */
+	static String unknownKey(long customer) {
+		return sign(newKey("unknown-" + java.util.UUID.randomUUID()), customer, Instant.now().plus(Duration.ofMinutes(5)));
+	}
+
 	private static String sign(RSAKey signer, long customer, Instant expiresAt) {
 		try {
 			var jwt = new SignedJWT(new JWSHeader.Builder(JWSAlgorithm.RS256).keyID(signer.getKeyID()).build(),

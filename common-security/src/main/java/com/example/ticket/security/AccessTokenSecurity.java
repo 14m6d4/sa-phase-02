@@ -1,7 +1,12 @@
 package com.example.ticket.security;
 
+import java.net.MalformedURLException;
+import java.net.URI;
+import java.util.List;
+
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
+import org.springframework.boot.security.autoconfigure.actuate.web.servlet.EndpointRequest;
 import org.springframework.context.annotation.Bean;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
@@ -10,24 +15,43 @@ import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.web.SecurityFilterChain;
 
+import com.nimbusds.jose.jwk.source.JWKSource;
+import com.nimbusds.jose.jwk.source.JWKSourceBuilder;
+import com.nimbusds.jose.jwk.source.RateLimitReachedException;
+import com.nimbusds.jose.proc.SecurityContext;
+
 /**
  * Every request but health and metrics needs an access token from identity, verified locally: the JWKS is
- * fetched once and cached, so a forged or expired token is rejected without calling identity.
+ * fetched once and cached, so a forged or expired token is rejected without calling identity. A token with an
+ * unknown key id refetches the JWKS at most once per 30 s (Nimbus' rate limit) and is rejected as unsigned in
+ * between, so forged key ids cannot make every request call identity. The cost: a token signed by a key identity
+ * has just rotated in (a restart) can be rejected for up to 30 s.
  * The token subject is the Customer id.
  */
 @AutoConfiguration
 public class AccessTokenSecurity {
 
 	@Bean
-	JwtDecoder jwtDecoder(@Value("${spring.security.oauth2.resourceserver.jwt.jwk-set-uri}") String jwkSetUri) {
-		return NimbusJwtDecoder.withJwkSetUri(jwkSetUri).build();
+	JwtDecoder jwtDecoder(@Value("${spring.security.oauth2.resourceserver.jwt.jwk-set-uri}") String jwkSetUri)
+			throws MalformedURLException {
+		JWKSource<SecurityContext> remote = JWKSourceBuilder.create(URI.create(jwkSetUri).toURL()).build();
+		JWKSource<SecurityContext> keys = (selector, context) -> {
+			try {
+				return remote.get(selector, context);
+			}
+			catch (RateLimitReachedException e) {
+				return List.of(); // no matching key: 401, not 500
+			}
+		};
+		return NimbusJwtDecoder.withJwkSource(keys).build();
 	}
 
 	@Bean
 	SecurityFilterChain accessTokens(HttpSecurity http) {
 		return http.authorizeHttpRequests(r -> r
-				// Prometheus scrapes metrics on the VM's private address; the gateway does not route /actuator
-				.requestMatchers("/actuator/health/**", "/actuator/prometheus").permitAll()
+				// Prometheus scrapes the management port (management.server.port), the only one published on
+				// the VM's private address; these match there only, so the API port serves no actuator
+				.requestMatchers(EndpointRequest.to("health", "prometheus")).permitAll()
 				.anyRequest().authenticated())
 			.oauth2ResourceServer(o -> o.jwt(Customizer.withDefaults()))
 			.sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))

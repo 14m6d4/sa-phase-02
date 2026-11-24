@@ -72,6 +72,25 @@ class PlaceOrderTest {
 	}
 
 	@Test
+	void doubleClickOverlappingPastTheLockTimeoutStillGetsTheExistingOrderId() throws Exception {
+		try (var first = dataSource.getConnection()) {
+			// the first click's transaction holds the Pending slot past the second's lock_timeout (200 ms)
+			first.setAutoCommit(false);
+			var rs = first.createStatement().executeQuery("""
+					INSERT INTO orders (customer_id, event_id, status, seat_count, expires_at)
+					VALUES (1, %d, 'PENDING', 1, now() + interval '10 minutes') RETURNING id""".formatted(event));
+			rs.next();
+			long firstId = rs.getLong(1);
+			var second = java.util.concurrent.CompletableFuture.supplyAsync(() -> order(1, event, seatB).exchange());
+			Thread.sleep(300);
+			first.commit();
+			assertThat(second.get(5, java.util.concurrent.TimeUnit.SECONDS)).hasStatus(409)
+				.bodyJson().extractingPath("$.orderId").isEqualTo((int) firstId);
+		}
+		assertThat(claimedBy(seatB)).isNull();
+	}
+
+	@Test
 	void lapsedPendingOrderStillBlocksDuringGrace() {
 		long first = orderId(order(1, event, seatA));
 		lapse(first, "1 second");

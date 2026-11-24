@@ -28,22 +28,31 @@ services:
     extra_hosts:
       - "load:${LOAD_HOST:-host-gateway}"
     ports:
-      # Prometheus on the load VM scrapes /actuator/prometheus here; the gateway does not route it.
-      # PRIVATE_IP: this VM's homelab address (deploy/observability/exporters.yml)
-      - "${PRIVATE_IP:-127.0.0.1}:9101:8080"
+      # Only the management port (actuator) is published, for Prometheus on the load VM; the API
+      # port stays behind the gateway's rate limits and header stripping. PRIVATE_IP: this VM's
+      # homelab address (deploy/observability/exporters.yml). A range, so
+      # docker compose up --scale sales=N gives each instance its own port (N <= 10).
+      - "${PRIVATE_IP:-127.0.0.1}:9110-9119:8081"
     depends_on:
       postgres:
         condition: service_healthy
 
-  # Own cpuset: BCrypt login load is a bulkhead away from sales
+  # Own cpuset: BCrypt login load is a bulkhead away from sales and postgres. It shares the
+  # gateway's CPU by default; the homelab split gives it its own.
   identity:
     build:
       context: .
       args:
         SERVICE: identity
-    cpuset: ${IDENTITY_CPUS:-3}
+    cpuset: ${IDENTITY_CPUS:-0}
     environment:
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/ticket
+      OTLP_TRACES_ENDPOINT: http://load:4318/v1/traces
+    extra_hosts:
+      - "load:${LOAD_HOST:-host-gateway}"
+    ports:
+      # management port only, scraped like sales; one instance until "identity scale-out" (RsaAccessTokens)
+      - "${PRIVATE_IP:-127.0.0.1}:9103:8081"
     depends_on:
       postgres:
         condition: service_healthy

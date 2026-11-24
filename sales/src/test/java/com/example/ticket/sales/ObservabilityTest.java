@@ -21,7 +21,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 
-/** The trace started at the gateway continues in sales, its id reaches the logs, and requests are metered. */
+/** The trace started at the gateway continues in sales and its id reaches the logs (metrics: ManagementPortTest). */
 @SpringBootTest(properties = "management.tracing.export.otlp.enabled=false")
 @AutoConfigureMockMvc
 @AutoConfigureTracing
@@ -67,14 +67,6 @@ class ObservabilityTest {
 		assertThat(output.getOut().lines().filter(l -> l.contains("correlated")))
 			.singleElement().asString()
 			.startsWith("{").contains(span.context().traceId());
-	}
-
-	@Test
-	void requestsAreExposedToPrometheus() {
-		mvc.post().uri("/api/v1/orders").header("Authorization", "Bearer " + TestTokens.valid(1))
-			.contentType(MediaType.APPLICATION_JSON).content("{\"eventId\":-1,\"seatIds\":[-1]}").exchange();
-		assertThat(mvc.get().uri("/actuator/prometheus")).hasStatusOk()
-			.bodyText().contains("http_server_requests_seconds_bucket{").contains("uri=\"/api/v1/orders\"");
 	}
 
 	@TestConfiguration(proxyBeanMethods = false)
