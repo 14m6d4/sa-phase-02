@@ -38,6 +38,7 @@ class JdbcOrders implements Orders {
 				INSERT INTO orders (customer_id, event_id, status, seat_count, expires_at)
 				SELECT :customer, id, 'PENDING', :count, now() + make_interval(secs => :hold)
 				FROM events WHERE id = :event AND status = 'ON_SALE' AND now() < starts_at
+				ON CONFLICT (customer_id, event_id) WHERE status = 'PENDING' DO NOTHING
 				RETURNING id, expires_at""")
 			.param("customer", customerId)
 			.param("count", seatIds.size())
@@ -45,7 +46,7 @@ class JdbcOrders implements Orders {
 			.param("event", eventId)
 			.query((rs, n) -> new Created(rs.getLong("id"), rs.getObject("expires_at", OffsetDateTime.class).toInstant()))
 			.optional()
-			.orElseThrow(() -> new OrderRejectedException("event is not on sale"));
+			.orElseThrow(() -> rejectSlot(customerId, eventId));
 
 		int claimed = jdbc.sql("""
 				UPDATE seats SET order_id = :order,
@@ -61,6 +62,17 @@ class JdbcOrders implements Orders {
 			throw new OrderRejectedException("a seat is already claimed");
 		}
 		return new Order(created.id(), customerId, eventId, OrderStatus.PENDING, seatIds, created.expiresAt());
+	}
+
+	/** No row inserted: either the Customer already has a Pending Order here, or the Event is not On Sale. */
+	private OrderRejectedException rejectSlot(long customerId, long eventId) {
+		return jdbc.sql("SELECT id FROM orders WHERE customer_id = :customer AND event_id = :event AND status = 'PENDING'")
+			.param("customer", customerId)
+			.param("event", eventId)
+			.query(Long.class)
+			.optional()
+			.map(id -> new OrderRejectedException("a pending order already exists for this event", id))
+			.orElseGet(() -> new OrderRejectedException("event is not on sale"));
 	}
 
 	private record Created(long id, Instant expiresAt) {

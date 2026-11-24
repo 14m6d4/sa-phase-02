@@ -55,6 +55,14 @@ class PlaceOrderTest {
 	}
 
 	@Test
+	void doubleClickGetsConflictWithTheExistingOrderId() {
+		long first = orderId(order(1, event, seatA));
+		assertThat(order(1, event, seatB)).hasStatus(409)
+			.bodyJson().extractingPath("$.orderId").isEqualTo((int) first);
+		assertThat(claimedBy(seatB)).isNull();
+	}
+
+	@Test
 	void duplicateSeatIsBadRequest() {
 		assertThat(order(1, event, seatA, seatA)).hasStatus(400);
 	}
@@ -64,6 +72,12 @@ class PlaceOrderTest {
 		return mvc.post().uri("/api/v1/orders").header("X-Customer-Id", customer)
 			.contentType(MediaType.APPLICATION_JSON)
 			.content("{\"eventId\":%d,\"seatIds\":[%s]}".formatted(eventId, String.join(",", ids)));
+	}
+
+	private long orderId(MockMvcTester.MockMvcRequestBuilder request) {
+		var result = request.exchange();
+		assertThat(result).hasStatus(201);
+		return Long.parseLong(com.jayway.jsonpath.JsonPath.read(new String(result.getResponse().getContentAsByteArray(), java.nio.charset.StandardCharsets.UTF_8), "$.id").toString());
 	}
 
 	private long newEvent(String status) {

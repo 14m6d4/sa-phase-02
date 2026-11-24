@@ -42,7 +42,11 @@ class OrderController {
 
 	@ExceptionHandler(OrderRejectedException.class)
 	ProblemDetail rejected(OrderRejectedException e) {
-		return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, e.getMessage());
+		var problem = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, e.getMessage());
+		if (e.existingOrderId() != null) {
+			problem.setProperty("orderId", e.existingOrderId());
+		}
+		return problem;
 	}
 
 	@ExceptionHandler(IllegalArgumentException.class)
