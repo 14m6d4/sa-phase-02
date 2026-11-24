@@ -29,6 +29,7 @@ JDK 25 is required: `./mvnw` uses `JAVA_HOME`. Docker is required for tests
 - One test: `./mvnw -pl sales -am test -Dtest=PlaceOrderTest -Dsurefire.failIfNoSpecifiedTests=false`
 - Whole system: `docker compose up -d --build --wait`, then `bash deploy/smoke.sh`
   places one Order through the gateway (CI runs the same). `docker compose down -v` wipes data.
+- Gateway config against stub upstreams: `bash gateway/test.sh`.
 - Load tests compare baseline and phase 2 with the same scripts: `loadtest/README.md`.
 
 # Architecture

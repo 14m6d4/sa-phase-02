@@ -1,10 +1,11 @@
-// Contention scenario: all VUs try to hold one of the same ten seats of a fresh event per step.
-// Holds stay, so after the first ten winners nearly every attempt meets a held seat: 409 is expected.
+// Contention scenario: all VUs try to claim (lib/api.js) one of the same ten seats of a fresh event
+// per step. Claims stay, so after the first ten winners nearly every attempt meets a claimed seat (or,
+// on v2, its Customer's Pending Order): 409 is expected.
 import http from 'k6/http';
 import { check, fail } from 'k6';
 import { Counter } from 'k6/metrics';
 import { MAX_VUS, RESULTS_DIR, arrivalRate, handleSummary as sharedSummary, load, summaryOptions } from './lib/summary.js';
-import { findEvents, hold, isServerError, seatMaps } from './lib/api.js';
+import { claim, claimed, findEvents, isServerError, seatMaps } from './lib/api.js';
 import { savedTokens } from './lib/customers.js';
 import { CONTENTION_EVENTS, contentionEvent } from './lib/seed.js';
 
@@ -12,7 +13,7 @@ const tokens = savedTokens();
 const holdsWon = new Counter('holds_won');
 const seatConflicts = new Counter('seat_conflicts');
 const serverErrors = new Counter('server_errors');
-const HOLD_STATUSES = http.expectedStatuses(200, 409);
+const CLAIM_STATUSES = http.expectedStatuses(200, 201, 409);
 
 export const options = {
 	...summaryOptions,
@@ -33,12 +34,12 @@ export function setup() {
 export default function ({ eventId, seatIds }) {
 	const token = tokens[__VU - 1];
 	if (!token) fail(`VU ${__VU} has no Customer`);
-	const res = hold(eventId, seatIds[__ITER % seatIds.length], token,
-		{ ...load('POST /events/{id}/seats/{id}/hold'), responseCallback: HOLD_STATUSES });
-	if (res.status === 200) holdsWon.add(1);
+	const res = claim(eventId, seatIds[__ITER % seatIds.length], token,
+		(name) => ({ ...load(name), responseCallback: CLAIM_STATUSES }));
+	if (claimed(res)) holdsWon.add(1);
 	else if (res.status === 409) seatConflicts.add(1);
 	else if (isServerError(res)) serverErrors.add(1);
-	check(res, { 'hold is 200 or 409': (r) => r.status === 200 || r.status === 409 });
+	check(res, { 'claim won or 409': (r) => claimed(r) || r.status === 409 });
 }
 
 // The event id lets the notebook check holds_won against the holds PostgreSQL kept.

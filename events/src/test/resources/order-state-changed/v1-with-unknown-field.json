@@ -1,0 +1,10 @@
+{
+  "eventId": 7,
+  "eventVersion": 43,
+  "orderId": 1001,
+  "customerId": 5,
+  "status": "PAID",
+  "seatIds": [11, 12],
+  "occurredAt": "2026-11-24T10:01:00Z",
+  "addedByALaterVersion": {"any": "shape"}
+}
