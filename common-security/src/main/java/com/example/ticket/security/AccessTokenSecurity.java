@@ -6,6 +6,7 @@ import java.util.List;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
+import org.springframework.boot.security.autoconfigure.actuate.web.servlet.EndpointRequest;
 import org.springframework.context.annotation.Bean;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
@@ -48,8 +49,9 @@ public class AccessTokenSecurity {
 	@Bean
 	SecurityFilterChain accessTokens(HttpSecurity http) {
 		return http.authorizeHttpRequests(r -> r
-				// Prometheus scrapes metrics on the VM's private address; the gateway does not route /actuator
-				.requestMatchers("/actuator/health/**", "/actuator/prometheus").permitAll()
+				// Prometheus scrapes the management port (management.server.port), the only one published on
+				// the VM's private address; these match there only, so the API port serves no actuator
+				.requestMatchers(EndpointRequest.to("health", "prometheus")).permitAll()
 				.anyRequest().authenticated())
 			.oauth2ResourceServer(o -> o.jwt(Customizer.withDefaults()))
 			.sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))

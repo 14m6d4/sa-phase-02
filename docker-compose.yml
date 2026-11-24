@@ -28,10 +28,11 @@ services:
     extra_hosts:
       - "load:${LOAD_HOST:-host-gateway}"
     ports:
-      # Prometheus on the load VM scrapes /actuator/prometheus here; the gateway does not route it.
-      # PRIVATE_IP: this VM's homelab address (deploy/observability/exporters.yml). A range, so
+      # Only the management port (actuator) is published, for Prometheus on the load VM; the API
+      # port stays behind the gateway's rate limits and header stripping. PRIVATE_IP: this VM's
+      # homelab address (deploy/observability/exporters.yml). A range, so
       # docker compose up --scale sales=N gives each instance its own port (N <= 10).
-      - "${PRIVATE_IP:-127.0.0.1}:9110-9119:8080"
+      - "${PRIVATE_IP:-127.0.0.1}:9110-9119:8081"
     depends_on:
       postgres:
         condition: service_healthy
@@ -50,8 +51,8 @@ services:
     extra_hosts:
       - "load:${LOAD_HOST:-host-gateway}"
     ports:
-      # scraped like sales; one instance until "identity scale-out" (RsaAccessTokens)
-      - "${PRIVATE_IP:-127.0.0.1}:9103:8080"
+      # management port only, scraped like sales; one instance until "identity scale-out" (RsaAccessTokens)
+      - "${PRIVATE_IP:-127.0.0.1}:9103:8081"
     depends_on:
       postgres:
         condition: service_healthy
