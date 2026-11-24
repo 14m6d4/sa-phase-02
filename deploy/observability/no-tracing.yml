@@ -1,0 +1,13 @@
+# Tracing off for the load-test runs compared with the baseline, which traces nothing (ticket #39);
+# JSON logs and metrics stay on. Paths are relative to docker-compose.yml, the first file.
+#   docker compose -f docker-compose.yml -f deploy/observability/no-tracing.yml up -d
+services:
+  gateway:
+    volumes:
+      - ./deploy/observability/no-tracing.conf:/etc/nginx/tracing.conf:ro
+  sales:
+    environment:
+      MANAGEMENT_TRACING_SAMPLING_PROBABILITY: "0"
+  identity:
+    environment:
+      MANAGEMENT_TRACING_SAMPLING_PROBABILITY: "0"

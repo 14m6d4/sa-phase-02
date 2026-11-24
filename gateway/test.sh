@@ -29,7 +29,10 @@ run good1 catalogue "$stub" /etc/nginx/conf.d/default.conf
 run bad1 catalogue "$stub" /etc/nginx/conf.d/default.conf
 run good2 sales "$stub" /etc/nginx/conf.d/default.conf
 run bad2 sales "$stub" /etc/nginx/conf.d/default.conf
-run gateway gateway nginx.conf /etc/nginx/nginx.conf -p 127.0.0.1::8080
+docker create --name "$p-gateway" --network "$p" -p 127.0.0.1::8080 nginx:1.29-alpine-otel >/dev/null
+docker cp nginx.conf "$p-gateway:/etc/nginx/nginx.conf"
+docker cp tracing.conf "$p-gateway:/etc/nginx/tracing.conf"
+docker start "$p-gateway" >/dev/null
 sleep 1
 gw=http://$(docker port "$p-gateway" 8080 | head -1) || { docker logs "$p-gateway"; exit 1; }
 for _ in $(seq 30); do curl -s -o /dev/null "$gw/" && break; sleep 1; done
