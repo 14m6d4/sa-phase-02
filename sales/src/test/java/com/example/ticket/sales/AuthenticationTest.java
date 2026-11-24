@@ -34,6 +34,17 @@ class AuthenticationTest {
 		assertThat(TestTokens.jwksFetches.get()).isEqualTo(fetches);
 	}
 
+	@Test
+	void tokensWithAnUnknownKeyIdDoNotRefetchTheJwksOnEveryRequest() {
+		assertThat(order().header("Authorization", "Bearer " + TestTokens.valid(1))).hasStatus(400);
+		int fetches = TestTokens.jwksFetches.get();
+
+		for (int i = 0; i < 5; i++) {
+			assertThat(order().header("Authorization", "Bearer " + TestTokens.unknownKey(1))).hasStatus(401);
+		}
+		assertThat(TestTokens.jwksFetches.get()).isLessThanOrEqualTo(fetches + 1);
+	}
+
 	private MockMvcTester.MockMvcRequestBuilder order() {
 		// an empty seat list: past authentication, the request itself is invalid (400)
 		return mvc.post().uri("/api/v1/orders").contentType(MediaType.APPLICATION_JSON)
