@@ -6,7 +6,7 @@ services:
     image: nginx:1.29-alpine-otel
     cpuset: ${GATEWAY_CPUS:-0}
     ports:
-      - "8080:8080"
+      - "${GATEWAY_PORT:-8080}:8080"
     volumes:
       - ./gateway/nginx.conf:/etc/nginx/nginx.conf:ro
     extra_hosts:
@@ -32,7 +32,7 @@ services:
       # port stays behind the gateway's rate limits and header stripping. PRIVATE_IP: this VM's
       # homelab address (deploy/observability/exporters.yml). A range, so
       # docker compose up --scale sales=N gives each instance its own port (N <= 10).
-      - "${PRIVATE_IP:-127.0.0.1}:9110-9119:8081"
+      - "${PRIVATE_IP:-127.0.0.1}:${SALES_MANAGEMENT_PORTS:-9110-9119}:8081"
     depends_on:
       postgres:
         condition: service_healthy
@@ -51,8 +51,8 @@ services:
     extra_hosts:
       - "load:${LOAD_HOST:-host-gateway}"
     ports:
-      # management port only, scraped like sales; one instance until "identity scale-out" (RsaAccessTokens)
-      - "${PRIVATE_IP:-127.0.0.1}:9103:8081"
+      # management port only, scraped like sales; one instance until "identity scale-out" (#51)
+      - "${PRIVATE_IP:-127.0.0.1}:${IDENTITY_MANAGEMENT_PORT:-9103}:8081"
     depends_on:
       postgres:
         condition: service_healthy
@@ -66,7 +66,7 @@ services:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: postgres
     ports:
-      - "5432:5432"
+      - "${PRIVATE_IP:-127.0.0.1}:${POSTGRES_PORT:-5432}:5432"
     volumes:
       - ./deploy/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
       - postgres-data:/var/lib/postgresql
