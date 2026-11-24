@@ -11,6 +11,7 @@ import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.interceptor.TransactionAspectSupport;
 
+import com.example.ticket.events.OrderStateChanged;
 import com.example.ticket.sales.domain.Order;
 import com.example.ticket.sales.domain.OrderRejectedException;
 import com.example.ticket.sales.domain.OrderStatus;
@@ -41,25 +42,32 @@ class JdbcOrders implements Orders {
 				    UPDATE orders SET status = 'EXPIRED'
 				    WHERE customer_id = :customer AND event_id = :event AND status = 'PENDING'
 				      AND expires_at + make_interval(secs => :grace) <= now()
-				    RETURNING id)
-				UPDATE seats SET order_id = NULL, claimed_until = NULL
-				WHERE order_id IN (SELECT id FROM expired)""")
+				    RETURNING id),
+				freed AS (
+				    UPDATE seats SET order_id = NULL, claimed_until = NULL
+				    WHERE order_id IN (SELECT id FROM expired)
+				    RETURNING id, old.order_id AS order_id)
+				SELECT e.id, coalesce(array_agg(f.id ORDER BY f.id) FILTER (WHERE f.id IS NOT NULL), '{}') AS seat_ids, now() AS at
+				FROM expired e LEFT JOIN freed f ON f.order_id = e.id GROUP BY e.id""")
 			.param("customer", customerId)
 			.param("event", eventId)
 			.param("grace", grace.toSeconds())
-			.update();
+			.query((rs, n) -> change(eventId, rs.getLong("id"), customerId, OrderStateChanged.Status.EXPIRED,
+					List.of((Long[]) rs.getArray("seat_ids").getArray()), rs.getObject("at", OffsetDateTime.class).toInstant()))
+			.list()
+			.forEach(this::publish);
 
 		var created = jdbc.sql("""
 				INSERT INTO orders (customer_id, event_id, status, seat_count, expires_at)
 				SELECT :customer, id, 'PENDING', :count, now() + make_interval(secs => :hold)
 				FROM events WHERE id = :event AND status = 'ON_SALE' AND now() < starts_at
 				ON CONFLICT (customer_id, event_id) WHERE status = 'PENDING' DO NOTHING
-				RETURNING id, expires_at""")
+				RETURNING id, expires_at, created_at""")
 			.param("customer", customerId)
 			.param("count", seatIds.size())
 			.param("hold", hold.toSeconds())
 			.param("event", eventId)
-			.query((rs, n) -> new Created(rs.getLong("id"), rs.getObject("expires_at", OffsetDateTime.class).toInstant()))
+			.query((rs, n) -> new Created(rs.getLong("id"), instant(rs, "expires_at"), instant(rs, "created_at")))
 			.optional()
 			.orElseThrow(() -> rejectSlot(customerId, eventId));
 
@@ -94,6 +102,8 @@ class JdbcOrders implements Orders {
 			.param("until", created.expiresAt().plus(grace).atOffset(java.time.ZoneOffset.UTC))
 			.param("ids", locked.toArray(Long[]::new))
 			.update();
+		publish(change(eventId, created.id(), customerId, OrderStateChanged.Status.PENDING, locked,
+				created.createdAt()));
 		return new Order(created.id(), customerId, eventId, OrderStatus.PENDING, seatIds, created.expiresAt());
 	}
 
@@ -108,6 +118,25 @@ class JdbcOrders implements Orders {
 			.orElseGet(() -> new OrderRejectedException("event is not on sale"));
 	}
 
-	private record Created(long id, Instant expiresAt) {
+	/** Writes the change to the outbox; its row id becomes the eventVersion. */
+	private void publish(OrderStateChanged change) {
+		jdbc.sql("INSERT INTO outbox (id, event_id, payload) VALUES (:id, :event, :payload)")
+			.param("id", change.eventVersion())
+			.param("event", change.eventId())
+			.param("payload", OrderStateChanged.toJson(change))
+			.update();
+	}
+
+	private OrderStateChanged change(long eventId, long orderId, long customerId, OrderStateChanged.Status status,
+			List<Long> seatIds, Instant at) {
+		long version = jdbc.sql("SELECT nextval(pg_get_serial_sequence('outbox', 'id'))").query(Long.class).single();
+		return new OrderStateChanged(eventId, version, orderId, customerId, status, seatIds, at);
+	}
+
+	private static Instant instant(java.sql.ResultSet rs, String column) throws java.sql.SQLException {
+		return rs.getObject(column, OffsetDateTime.class).toInstant();
+	}
+
+	private record Created(long id, Instant expiresAt, Instant createdAt) {
 	}
 }

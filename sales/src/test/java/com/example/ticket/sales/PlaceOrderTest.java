@@ -12,6 +12,8 @@ import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 
+import com.example.ticket.events.OrderStateChanged;
+
 @SpringBootTest
 @AutoConfigureMockMvc
 @Import(TestcontainersConfiguration.class)
@@ -120,6 +122,31 @@ class PlaceOrderTest {
 	}
 
 	@Test
+	void placedOrderWritesItsOutboxRowInTheSameTransaction() {
+		long placed = orderId(order(1, event, seatB, seatA));
+		assertThat(order(2, event, seatA)).hasStatus(409);
+		assertThat(outbox()).singleElement().satisfies(change -> {
+			assertThat(change.orderId()).isEqualTo(placed);
+			assertThat(change.eventId()).isEqualTo(event);
+			assertThat(change.customerId()).isEqualTo(1);
+			assertThat(change.status()).isEqualTo(OrderStateChanged.Status.PENDING);
+			assertThat(change.seatIds()).containsExactlyInAnyOrder(seatA, seatB);
+		});
+	}
+
+	@Test
+	void expiringTheLapsedOrderWritesItsOutboxRow() {
+		long first = orderId(order(1, event, seatA));
+		lapse(first, "1 hour");
+		long second = orderId(order(1, event, seatB));
+		assertThat(outbox()).extracting(OrderStateChanged::orderId, OrderStateChanged::status, OrderStateChanged::seatIds)
+			.containsExactly(
+				org.assertj.core.groups.Tuple.tuple(first, OrderStateChanged.Status.PENDING, java.util.List.of(seatA)),
+				org.assertj.core.groups.Tuple.tuple(first, OrderStateChanged.Status.EXPIRED, java.util.List.of(seatA)),
+				org.assertj.core.groups.Tuple.tuple(second, OrderStateChanged.Status.PENDING, java.util.List.of(seatB)));
+	}
+
+	@Test
 	void duplicateSeatIsBadRequest() {
 		assertThat(order(1, event, seatA, seatA)).hasStatus(400);
 	}
@@ -148,6 +175,12 @@ class PlaceOrderTest {
 
 	private String statusOf(long orderId) {
 		return jdbc.sql("SELECT status FROM orders WHERE id = :o").param("o", orderId).query(String.class).single();
+	}
+
+	/** The relay's view: this Event's outbox rows in publishing order. */
+	private java.util.List<OrderStateChanged> outbox() {
+		return jdbc.sql("SELECT payload FROM outbox WHERE event_id = :e ORDER BY id").param("e", event)
+			.query(String.class).list().stream().map(OrderStateChanged::fromJson).toList();
 	}
 
 	private long newEvent(String status) {
