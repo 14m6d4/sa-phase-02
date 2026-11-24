@@ -63,6 +63,20 @@ class JdbcOrders implements Orders {
 			.optional()
 			.orElseThrow(() -> rejectSlot(customerId, eventId));
 
+		// Serialised per Customer and Event by the Pending slot above, so no lock is needed.
+		boolean withinCap = jdbc.sql("""
+				SELECT seat_cap >= :count + (SELECT coalesce(sum(seat_count), 0) FROM orders
+				                             WHERE customer_id = :customer AND event_id = :event AND status = 'PAID')
+				FROM events WHERE id = :event""")
+			.param("count", seatIds.size())
+			.param("customer", customerId)
+			.param("event", eventId)
+			.query(Boolean.class)
+			.single();
+		if (!withinCap) {
+			throw new OrderRejectedException("seat cap exceeded");
+		}
+
 		int claimed = jdbc.sql("""
 				UPDATE seats SET order_id = :order,
 				    claimed_until = (SELECT expires_at FROM orders WHERE id = :order) + make_interval(secs => :grace)

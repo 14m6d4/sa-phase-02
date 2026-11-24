@@ -79,6 +79,17 @@ class PlaceOrderTest {
 	}
 
 	@Test
+	void seatCapCountsPaidSeatsAndTheNewOrder() {
+		jdbc.sql("""
+				INSERT INTO orders (customer_id, event_id, status, seat_count, expires_at)
+				VALUES (1, :e, 'PAID', 3, now())""").param("e", event).update();
+		long seatC = newSeat(event, "A3");
+		assertThat(order(1, event, seatA, seatB)).hasStatus(409);
+		assertThat(claimedBy(seatA)).isNull();
+		assertThat(order(1, event, seatC)).hasStatus(201);
+	}
+
+	@Test
 	void duplicateSeatIsBadRequest() {
 		assertThat(order(1, event, seatA, seatA)).hasStatus(400);
 	}
