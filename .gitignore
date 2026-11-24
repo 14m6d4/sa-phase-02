@@ -35,3 +35,7 @@ build/
 ### Load-test output ###
 loadtest/results/
 __pycache__/
+
+### JVM crash logs ###
+hs_err_pid*.log
+replay_pid*.log
