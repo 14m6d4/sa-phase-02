@@ -54,6 +54,7 @@ public class OutboxRelay {
 	}
 
 	private void relayOneEvent() {
+		jdbc.sql("SET LOCAL lock_timeout = '200ms'").update();
 		long deadline = System.nanoTime() + pollBudget.toNanos();
 		List<Long> candidates = candidates();
 		for (long eventId : candidates) {

@@ -3,6 +3,7 @@ package com.example.ticket.sales;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.fail;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
 import java.sql.Connection;
 import java.sql.PreparedStatement;
@@ -40,6 +41,7 @@ import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
+import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.kafka.core.KafkaAdmin;
 import org.springframework.kafka.core.ProducerFactory;
@@ -119,11 +121,17 @@ public class OutboxRelayTest {
 		enqueue(event, 2);
 		enqueue(event, 3);
 
+		kafkaAdmin.setClusterId(null);
 		// A fresh producer makes the paused send fail before enqueue, so this test has no ambiguous duplicate.
 		producerFactory.reset();
 		kafka.getDockerClient().pauseContainerCmd(kafka.getContainerId()).exec();
+		Duration coldPoll;
 		try {
+			long start = System.nanoTime();
 			relay.poll();
+			coldPoll = Duration.ofNanos(System.nanoTime() - start);
+			System.out.println("cold paused relay poll: " + coldPoll.toMillis() + " ms");
+			assertThat(coldPoll).isLessThan(Duration.ofSeconds(10));
 			assertThat(pending(event)).containsExactly(1L, 2L, 3L);
 		}
 		finally {
@@ -232,6 +240,20 @@ public class OutboxRelayTest {
 
 		assertThat(published(event)).containsExactly(1L, 2L, 3L);
 		assertThat(versions(drain(Set.of(event), Duration.ofSeconds(2)), event)).containsExactly(1L, 2L, 3L);
+	}
+
+	@Test
+	void boundsPollLockWaits() throws Exception {
+		long event = newEvent();
+		enqueue(event, 1);
+
+		try (Connection other = dataSource.getConnection()) {
+			other.setAutoCommit(false);
+			other.createStatement().execute("LOCK TABLE outbox IN ACCESS EXCLUSIVE MODE");
+			assertTimeoutPreemptively(Duration.ofSeconds(5), () -> assertThatThrownBy(relay::poll)
+				.isInstanceOf(DataAccessException.class));
+			other.rollback();
+		}
 	}
 
 	@Test

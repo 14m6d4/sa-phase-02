@@ -106,7 +106,8 @@ services:
       retries: 20
       start_period: 10s
 
-  # Creates the replay topic once: six partitions, one replica, delete cleanup, no time or size eviction.
+  # ponytail: kafka-init stays alive only because Compose --wait needs a running service; #36 can
+  # move topic provisioning into the catalogue consumer's startup contract.
   kafka-init:
     image: apache/kafka:4.2.2
     cpuset: ${KAFKA_INIT_CPUS:-3}
@@ -121,7 +122,14 @@ services:
         /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --create --if-not-exists \
           --topic ticket.sales.events.v1 --partitions 6 --replication-factor 1 \
           --config cleanup.policy=delete --config retention.ms=-1 --config retention.bytes=-1
+        touch /tmp/kafka-init.done
         exec sleep infinity
+    healthcheck:
+      test: ["CMD-SHELL", "test -f /tmp/kafka-init.done"]
+      interval: 1s
+      timeout: 2s
+      retries: 30
+      start_period: 5s
     restart: "no"
 
 volumes:
