@@ -35,6 +35,11 @@ class AuthenticationTest {
 	}
 
 	@Test
+	void tokenFromAnotherIssuerIsUnauthorized() {
+		assertThat(order().header("Authorization", "Bearer " + TestTokens.otherIssuer(1))).hasStatus(401);
+	}
+
+	@Test
 	void tokensWithAnUnknownKeyIdDoNotRefetchTheJwksOnEveryRequest() {
 		assertThat(order().header("Authorization", "Bearer " + TestTokens.valid(1))).hasStatus(400);
 		int fetches = TestTokens.jwksFetches.get();

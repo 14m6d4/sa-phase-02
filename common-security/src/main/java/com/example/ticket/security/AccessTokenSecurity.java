@@ -12,6 +12,7 @@ import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
+import org.springframework.security.oauth2.jwt.JwtValidators;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.web.SecurityFilterChain;
 
@@ -26,14 +27,15 @@ import com.nimbusds.jose.proc.SecurityContext;
  * unknown key id refetches the JWKS at most once per 30 s (Nimbus' rate limit) and is rejected as unsigned in
  * between, so forged key ids cannot make every request call identity. The cost: a token signed by a key identity
  * has just rotated in (a restart) can be rejected for up to 30 s.
- * The token subject is the Customer id.
+ * The token must name identity's issuer (spring.security.oauth2.resourceserver.jwt.issuer-uri, one issuer; used
+ * as a plain value, no discovery). The token subject is the Customer id.
  */
 @AutoConfiguration
 public class AccessTokenSecurity {
 
 	@Bean
-	JwtDecoder jwtDecoder(@Value("${spring.security.oauth2.resourceserver.jwt.jwk-set-uri}") String jwkSetUri)
-			throws MalformedURLException {
+	JwtDecoder jwtDecoder(@Value("${spring.security.oauth2.resourceserver.jwt.jwk-set-uri}") String jwkSetUri,
+			@Value("${spring.security.oauth2.resourceserver.jwt.issuer-uri}") String issuer) throws MalformedURLException {
 		JWKSource<SecurityContext> remote = JWKSourceBuilder.create(URI.create(jwkSetUri).toURL()).build();
 		JWKSource<SecurityContext> keys = (selector, context) -> {
 			try {
@@ -43,7 +45,9 @@ public class AccessTokenSecurity {
 				return List.of(); // no matching key: 401, not 500
 			}
 		};
-		return NimbusJwtDecoder.withJwkSource(keys).build();
+		NimbusJwtDecoder decoder = NimbusJwtDecoder.withJwkSource(keys).build();
+		decoder.setJwtValidator(JwtValidators.createDefaultWithIssuer(issuer));
+		return decoder;
 	}
 
 	@Bean

@@ -15,6 +15,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import com.example.ticket.events.OrderStateChanged;
+import com.example.ticket.sales.domain.NotFoundException;
 import com.example.ticket.sales.domain.Order;
 import com.example.ticket.sales.domain.OrderRejectedException;
 import com.example.ticket.sales.domain.OrderStatus;
@@ -119,7 +120,7 @@ class JdbcOrders implements Orders {
 			.query(Long.class)
 			.list();
 		if (locked.size() < seatIds.size()) {
-			throw new OrderRejectedException("a seat is already claimed");
+			throw rejectClaim(eventId, seatIds);
 		}
 		jdbc.sql("UPDATE seats SET order_id = :order, claimed_until = :until WHERE id = ANY(:ids)")
 			.param("order", created.id())
@@ -132,15 +133,31 @@ class JdbcOrders implements Orders {
 				created.createdAt());
 	}
 
-	/** No row inserted: either the Customer already has a Pending Order here, or the Event is not On Sale. */
-	private OrderRejectedException rejectSlot(long customerId, long eventId) {
+	/**
+	 * No row inserted: the Customer already has a Pending Order here, the Event does not exist (404), or it is
+	 * not On Sale. Asked only after the insert failed, so the placed Order pays for no extra query.
+	 */
+	private RuntimeException rejectSlot(long customerId, long eventId) {
 		return jdbc.sql("SELECT id FROM orders WHERE customer_id = :customer AND event_id = :event AND status = 'PENDING'")
 			.param("customer", customerId)
 			.param("event", eventId)
 			.query(Long.class)
 			.optional()
-			.<OrderRejectedException>map(PendingOrderExistsException::new)
-			.orElseGet(() -> new OrderRejectedException("event is not on sale"));
+			.<RuntimeException>map(PendingOrderExistsException::new)
+			.orElseGet(() -> jdbc.sql("SELECT 1 FROM events WHERE id = :event").param("event", eventId).query().optionalValue()
+				.<RuntimeException>map(found -> new OrderRejectedException("event is not on sale"))
+				.orElseGet(() -> new NotFoundException("no such event")));
+	}
+
+	/** Fewer Seats locked than asked: one is claimed (409), or not a Seat of this Event (404). Failure path only. */
+	private RuntimeException rejectClaim(long eventId, List<Long> seatIds) {
+		int existing = jdbc.sql("SELECT count(*) FROM seats WHERE event_id = :event AND id = ANY(:ids)")
+			.param("event", eventId)
+			.param("ids", seatIds.toArray(Long[]::new))
+			.query(Integer.class)
+			.single();
+		return existing < seatIds.size() ? new NotFoundException("no such seat in this event")
+				: new OrderRejectedException("a seat is already claimed");
 	}
 
 	/** Writes the change to the outbox; its row id becomes the eventVersion. */

@@ -170,6 +170,23 @@ class PlaceOrderTest {
 	}
 
 	@Test
+	void unknownEventIsNotFound() {
+		assertThat(order(1, Long.MAX_VALUE, seatA)).hasStatus(404);
+	}
+
+	@Test
+	void unknownSeatIsNotFoundAndClaimsNothing() {
+		assertThat(order(1, event, seatA, Long.MAX_VALUE)).hasStatus(404);
+		assertThat(claimedBy(seatA)).isNull();
+	}
+
+	@Test
+	void seatOfAnotherEventIsNotFound() {
+		long other = newEvent("ON_SALE");
+		assertThat(order(1, event, newSeat(other, "B1"))).hasStatus(404);
+	}
+
+	@Test
 	void duplicateSeatIsBadRequest() {
 		assertThat(order(1, event, seatA, seatA)).hasStatus(400);
 	}

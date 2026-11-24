@@ -29,18 +29,21 @@ public class RsaAccessTokens implements TokenIssuer {
 	private final RSAKey key;
 	private final RSASSASigner signer;
 	private final Duration ttl;
+	private final String issuer;
 
-	RsaAccessTokens(@Value("${identity.access-token-ttl}") Duration ttl) throws JOSEException {
+	RsaAccessTokens(@Value("${identity.access-token-ttl}") Duration ttl, @Value("${identity.issuer}") String issuer)
+			throws JOSEException {
 		this.key = new RSAKeyGenerator(2048).keyID(UUID.randomUUID().toString()).generate();
 		this.signer = new RSASSASigner(key);
 		this.ttl = ttl;
+		this.issuer = issuer;
 	}
 
 	@Override
 	public String accessToken(Customer customer) {
 		Instant now = Instant.now();
 		var jwt = new SignedJWT(new JWSHeader.Builder(JWSAlgorithm.RS256).keyID(key.getKeyID()).build(),
-				new JWTClaimsSet.Builder().subject(Long.toString(customer.id()))
+				new JWTClaimsSet.Builder().issuer(issuer).subject(Long.toString(customer.id()))
 					.issueTime(Date.from(now)).expirationTime(Date.from(now.plus(ttl))).build());
 		try {
 			jwt.sign(signer);
