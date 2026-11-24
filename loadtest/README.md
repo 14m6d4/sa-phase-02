@@ -33,6 +33,23 @@ prints their numbers and verdicts.
 expects a fresh database and is not idempotent. Each contention step, hot-sale run (`RUN=1..4`) and
 race seat is used once; reseed for more.
 
+## API versions
+
+`-e API=v1` (default) speaks the baseline API, `-e API=v2` the phase 2 contract
+(`docs/api/openapi.yaml`). Scenarios compare by user journey: `lib/api.js` maps each step onto the
+version's requests, and every other path and payload is the same on both.
+
+| Journey step | v1 (baseline) | v2 (phase 2) |
+| --- | --- | --- |
+| claim a Seat (`claim`) | `POST /events/{id}/seats/{id}/hold` → 200 | `POST /orders {eventId, seatIds: [id]}` → 201 |
+| Pending Order (`order`) | `POST /orders {holdId}` → 201 | the claim's response, no request |
+| give the claim up (`release`) | `DELETE /events/{id}/seats/{id}/hold` | `DELETE /orders/{id}` |
+| Waiting Room (`admit`, hot-sale `-e WAITING_ROOM=1`) | none | `POST`, then poll `GET /events/{id}/waiting-room`; `X-Admission-Token` on the Order |
+
+So v2 reports one `POST /orders` series where v1 reports a hold and an order series; race I2 on v2
+sends the concurrent orders for one Seat, and I5 releases by cancelling the Order. `seed.sql`,
+`sql/*.sql`, `footprint.py` and the notebook still read the baseline schema.
+
 ## Kaggle run
 
 One-time setup:
