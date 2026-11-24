@@ -39,9 +39,12 @@ one image per service (`Dockerfile` with `--build-arg SERVICE=<module>`):
   `JdbcClient` (no JPA, ADR 0001). The exact claim, expiry and payment rules
   are the resolution of "Specify how a Seat claim is enforced in the database"
   (#23); match it statement for statement.
-- **identity**, **catalogue** (CQRS read side fed by a sales outbox via Kafka),
-  **waiting-room**, **payment-stub**, plus the libraries **common-security** and
-  **events**, start as placeholder poms filled in by their owners.
+- **identity** registers and logs in Customers and signs their access tokens
+  (JWKS at `/.well-known/jwks.json`); the library **common-security** verifies
+  them locally in every other service, and the token subject is the Customer id.
+- **catalogue** (CQRS read side fed by a sales outbox via Kafka), **waiting-room**,
+  **payment-stub**, plus the library **events**, start as placeholder poms filled
+  in by their owners.
 - **gateway** is Nginx (`gateway/nginx.conf`), not a Maven module: a new
   endpoint is reachable only once its route is added there.
 
@@ -56,8 +59,6 @@ Rules that span services:
 - **Public API** keeps the baseline's paths and payloads, except that an Order
   claims all its Seats in one request (`POST /api/v1/orders {eventId, seatIds}`);
   there is no hold endpoint.
-- Until identity ships token verification, sales takes the Customer from the
-  `X-Customer-Id` header.
 - Every container in `docker-compose.yml` is pinned with `cpuset: ${<NAME>_CPUS:-...}`;
   a new service gets its own variable, since the homelab runs report the split.
 
