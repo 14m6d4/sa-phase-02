@@ -9,8 +9,10 @@ import tools.jackson.databind.json.JsonMapper;
 /**
  * Sales publishes one per Order state change (placed, paid, expired, cancelled), in the transaction
  * that makes the change. Kafka partitions by {@link #partitionKey()}, so the changes of one Event
- * arrive in order; {@code eventVersion} is the Event's version, raised by every change of any of its
- * Orders, so a consumer drops a message whose version it has already applied.
+ * arrive in the order the outbox relay publishes them. {@code eventVersion} is the id of the change's
+ * outbox row, taken from one global sequence: unique and increasing across all Events, but not
+ * commit-ordered, since two transactions can commit out of id order. A consumer must not drop a change
+ * only because its version is lower than one it has already applied.
  *
  * <p>Compatibility rule: a later version may add fields, never rename, remove or retype one; a
  * consumer ignores fields it does not know. The fixtures in {@code src/test/resources} pin this.
