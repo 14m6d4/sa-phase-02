@@ -73,6 +73,7 @@ paths:
     post:
       tags: [Auth]
       summary: Exchange a refresh token for a new token pair
+      description: Not served yet; arrives with "rotate refresh tokens and rate-limit logins" (#32).
       requestBody:
         required: true
         content:
@@ -90,6 +91,7 @@ paths:
     post:
       tags: [Auth]
       summary: Log out
+      description: Not served yet; arrives with "rotate refresh tokens and rate-limit logins" (#32).
       responses:
         '200':
           description: Logged out
@@ -104,6 +106,7 @@ paths:
     get:
       tags: [Auth]
       summary: The logged-in user
+      description: Not served yet; arrives with "rotate refresh tokens and rate-limit logins" (#32).
       security: [{ BearerAuth: [] }]
       responses:
         '200':
@@ -225,11 +228,19 @@ paths:
         '404': { description: No such Event or Seat }
         '409':
           description: |
-            A Seat is taken, the Customer already has a Pending Order for this Event (detail names
+            A Seat is taken, the Customer already has a Pending Order for this Event (orderId names
             it), the Seat Cap would be exceeded, or the Event is not On Sale.
           content:
             application/problem+json:
-              schema: { $ref: '#/components/schemas/ProblemDetail' }
+              schema:
+                allOf:
+                  - { $ref: '#/components/schemas/ProblemDetail' }
+                  - type: object
+                    properties:
+                      orderId:
+                        type: integer
+                        format: int64
+                        description: The Customer's Pending Order for this Event, when that is the conflict
         '503': { description: Overloaded; retry after Retry-After seconds }
 
   /api/v1/orders/{orderId}/pay:
@@ -470,7 +481,7 @@ components:
       type: object
       properties:
         accessToken: { type: string }
-        refreshToken: { type: string }
+        refreshToken: { type: string, description: 'Not issued yet; arrives with #32.' }
         tokenType: { type: string, example: Bearer }
         user: { $ref: '#/components/schemas/UserResponse' }
 

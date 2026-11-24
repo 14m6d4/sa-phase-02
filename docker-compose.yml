@@ -51,7 +51,7 @@ services:
     extra_hosts:
       - "load:${LOAD_HOST:-host-gateway}"
     ports:
-      # management port only, scraped like sales; one instance until "identity scale-out" (RsaAccessTokens)
+      # management port only, scraped like sales; one instance until "identity scale-out" (#51)
       - "${PRIVATE_IP:-127.0.0.1}:9103:8081"
     depends_on:
       postgres:
@@ -66,7 +66,7 @@ services:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: postgres
     ports:
-      - "5432:5432"
+      - "${PRIVATE_IP:-127.0.0.1}:5432:5432"
     volumes:
       - ./deploy/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
       - postgres-data:/var/lib/postgresql
