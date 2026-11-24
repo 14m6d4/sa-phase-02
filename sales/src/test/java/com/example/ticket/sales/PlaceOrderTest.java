@@ -106,6 +106,20 @@ class PlaceOrderTest {
 	}
 
 	@Test
+	void lockHeldPastTheLockTimeoutIsConflict() throws Exception {
+		long first = orderId(order(1, event, seatA));
+		lapse(first, "1 hour");
+		try (var sweeper = dataSource.getConnection()) {
+			sweeper.setAutoCommit(false);
+			sweeper.createStatement().execute("SELECT 1 FROM orders WHERE id = " + first + " FOR UPDATE");
+			long start = System.nanoTime();
+			assertThat(order(1, event, seatB)).hasStatus(409);
+			assertThat(java.time.Duration.ofNanos(System.nanoTime() - start)).isLessThan(java.time.Duration.ofSeconds(1));
+			sweeper.rollback();
+		}
+	}
+
+	@Test
 	void duplicateSeatIsBadRequest() {
 		assertThat(order(1, event, seatA, seatA)).hasStatus(400);
 	}

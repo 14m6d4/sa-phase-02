@@ -1,8 +1,11 @@
 package com.example.ticket.sales.adapter.web;
 
+import java.sql.SQLException;
 import java.time.Instant;
 import java.util.List;
 
+import org.springframework.core.NestedExceptionUtils;
+import org.springframework.dao.DataAccessException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -47,6 +50,15 @@ class OrderController {
 			problem.setProperty("orderId", e.existingOrderId());
 		}
 		return problem;
+	}
+
+	/** A lock held past lock_timeout (200 ms) is contention, so it fails fast like a claimed Seat. */
+	@ExceptionHandler(DataAccessException.class)
+	ProblemDetail contended(DataAccessException e) {
+		if (NestedExceptionUtils.getMostSpecificCause(e) instanceof SQLException sql && "55P03".equals(sql.getSQLState())) {
+			return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, "busy, try again");
+		}
+		throw e;
 	}
 
 	@ExceptionHandler(IllegalArgumentException.class)
