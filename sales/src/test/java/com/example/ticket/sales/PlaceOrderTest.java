@@ -157,7 +157,7 @@ class PlaceOrderTest {
 
 	private MockMvcTester.MockMvcRequestBuilder order(long customer, long eventId, long... seats) {
 		var ids = java.util.Arrays.stream(seats).mapToObj(Long::toString).toList();
-		return mvc.post().uri("/api/v1/orders").header("X-Customer-Id", customer)
+		return mvc.post().uri("/api/v1/orders").header("Authorization", "Bearer " + TestTokens.valid(customer))
 			.contentType(MediaType.APPLICATION_JSON)
 			.content("{\"eventId\":%d,\"seatIds\":[%s]}".formatted(eventId, String.join(",", ids)));
 	}

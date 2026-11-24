@@ -12,6 +12,11 @@
 	<dependencies>
 		<dependency>
 			<groupId>com.example.ticket</groupId>
+			<artifactId>common-security</artifactId>
+			<version>${project.version}</version>
+		</dependency>
+		<dependency>
+			<groupId>com.example.ticket</groupId>
 			<artifactId>events</artifactId>
 			<version>${project.version}</version>
 		</dependency>

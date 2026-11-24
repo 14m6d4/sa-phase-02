@@ -16,8 +16,9 @@ info:
     Additive changes only: new fields and the EXPIRED Order status. A change to this file needs the
     approval of the owner on the other side (sales: 14m6d4).
 
-    Until identity verifies access tokens, sales takes the Customer from the X-Customer-Id header
-    instead of the bearer token.
+    Every BearerAuth endpoint takes the Customer from the subject of an access token issued by
+    identity (RS256, 5 minutes) and verified by each service against identity's JWKS. The gateway
+    drops any X-Customer-Id header; it is not part of the API.
 servers:
   - url: http://localhost:8080
 

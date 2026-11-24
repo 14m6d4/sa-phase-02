@@ -37,6 +37,7 @@ jobs:
         env:
           GATEWAY_CPUS: "0"
           SALES_CPUS: "1"
+          IDENTITY_CPUS: "0"
           POSTGRES_CPUS: "0"
         run: |
           docker compose up -d --build --wait

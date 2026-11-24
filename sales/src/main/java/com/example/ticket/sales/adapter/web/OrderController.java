@@ -10,10 +10,11 @@ import org.springframework.core.NestedExceptionUtils;
 import org.springframework.dao.DataAccessException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
@@ -37,11 +38,10 @@ class OrderController {
 		this.placeOrder = placeOrder;
 	}
 
-	// ponytail: Customer from a header until "issue asymmetric access tokens verified via jwks"
-	// replaces it with common-security token verification.
 	@PostMapping
 	@ResponseStatus(HttpStatus.CREATED)
-	OrderResponse create(@RequestHeader("X-Customer-Id") long customerId, @Valid @RequestBody CreateOrderRequest request) {
+	OrderResponse create(@AuthenticationPrincipal Jwt token, @Valid @RequestBody CreateOrderRequest request) {
+		long customerId = Long.parseLong(token.getSubject());
 		return OrderResponse.from(placeOrder.place(customerId, request.eventId(), request.seatIds()));
 	}
 
