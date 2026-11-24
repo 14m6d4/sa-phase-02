@@ -12,6 +12,8 @@ import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 
+import com.example.ticket.events.OrderStateChanged;
+
 @SpringBootTest
 @AutoConfigureMockMvc
 @Import(TestcontainersConfiguration.class)
@@ -22,6 +24,9 @@ class PlaceOrderTest {
 
 	@Autowired
 	JdbcClient jdbc;
+
+	@Autowired
+	javax.sql.DataSource dataSource;
 
 	long event;
 	long seatA;
@@ -36,8 +41,12 @@ class PlaceOrderTest {
 
 	@Test
 	void claimsAllSeatsInOneOrder() {
-		assertThat(order(1, event, seatA, seatB)).hasStatus(201)
-			.bodyJson().extractingPath("$.status").isEqualTo("PENDING");
+		var body = assertThat(order(1, event, seatA, seatB)).hasStatus(201).bodyJson();
+		body.extractingPath("$.status").isEqualTo("PENDING");
+		body.extractingPath("$.eventName").isEqualTo("Test");
+		body.extractingPath("$.orderCode").asString().startsWith("TKR-");
+		body.extractingPath("$.createdAt").isNotNull();
+		body.extractingPath("$.items[*].seatId").asArray().containsExactlyInAnyOrder((int) seatA, (int) seatB);
 		assertThat(claimedBy(seatA)).isNotNull().isEqualTo(claimedBy(seatB));
 	}
 
@@ -55,15 +64,146 @@ class PlaceOrderTest {
 	}
 
 	@Test
+	void doubleClickGetsConflictWithTheExistingOrderId() {
+		long first = orderId(order(1, event, seatA));
+		assertThat(order(1, event, seatB)).hasStatus(409)
+			.bodyJson().extractingPath("$.orderId").isEqualTo((int) first);
+		assertThat(claimedBy(seatB)).isNull();
+	}
+
+	@Test
+	void doubleClickOverlappingPastTheLockTimeoutStillGetsTheExistingOrderId() throws Exception {
+		try (var first = dataSource.getConnection()) {
+			// the first click's transaction holds the Pending slot past the second's lock_timeout (200 ms)
+			first.setAutoCommit(false);
+			var rs = first.createStatement().executeQuery("""
+					INSERT INTO orders (customer_id, event_id, status, seat_count, expires_at)
+					VALUES (1, %d, 'PENDING', 1, now() + interval '10 minutes') RETURNING id""".formatted(event));
+			rs.next();
+			long firstId = rs.getLong(1);
+			var second = java.util.concurrent.CompletableFuture.supplyAsync(() -> order(1, event, seatB).exchange());
+			Thread.sleep(300);
+			first.commit();
+			assertThat(second.get(5, java.util.concurrent.TimeUnit.SECONDS)).hasStatus(409)
+				.bodyJson().extractingPath("$.orderId").isEqualTo((int) firstId);
+		}
+		assertThat(claimedBy(seatB)).isNull();
+	}
+
+	@Test
+	void lapsedPendingOrderStillBlocksDuringGrace() {
+		long first = orderId(order(1, event, seatA));
+		lapse(first, "1 second");
+		assertThat(order(1, event, seatB)).hasStatus(409)
+			.bodyJson().extractingPath("$.orderId").isEqualTo((int) first);
+	}
+
+	@Test
+	void ownPendingOrderPastGraceIsExpiredByTheNextOrder() {
+		long first = orderId(order(1, event, seatA));
+		lapse(first, "1 hour");
+		assertThat(order(1, event, seatA, seatB)).hasStatus(201);
+		assertThat(statusOf(first)).isEqualTo("EXPIRED");
+	}
+
+	@Test
+	void seatCapCountsPaidSeatsAndTheNewOrder() {
+		jdbc.sql("""
+				INSERT INTO orders (customer_id, event_id, status, seat_count, expires_at)
+				VALUES (1, :e, 'PAID', 3, now())""").param("e", event).update();
+		long seatC = newSeat(event, "A3");
+		assertThat(order(1, event, seatA, seatB)).hasStatus(409);
+		assertThat(claimedBy(seatA)).isNull();
+		assertThat(order(1, event, seatC)).hasStatus(201);
+	}
+
+	@Test
+	void seatLockedByAnotherOrderInFlightIsConflictWithoutWaiting() throws Exception {
+		try (var other = dataSource.getConnection()) {
+			other.setAutoCommit(false);
+			other.createStatement().execute("SELECT 1 FROM seats WHERE id = " + seatA + " FOR UPDATE");
+			long start = System.nanoTime();
+			assertThat(order(1, event, seatB, seatA)).hasStatus(409);
+			assertThat(java.time.Duration.ofNanos(System.nanoTime() - start)).isLessThan(java.time.Duration.ofSeconds(1));
+			other.rollback();
+		}
+		assertThat(claimedBy(seatB)).isNull();
+	}
+
+	@Test
+	void lockHeldPastTheLockTimeoutIsConflict() throws Exception {
+		long first = orderId(order(1, event, seatA));
+		lapse(first, "1 hour");
+		try (var sweeper = dataSource.getConnection()) {
+			sweeper.setAutoCommit(false);
+			sweeper.createStatement().execute("SELECT 1 FROM orders WHERE id = " + first + " FOR UPDATE");
+			long start = System.nanoTime();
+			assertThat(order(1, event, seatB)).hasStatus(409);
+			assertThat(java.time.Duration.ofNanos(System.nanoTime() - start)).isLessThan(java.time.Duration.ofSeconds(1));
+			sweeper.rollback();
+		}
+	}
+
+	@Test
+	void placedOrderWritesItsOutboxRowInTheSameTransaction() {
+		long placed = orderId(order(1, event, seatB, seatA));
+		assertThat(order(2, event, seatA)).hasStatus(409);
+		assertThat(outbox()).singleElement().satisfies(change -> {
+			assertThat(change.orderId()).isEqualTo(placed);
+			assertThat(change.eventId()).isEqualTo(event);
+			assertThat(change.customerId()).isEqualTo(1);
+			assertThat(change.status()).isEqualTo(OrderStateChanged.Status.PENDING);
+			assertThat(change.seatIds()).containsExactlyInAnyOrder(seatA, seatB);
+		});
+	}
+
+	@Test
+	void expiringTheLapsedOrderWritesItsOutboxRow() {
+		long first = orderId(order(1, event, seatA));
+		lapse(first, "1 hour");
+		long second = orderId(order(1, event, seatB));
+		assertThat(outbox()).extracting(OrderStateChanged::orderId, OrderStateChanged::status, OrderStateChanged::seatIds)
+			.containsExactly(
+				org.assertj.core.groups.Tuple.tuple(first, OrderStateChanged.Status.PENDING, java.util.List.of(seatA)),
+				org.assertj.core.groups.Tuple.tuple(first, OrderStateChanged.Status.EXPIRED, java.util.List.of(seatA)),
+				org.assertj.core.groups.Tuple.tuple(second, OrderStateChanged.Status.PENDING, java.util.List.of(seatB)));
+	}
+
+	@Test
 	void duplicateSeatIsBadRequest() {
 		assertThat(order(1, event, seatA, seatA)).hasStatus(400);
 	}
 
 	private MockMvcTester.MockMvcRequestBuilder order(long customer, long eventId, long... seats) {
 		var ids = java.util.Arrays.stream(seats).mapToObj(Long::toString).toList();
-		return mvc.post().uri("/api/v1/orders").header("X-Customer-Id", customer)
+		return mvc.post().uri("/api/v1/orders").header("Authorization", "Bearer " + TestTokens.valid(customer))
 			.contentType(MediaType.APPLICATION_JSON)
 			.content("{\"eventId\":%d,\"seatIds\":[%s]}".formatted(eventId, String.join(",", ids)));
+	}
+
+	private long orderId(MockMvcTester.MockMvcRequestBuilder request) {
+		var result = request.exchange();
+		assertThat(result).hasStatus(201);
+		return Long.parseLong(com.jayway.jsonpath.JsonPath.read(new String(result.getResponse().getContentAsByteArray(), java.nio.charset.StandardCharsets.UTF_8), "$.id").toString());
+	}
+
+	/** Moves the Order's Hold into the past by the given interval, as the clock would. */
+	private void lapse(long orderId, String ago) {
+		jdbc.sql("UPDATE orders SET expires_at = now() - CAST(:ago AS interval) WHERE id = :o")
+			.param("ago", ago).param("o", orderId).update();
+		jdbc.sql("""
+				UPDATE seats SET claimed_until = (SELECT expires_at FROM orders WHERE id = :o) + interval '30 seconds'
+				WHERE order_id = :o""").param("o", orderId).update();
+	}
+
+	private String statusOf(long orderId) {
+		return jdbc.sql("SELECT status FROM orders WHERE id = :o").param("o", orderId).query(String.class).single();
+	}
+
+	/** The relay's view: this Event's outbox rows in publishing order. */
+	private java.util.List<OrderStateChanged> outbox() {
+		return jdbc.sql("SELECT payload FROM outbox WHERE event_id = :e ORDER BY id").param("e", event)
+			.query(String.class).list().stream().map(OrderStateChanged::fromJson).toList();
 	}
 
 	private long newEvent(String status) {

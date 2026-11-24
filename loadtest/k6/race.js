@@ -5,9 +5,12 @@
 //
 //   I1  pay || cancel on one PENDING order       more than one of them succeeds
 //   I2  POST /orders || POST /orders, one hold   more than one order created (each is then paid)
-//   I3  holds on distinct seats by one Customer  more holds than the event's per-user cap
-//   I4  holds on UPCOMING/CANCELLED/ENDED events any hold succeeds
-//   I5  A orders, releases, B re-holds, A pays   A's pay succeeds or fails server-side
+//   I3  claims of distinct seats by one Customer more claims than the Event's Seat Cap
+//   I4  claims on UPCOMING/CANCELLED/ENDED events any claim succeeds
+//   I5  A orders, releases, B re-claims, A pays  A's pay succeeds or fails server-side
+//
+// A claim is a hold on API=v1 and a one-Seat POST /orders on v2 (lib/api.js); on v2, I2 sends the
+// concurrent orders for one Seat and "releases" in I5 cancels A's Order.
 //
 // Every race also counts server errors (lib/api.js isServerError): none is allowed.
 import http from 'k6/http';
@@ -15,8 +18,8 @@ import { check, fail } from 'k6';
 import { Counter } from 'k6/metrics';
 import { handleSummary as sharedSummary } from './lib/summary.js';
 import {
-	cancelRequest, createOrder, field, findEvents, hold, holdRequest, isServerError, orderRequest, pay, payRequest,
-	releaseHold, seatMaps,
+	API_VERSION, cancelRequest, claim, claimRequest, claimed, field, findEvents, isServerError, order, orderRequest, pay,
+	payRequest, release, seatMaps,
 } from './lib/api.js';
 import { savedTokens } from './lib/customers.js';
 
@@ -56,7 +59,7 @@ export function setup() {
 		.map((map) => map.filter((seat) => seat.status === 'AVAILABLE').map((seat) => seat.id));
 	if (seats.some((ids) => ids.length < needed)) fail(`${RACE} needs ${needed} seats per event`);
 	if (RACE === 'I3' && tokens.length < ROUNDS) fail(`I3 needs a fresh Customer per round: ${ROUNDS} tokens`);
-	return { events: events.map((e, i) => ({ id: e.id, cap: e.maxSeatsPerUser, seats: seats[i] })) };
+	return { events: events.map((e, i) => ({ id: e.id, seatCap: e.maxSeatsPerUser, seats: seats[i] })) };
 }
 
 function count(responses, status) {
@@ -70,10 +73,10 @@ function countServerErrors(...responses) {
 
 // A Customer's fresh PENDING order on one seat, or null (counted as a failed check).
 function pendingOrder(event, seatId, token) {
-	const held = hold(event.id, seatId, token);
-	const order = held.status === 200 ? createOrder(field(held, 'id'), token) : held;
-	countServerErrors(order);
-	return check(order, { 'setup: PENDING order': (r) => r.status === 201 }) ? field(order, 'id') : null;
+	const held = claim(event.id, seatId, token);
+	const placed = claimed(held) ? order(held, token) : held;
+	countServerErrors(placed);
+	return check(placed, { 'setup: PENDING order': (r) => r.status === 201 }) ? field(placed, 'id') : null;
 }
 
 const RACES = {
@@ -88,9 +91,14 @@ const RACES = {
 	},
 	I2({ events: [event] }, round) {
 		const token = tokens[0];
-		const held = hold(event.id, event.seats[round], token);
-		if (!check(held, { 'setup: hold': (r) => r.status === 200 })) return null;
-		const responses = http.batch(Array.from({ length: CONCURRENCY }, () => orderRequest(field(held, 'id'), token)));
+		const seatId = event.seats[round];
+		let request = () => claimRequest(event.id, seatId, token);
+		if (API_VERSION === 'v1') {
+			const held = claim(event.id, seatId, token);
+			if (!check(held, { 'setup: hold': claimed })) return null;
+			request = () => orderRequest(field(held, 'id'), token);
+		}
+		const responses = http.batch(Array.from({ length: CONCURRENCY }, request));
 		countServerErrors(...responses);
 		const created = responses.filter((r) => r.status === 201);
 		// Paying every duplicate shows the cost: one seat, several tickets.
@@ -100,27 +108,27 @@ const RACES = {
 	I3({ events: [event] }, round) {
 		const token = tokens[round];
 		const seats = event.seats.slice(round * CONCURRENCY, (round + 1) * CONCURRENCY);
-		const responses = http.batch(seats.map((seatId) => holdRequest(event.id, seatId, token)));
+		const responses = http.batch(seats.map((seatId) => claimRequest(event.id, seatId, token)));
 		countServerErrors(...responses);
-		return count(responses, 200) > event.cap;
+		return responses.filter(claimed).length > event.seatCap;
 	},
 	I4({ events }, round) {
 		const event = events[round % events.length];
 		const first = Math.floor(round / events.length) * CONCURRENCY;
 		const seats = event.seats.slice(first, first + CONCURRENCY);
-		const responses = http.batch(seats.map((seatId) => holdRequest(event.id, seatId, tokens[0])));
+		const responses = http.batch(seats.map((seatId) => claimRequest(event.id, seatId, tokens[0])));
 		countServerErrors(...responses);
-		return count(responses, 200) > 0;
+		return responses.some(claimed);
 	},
 	I5({ events: [event] }, round) {
 		const [a, b] = tokens;
 		const seatId = event.seats[round];
 		const orderId = pendingOrder(event, seatId, a);
 		if (orderId === null) return null;
-		const released = releaseHold(event.id, seatId, a);
-		const reheld = hold(event.id, seatId, b);
+		const released = release(event.id, seatId, orderId, a);
+		const reheld = claim(event.id, seatId, b);
 		countServerErrors(released, reheld);
-		if (!check(reheld, { 'setup: B re-holds the released seat': (r) => r.status === 200 })) return null;
+		if (!check(reheld, { 'setup: B re-claims the released seat': claimed })) return null;
 		const paid = pay(orderId, a);
 		countServerErrors(paid);
 		return paid.status === 200 || isServerError(paid);

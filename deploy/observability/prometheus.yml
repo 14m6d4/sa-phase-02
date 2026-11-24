@@ -1,0 +1,22 @@
+global:
+  scrape_interval: 5s
+
+scrape_configs:
+  # One port per sales instance from the range docker-compose.yml publishes (--scale sales=N);
+  # the ports no instance holds show as down targets.
+  - job_name: sales
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: ["sut:9110", "sut:9111", "sut:9112", "sut:9113", "sut:9114",
+                  "sut:9115", "sut:9116", "sut:9117", "sut:9118", "sut:9119"]
+  - job_name: identity
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: ["sut:9103"]
+  - job_name: postgres
+    static_configs:
+      - targets: ["sut:9187"]
+  - job_name: cadvisor
+    static_configs:
+      - targets: ["sut:9102"]
+  # ponytail: catalogue (#36), waiting-room and payment-stub get a job once they publish a port

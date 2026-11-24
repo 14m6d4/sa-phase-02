@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Places one Order through the gateway on a running stack (docker compose up -d --build --wait).
+# Registers a Customer and places one Order through the gateway on a running stack (docker compose up -d --build --wait).
 set -euo pipefail
 psql() { docker compose exec -T postgres psql -U sales -d ticket -qtA -v ON_ERROR_STOP=1 "$@"; }
 
@@ -9,7 +9,18 @@ event=$(psql -c "INSERT INTO sales.events (name, status, starts_at, seat_cap)
   VALUES ('Smoke', 'ON_SALE', now() + interval '1 day', 4) RETURNING id")
 seat=$(psql -c "INSERT INTO sales.seats (event_id, label) VALUES ($event, 'A1') RETURNING id")
 
-curl -fsS --retry 30 --retry-all-errors --retry-delay 2 -X POST http://localhost:8080/api/v1/orders \
-  -H 'Content-Type: application/json' -H 'X-Customer-Id: 1' \
+gateway=${GATEWAY_URL:-http://localhost:8080}
+registered=$(curl -fsS --retry 30 --retry-all-errors --retry-delay 2 -X POST "$gateway/api/v1/auth/register" \
+  -H 'Content-Type: application/json' \
+  -d "{\"email\":\"smoke-$RANDOM$RANDOM@example.com\",\"password\":\"smoke-password\",\"fullName\":\"Smoke\"}")
+token=$(sed -E 's/.*"accessToken":"([^"]+)".*/\1/' <<<"$registered")
+
+curl -fsS --retry 30 --retry-all-errors --retry-delay 2 -X POST "$gateway/api/v1/orders" \
+  -H 'Content-Type: application/json' -H "Authorization: Bearer $token" \
   -d "{\"eventId\":$event,\"seatIds\":[$seat]}"
 echo
+
+# a Customer id header alone must not be enough
+status=$(curl -sS -o /dev/null -w '%{http_code}' -X POST "$gateway/api/v1/orders" \
+  -H 'Content-Type: application/json' -H 'X-Customer-Id: 1' -d "{\"eventId\":$event,\"seatIds\":[$seat]}")
+[ "$status" = 401 ] || { echo "order without a token: HTTP $status, want 401" >&2; exit 1; }

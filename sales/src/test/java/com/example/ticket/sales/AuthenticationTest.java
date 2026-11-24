@@ -1,0 +1,53 @@
+package com.example.ticket.sales;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.assertj.MockMvcTester;
+
+@SpringBootTest
+@AutoConfigureMockMvc
+@Import(TestcontainersConfiguration.class)
+class AuthenticationTest {
+
+	@Autowired
+	MockMvcTester mvc;
+
+	@Test
+	void customerHeaderWithoutTokenIsUnauthorized() {
+		assertThat(order().header("X-Customer-Id", 1)).hasStatus(401);
+	}
+
+	@Test
+	void rejectsForgedAndExpiredTokensWithoutCallingIdentity() {
+		// a valid token loads the JWKS once; rejections must not fetch it again
+		assertThat(order().header("Authorization", "Bearer " + TestTokens.valid(1))).hasStatus(400);
+		int fetches = TestTokens.jwksFetches.get();
+
+		assertThat(order().header("Authorization", "Bearer " + TestTokens.forged(1))).hasStatus(401);
+		assertThat(order().header("Authorization", "Bearer " + TestTokens.expired(1))).hasStatus(401);
+		assertThat(TestTokens.jwksFetches.get()).isEqualTo(fetches);
+	}
+
+	@Test
+	void tokensWithAnUnknownKeyIdDoNotRefetchTheJwksOnEveryRequest() {
+		assertThat(order().header("Authorization", "Bearer " + TestTokens.valid(1))).hasStatus(400);
+		int fetches = TestTokens.jwksFetches.get();
+
+		for (int i = 0; i < 5; i++) {
+			assertThat(order().header("Authorization", "Bearer " + TestTokens.unknownKey(1))).hasStatus(401);
+		}
+		assertThat(TestTokens.jwksFetches.get()).isLessThanOrEqualTo(fetches + 1);
+	}
+
+	private MockMvcTester.MockMvcRequestBuilder order() {
+		// an empty seat list: past authentication, the request itself is invalid (400)
+		return mvc.post().uri("/api/v1/orders").contentType(MediaType.APPLICATION_JSON)
+			.content("{\"eventId\":1,\"seatIds\":[]}");
+	}
+}

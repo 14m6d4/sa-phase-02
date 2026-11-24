@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- Placeholder: its owner fills it in (see the Phase 2 implementation issue). -->
+<!-- Local access token verification for every service: depend on it and set
+     spring.security.oauth2.resourceserver.jwt.jwk-set-uri to identity's JWKS. -->
 <project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
 	xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
 	<modelVersion>4.0.0</modelVersion>
@@ -9,5 +10,16 @@
 		<version>0.0.1-SNAPSHOT</version>
 	</parent>
 	<artifactId>common-security</artifactId>
-	<packaging>pom</packaging>
+
+	<dependencies>
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-security-oauth2-resource-server</artifactId>
+		</dependency>
+		<!-- EndpointRequest: health and metrics are open on the management port only -->
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-actuator</artifactId>
+		</dependency>
+	</dependencies>
 </project>

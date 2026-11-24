@@ -16,7 +16,7 @@ Measured runs happen on Kaggle (`kaggle.ipynb`); a local run checks that the scr
 | `k6/login.js` | logins (BCrypt) |
 | `k6/hot-sale.js` | spike on one 5,000-seat event: 80% view the map, 20% buy, 10% of buyers abandon; end-to-end time per buyer, goodput, sell-out time |
 | `k6/race.js` | `RACE=I1..I5`: the data-integrity findings of `docs/phase-1-findings.md`, 100 rounds of concurrent requests each |
-| `sql/invariants.sql` | what PostgreSQL kept for the events matching `-v events=<LIKE pattern>`: seats sold twice, orphan orders or holds, per-user caps, holds on events not on sale |
+| `sql/invariants.sql` | what PostgreSQL kept for the events matching `-v events=<LIKE pattern>`: seats sold twice, orphan orders or holds, Seat Caps, holds on events not on sale |
 | `sql/hot-sale.sql` | a hot-sale event's seats sold, unsold, holds left active and stale PENDING orders (`-v event_id=<id>`) |
 | `footprint.py` | at no load: seat-map bytes on the wire, SQL statements per request |
 | `report.py` | judges results (`test_report.py` checks it) |
@@ -32,6 +32,23 @@ prints their numbers and verdicts.
 4001..10000 hot sale, 10001..11999 races, 12000 footprint) and named events for each scenario. It
 expects a fresh database and is not idempotent. Each contention step, hot-sale run (`RUN=1..4`) and
 race seat is used once; reseed for more.
+
+## API versions
+
+`-e API=v1` (default) speaks the baseline API, `-e API=v2` the phase 2 contract
+(`docs/api/openapi.yaml`). Scenarios compare by user journey: `lib/api.js` maps each step onto the
+version's requests, and every other path and payload is the same on both.
+
+| Journey step | v1 (baseline) | v2 (phase 2) |
+| --- | --- | --- |
+| claim a Seat (`claim`) | `POST /events/{id}/seats/{id}/hold` → 200 | `POST /orders {eventId, seatIds: [id]}` → 201 |
+| Pending Order (`order`) | `POST /orders {holdId}` → 201 | the claim's response, no request |
+| give the claim up (`release`) | `DELETE /events/{id}/seats/{id}/hold` | `DELETE /orders/{id}` |
+| Waiting Room (`admit`, hot-sale `-e WAITING_ROOM=1`) | none | `POST`, then poll `GET /events/{id}/waiting-room`; `X-Admission-Token` on the Order |
+
+So v2 reports one `POST /orders` series where v1 reports a hold and an order series; race I2 on v2
+sends the concurrent orders for one Seat, and I5 releases by cancelling the Order. `seed.sql`,
+`sql/*.sql`, `footprint.py` and the notebook still read the baseline schema.
 
 ## Kaggle run
 

@@ -1,0 +1,680 @@
+openapi: 3.0.3
+info:
+  title: Event Ticketing API (phase 2)
+  version: 2.0.0
+  description: |
+    The public API through the gateway. It keeps the paths and payloads of the phase 1 baseline
+    (docs/archive/phase-1/openapi.yaml at tag phase-01-baseline) so one k6 harness measures both,
+    with two changes:
+
+    - An Order claims all its Seats in one request: POST /api/v1/orders {eventId, seatIds}. The
+      baseline's hold endpoints (POST and DELETE /events/{eventId}/seats/{seatId}/hold,
+      GET /events/{eventId}/holds) are gone; a Hold exists only as part of a Pending Order.
+    - Gated Events add a Waiting Room step: join, poll until Admission, then place the Order with
+      the admission token.
+
+    Additive changes only: new fields and the EXPIRED Order status. A change to this file needs the
+    approval of the owner on the other side (sales: 14m6d4).
+
+    Every BearerAuth endpoint takes the Customer from the subject of an access token issued by
+    identity (RS256, 5 minutes) and verified by each service against identity's JWKS. The gateway
+    drops any X-Customer-Id header; it is not part of the API.
+servers:
+  - url: http://localhost:8080
+
+tags:
+  - name: Auth
+  - name: Events
+  - name: Seats
+  - name: Waiting Room
+  - name: Orders
+  - name: Tickets
+  - name: Admin
+
+paths:
+  /api/v1/auth/register:
+    post:
+      tags: [Auth]
+      summary: Register a Customer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RegisterRequest' }
+      responses:
+        '201':
+          description: Registered; returns access and refresh tokens
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuthResponse' }
+        '400': { description: Invalid request }
+        '409': { description: Email already registered }
+        '429': { description: Rate limited }
+
+  /api/v1/auth/login:
+    post:
+      tags: [Auth]
+      summary: Log in with email and password
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LoginRequest' }
+      responses:
+        '200':
+          description: Logged in
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuthResponse' }
+        '401': { description: Wrong email or password }
+        '429': { description: Too many failed logins }
+
+  /api/v1/auth/refresh:
+    post:
+      tags: [Auth]
+      summary: Exchange a refresh token for a new token pair
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RefreshTokenRequest' }
+      responses:
+        '200':
+          description: New token pair
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuthResponse' }
+        '401': { description: Refresh token invalid, expired or reused }
+
+  /api/v1/auth/logout:
+    post:
+      tags: [Auth]
+      summary: Log out
+      responses:
+        '200':
+          description: Logged out
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message: { type: string, example: Logged out successfully }
+
+  /api/v1/auth/me:
+    get:
+      tags: [Auth]
+      summary: The logged-in user
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: The user
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UserResponse' }
+        '401': { description: Not authenticated }
+
+  /api/v1/events:
+    get:
+      tags: [Events]
+      summary: Search Events, paged
+      parameters:
+        - { name: search, in: query, schema: { type: string }, description: Part of the Event name }
+        - { name: city, in: query, schema: { type: string } }
+        - { name: startsAfter, in: query, schema: { type: string, format: date-time } }
+        - { name: startsBefore, in: query, schema: { type: string, format: date-time } }
+        - { name: page, in: query, schema: { type: integer, default: 0 } }
+        - { name: size, in: query, schema: { type: integer, default: 12 } }
+      responses:
+        '200':
+          description: One page of Events
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PageEventResponse' }
+
+  /api/v1/events/{eventId}:
+    get:
+      tags: [Events]
+      summary: One Event
+      parameters: [{ $ref: '#/components/parameters/EventId' }]
+      responses:
+        '200':
+          description: The Event
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EventResponse' }
+        '404': { description: No such Event }
+
+  /api/v1/events/{eventId}/seats:
+    get:
+      tags: [Seats]
+      summary: The Seat Map, by zone
+      description: May lag a little behind sales; only placing an Order decides whether a Seat is free.
+      parameters: [{ $ref: '#/components/parameters/EventId' }]
+      responses:
+        '200':
+          description: Zones with their Seats
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/SeatZoneResponse' }
+        '404': { description: No such Event }
+
+  /api/v1/events/{eventId}/waiting-room:
+    post:
+      tags: [Waiting Room]
+      summary: Join the Waiting Room of a Gated Event
+      description: One place per Customer per Event; joining again returns the same place.
+      security: [{ BearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/EventId' }]
+      responses:
+        '202':
+          description: In the Waiting Room
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WaitingRoomResponse' }
+        '401': { description: Not authenticated }
+        '404': { description: No such Gated Event }
+        '429': { description: Rate limited; retry after Retry-After seconds }
+        '503': { description: Waiting Room unavailable (fails closed); retry after Retry-After seconds }
+    get:
+      tags: [Waiting Room]
+      summary: The Customer's place, and the admission token once admitted
+      security: [{ BearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/EventId' }]
+      responses:
+        '200':
+          description: Waiting or admitted; poll again after Retry-After seconds while WAITING
+          headers:
+            Retry-After: { schema: { type: integer } }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WaitingRoomResponse' }
+        '401': { description: Not authenticated }
+        '404': { description: Not in the Waiting Room of this Event }
+        '503': { description: Waiting Room unavailable; retry after Retry-After seconds }
+
+  /api/v1/orders:
+    post:
+      tags: [Orders]
+      summary: Place a Pending Order claiming all the given Seats, or none
+      description: |
+        Changed from the baseline, whose request was {holdId}. The Order holds its Seats until
+        expiresAt; a Customer has at most one Pending Order per Event.
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - name: X-Admission-Token
+          in: header
+          required: false
+          description: Required for a Gated Event; the token from the Waiting Room.
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateOrderRequest' }
+      responses:
+        '201':
+          description: Order placed, PENDING
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OrderResponse' }
+        '400': { description: Invalid request }
+        '401': { description: Not authenticated }
+        '403': { description: Gated Event without a valid admission token }
+        '404': { description: No such Event or Seat }
+        '409':
+          description: |
+            A Seat is taken, the Customer already has a Pending Order for this Event (detail names
+            it), the Seat Cap would be exceeded, or the Event is not On Sale.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/ProblemDetail' }
+        '503': { description: Overloaded; retry after Retry-After seconds }
+
+  /api/v1/orders/{orderId}/pay:
+    post:
+      tags: [Orders]
+      summary: Pay a Pending Order
+      description: Idempotent; parallel calls charge once and all return the PAID Order.
+      security: [{ BearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/OrderId' }]
+      responses:
+        '200':
+          description: PAID; Tickets issued
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OrderResponse' }
+        '400': { description: Order not PENDING or expired }
+        '401': { description: Not authenticated }
+        '404': { description: No such Order of this Customer }
+
+  /api/v1/orders/my:
+    get:
+      tags: [Orders]
+      summary: The Customer's Orders, newest first
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: status, in: query, schema: { $ref: '#/components/schemas/OrderStatus' } }
+        - { name: page, in: query, schema: { type: integer, default: 0 } }
+        - { name: size, in: query, schema: { type: integer, default: 10 } }
+      responses:
+        '200':
+          description: One page of Orders
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PageOrderSummaryResponse' }
+        '401': { description: Not authenticated }
+
+  /api/v1/orders/{orderId}:
+    get:
+      tags: [Orders]
+      summary: One Order
+      security: [{ BearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/OrderId' }]
+      responses:
+        '200':
+          description: The Order
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OrderResponse' }
+        '401': { description: Not authenticated }
+        '404': { description: No such Order of this Customer }
+    delete:
+      tags: [Orders]
+      summary: Cancel a Pending Order; its Seats are free again
+      security: [{ BearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/OrderId' }]
+      responses:
+        '204': { description: Cancelled }
+        '400': { description: Order not PENDING }
+        '401': { description: Not authenticated }
+        '404': { description: No such Order of this Customer }
+        '409': { description: Payment already started }
+
+  /api/v1/tickets/my:
+    get:
+      tags: [Tickets]
+      summary: The Customer's Tickets
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: eventId, in: query, schema: { type: integer, format: int64 } }
+        - { name: status, in: query, schema: { type: string, enum: [VALID, USED] } }
+        - { name: page, in: query, schema: { type: integer, default: 0 } }
+        - { name: size, in: query, schema: { type: integer, default: 10 } }
+      responses:
+        '200':
+          description: One page of Tickets
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PageTicketResponse' }
+        '401': { description: Not authenticated }
+
+  /api/v1/tickets/{ticketId}:
+    get:
+      tags: [Tickets]
+      summary: One Ticket
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: ticketId, in: path, required: true, schema: { type: integer, format: int64 } }
+      responses:
+        '200':
+          description: The Ticket
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TicketResponse' }
+        '401': { description: Not authenticated }
+        '404': { description: No such Ticket }
+
+  /api/v1/admin/events:
+    get:
+      tags: [Admin]
+      summary: All Events, any status
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: search, in: query, schema: { type: string } }
+        - { name: status, in: query, schema: { $ref: '#/components/schemas/EventStatus' } }
+        - { name: page, in: query, schema: { type: integer, default: 0 } }
+        - { name: size, in: query, schema: { type: integer, default: 12 } }
+      responses:
+        '200':
+          description: One page of Events
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PageEventResponse' }
+        '401': { description: Not authenticated }
+        '403': { description: Not an Admin }
+    post:
+      tags: [Admin]
+      summary: Create an Event
+      security: [{ BearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateEventRequest' }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EventResponse' }
+        '400': { description: Invalid request }
+        '401': { description: Not authenticated }
+        '403': { description: Not an Admin }
+
+  /api/v1/admin/events/{eventId}:
+    patch:
+      tags: [Admin]
+      summary: Update an Event or change its status (open the sale, cancel)
+      security: [{ BearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/EventId' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdateEventRequest' }
+      responses:
+        '200':
+          description: Updated
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EventResponse' }
+        '400': { description: Invalid request or status change }
+        '401': { description: Not authenticated }
+        '403': { description: Not an Admin }
+        '404': { description: No such Event }
+
+  /api/v1/admin/events/{eventId}/seat-zones:
+    post:
+      tags: [Admin]
+      summary: Configure zones and generate their Seats
+      security: [{ BearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/EventId' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: array
+              items: { $ref: '#/components/schemas/CreateSeatZoneRequest' }
+      responses:
+        '201':
+          description: Zones and Seats created
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/SeatZoneResponse' }
+        '400': { description: Invalid request }
+        '401': { description: Not authenticated }
+        '403': { description: Not an Admin }
+        '404': { description: No such Event }
+
+  /api/v1/admin/orders:
+    get:
+      tags: [Admin]
+      summary: All Orders
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: eventId, in: query, schema: { type: integer, format: int64 } }
+        - { name: status, in: query, schema: { $ref: '#/components/schemas/OrderStatus' } }
+        - { name: page, in: query, schema: { type: integer, default: 0 } }
+        - { name: size, in: query, schema: { type: integer, default: 10 } }
+      responses:
+        '200':
+          description: One page of Orders
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PageOrderSummaryResponse' }
+        '401': { description: Not authenticated }
+        '403': { description: Not an Admin }
+
+components:
+  securitySchemes:
+    BearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
+
+  parameters:
+    EventId: { name: eventId, in: path, required: true, schema: { type: integer, format: int64 } }
+    OrderId: { name: orderId, in: path, required: true, schema: { type: integer, format: int64 } }
+
+  schemas:
+    EventStatus: { type: string, enum: [UPCOMING, ON_SALE, ENDED, CANCELLED] }
+    OrderStatus:
+      type: string
+      description: EXPIRED is new in phase 2.
+      enum: [PENDING, PAID, EXPIRED, CANCELLED]
+
+    RegisterRequest:
+      type: object
+      required: [email, password, fullName]
+      properties:
+        email: { type: string, format: email }
+        password: { type: string, minLength: 6 }
+        fullName: { type: string }
+
+    LoginRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email: { type: string, format: email }
+        password: { type: string }
+
+    RefreshTokenRequest:
+      type: object
+      required: [refreshToken]
+      properties:
+        refreshToken: { type: string }
+
+    AuthResponse:
+      type: object
+      properties:
+        accessToken: { type: string }
+        refreshToken: { type: string }
+        tokenType: { type: string, example: Bearer }
+        user: { $ref: '#/components/schemas/UserResponse' }
+
+    UserResponse:
+      type: object
+      properties:
+        id: { type: integer, format: int64 }
+        email: { type: string, format: email }
+        fullName: { type: string }
+        role: { type: string, enum: [CUSTOMER, ADMIN] }
+
+    EventResponse:
+      type: object
+      properties:
+        id: { type: integer, format: int64 }
+        name: { type: string }
+        description: { type: string }
+        category: { type: string }
+        venue: { type: string }
+        city: { type: string }
+        startsAt: { type: string, format: date-time }
+        endsAt: { type: string, format: date-time }
+        status: { $ref: '#/components/schemas/EventStatus' }
+        maxSeatsPerUser: { type: integer, description: The Seat Cap }
+        holdDurationMinutes: { type: integer }
+        totalSeats: { type: integer }
+        gated: { type: boolean, description: New in phase 2; a Gated Event needs Admission. }
+
+    CreateEventRequest:
+      type: object
+      required: [name, venue, startsAt, endsAt, totalSeats]
+      properties:
+        name: { type: string }
+        description: { type: string }
+        category: { type: string }
+        venue: { type: string }
+        city: { type: string }
+        startsAt: { type: string, format: date-time }
+        endsAt: { type: string, format: date-time }
+        totalSeats: { type: integer }
+        maxSeatsPerUser: { type: integer, default: 4 }
+        holdDurationMinutes: { type: integer, default: 10 }
+        gated: { type: boolean, default: false }
+
+    UpdateEventRequest:
+      type: object
+      properties:
+        name: { type: string }
+        description: { type: string }
+        category: { type: string }
+        venue: { type: string }
+        city: { type: string }
+        startsAt: { type: string, format: date-time }
+        endsAt: { type: string, format: date-time }
+        totalSeats: { type: integer }
+        maxSeatsPerUser: { type: integer }
+        holdDurationMinutes: { type: integer }
+        status: { $ref: '#/components/schemas/EventStatus' }
+        gated: { type: boolean }
+
+    CreateSeatZoneRequest:
+      type: object
+      required: [name, price, seats]
+      properties:
+        name: { type: string }
+        price: { type: number, format: double }
+        seats:
+          type: array
+          items:
+            type: object
+            required: [rowIndex, seatNumber]
+            properties:
+              rowIndex: { type: integer }
+              seatNumber: { type: integer }
+
+    SeatZoneResponse:
+      type: object
+      properties:
+        id: { type: integer, format: int64 }
+        name: { type: string }
+        price: { type: number, format: double }
+        seats:
+          type: array
+          items: { $ref: '#/components/schemas/SeatResponse' }
+
+    SeatResponse:
+      type: object
+      properties:
+        id: { type: integer, format: int64 }
+        rowIndex: { type: integer }
+        seatNumber: { type: integer }
+        status:
+          type: string
+          description: HELD means claimed by a Pending Order.
+          enum: [AVAILABLE, HELD, SOLD]
+
+    WaitingRoomResponse:
+      type: object
+      description: New in phase 2.
+      properties:
+        status: { type: string, enum: [WAITING, ADMITTED] }
+        position: { type: integer, description: Customers ahead; absent once admitted }
+        admissionToken: { type: string, description: Present once ADMITTED; send as X-Admission-Token }
+        admissionExpiresAt: { type: string, format: date-time }
+
+    CreateOrderRequest:
+      type: object
+      required: [eventId, seatIds]
+      properties:
+        eventId: { type: integer, format: int64 }
+        seatIds:
+          type: array
+          minItems: 1
+          items: { type: integer, format: int64 }
+
+    OrderResponse:
+      type: object
+      properties:
+        id: { type: integer, format: int64 }
+        orderCode: { type: string }
+        eventId: { type: integer, format: int64 }
+        eventName: { type: string }
+        status: { $ref: '#/components/schemas/OrderStatus' }
+        totalAmount: { type: number, format: double }
+        expiresAt: { type: string, format: date-time }
+        paidAt: { type: string, format: date-time }
+        createdAt: { type: string, format: date-time }
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/OrderItemResponse' }
+
+    OrderSummaryResponse:
+      type: object
+      properties:
+        id: { type: integer, format: int64 }
+        orderCode: { type: string }
+        eventId: { type: integer, format: int64 }
+        eventName: { type: string }
+        status: { $ref: '#/components/schemas/OrderStatus' }
+        totalAmount: { type: number, format: double }
+        expiresAt: { type: string, format: date-time }
+        paidAt: { type: string, format: date-time }
+        createdAt: { type: string, format: date-time }
+
+    OrderItemResponse:
+      type: object
+      properties:
+        id: { type: integer, format: int64 }
+        seatId: { type: integer, format: int64 }
+        zoneName: { type: string }
+        rowLabel: { type: string }
+        seatNumber: { type: integer }
+        unitPrice: { type: number, format: double }
+
+    TicketResponse:
+      type: object
+      properties:
+        id: { type: integer, format: int64 }
+        ticketCode: { type: string }
+        orderId: { type: integer, format: int64 }
+        orderCode: { type: string }
+        eventId: { type: integer, format: int64 }
+        eventName: { type: string }
+        venue: { type: string }
+        city: { type: string }
+        eventStartsAt: { type: string, format: date-time }
+        zoneName: { type: string }
+        rowLabel: { type: string }
+        seatNumber: { type: integer }
+        unitPrice: { type: number, format: double }
+        status: { type: string, enum: [VALID, USED] }
+        purchasedAt: { type: string, format: date-time }
+
+    ProblemDetail:
+      type: object
+      properties:
+        type: { type: string }
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }
+
+    PageEventResponse:
+      type: object
+      properties:
+        content: { type: array, items: { $ref: '#/components/schemas/EventResponse' } }
+        totalElements: { type: integer }
+        totalPages: { type: integer }
+        size: { type: integer }
+        number: { type: integer }
+
+    PageOrderSummaryResponse:
+      type: object
+      properties:
+        content: { type: array, items: { $ref: '#/components/schemas/OrderSummaryResponse' } }
+        totalElements: { type: integer }
+        totalPages: { type: integer }
+        size: { type: integer }
+        number: { type: integer }
+
+    PageTicketResponse:
+      type: object
+      properties:
+        content: { type: array, items: { $ref: '#/components/schemas/TicketResponse' } }
+        totalElements: { type: integer }
+        totalPages: { type: integer }
+        size: { type: integer }
+        number: { type: integer }
