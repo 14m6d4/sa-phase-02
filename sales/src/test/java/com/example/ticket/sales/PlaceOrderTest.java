@@ -41,8 +41,12 @@ class PlaceOrderTest {
 
 	@Test
 	void claimsAllSeatsInOneOrder() {
-		assertThat(order(1, event, seatA, seatB)).hasStatus(201)
-			.bodyJson().extractingPath("$.status").isEqualTo("PENDING");
+		var body = assertThat(order(1, event, seatA, seatB)).hasStatus(201).bodyJson();
+		body.extractingPath("$.status").isEqualTo("PENDING");
+		body.extractingPath("$.eventName").isEqualTo("Test");
+		body.extractingPath("$.orderCode").asString().startsWith("TKR-");
+		body.extractingPath("$.createdAt").isNotNull();
+		body.extractingPath("$.items[*].seatId").asArray().containsExactlyInAnyOrder((int) seatA, (int) seatB);
 		assertThat(claimedBy(seatA)).isNotNull().isEqualTo(claimedBy(seatB));
 	}
 

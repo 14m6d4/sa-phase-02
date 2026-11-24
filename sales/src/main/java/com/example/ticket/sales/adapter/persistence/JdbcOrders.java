@@ -3,13 +3,13 @@ package com.example.ticket.sales.adapter.persistence;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.List;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.interceptor.TransactionAspectSupport;
 
 import com.example.ticket.events.OrderStateChanged;
 import com.example.ticket.sales.domain.Order;
@@ -30,8 +30,7 @@ class JdbcOrders implements Orders {
 		this.grace = grace;
 	}
 
-	// ponytail: happy path only; "create orders with seat claim, pending slot and seat cap" adds
-	// lock_timeout, the Pending slot, the Seat Cap, SKIP LOCKED ordering and the outbox row.
+	/** Statement for statement the Order creation of #23, in READ COMMITTED; any rejection rolls all of it back. */
 	@Override
 	@Transactional
 	public Order place(long customerId, long eventId, List<Long> seatIds) {
@@ -72,16 +71,16 @@ class JdbcOrders implements Orders {
 			.orElseThrow(() -> rejectSlot(customerId, eventId));
 
 		// Serialised per Customer and Event by the Pending slot above, so no lock is needed.
-		boolean withinCap = jdbc.sql("""
-				SELECT seat_cap >= :count + (SELECT coalesce(sum(seat_count), 0) FROM orders
-				                             WHERE customer_id = :customer AND event_id = :event AND status = 'PAID')
+		var event = jdbc.sql("""
+				SELECT name, seat_cap >= :count + (SELECT coalesce(sum(seat_count), 0) FROM orders
+				                                   WHERE customer_id = :customer AND event_id = :event AND status = 'PAID') AS within_cap
 				FROM events WHERE id = :event""")
 			.param("count", seatIds.size())
 			.param("customer", customerId)
 			.param("event", eventId)
-			.query(Boolean.class)
+			.query((rs, n) -> new EventRow(rs.getString("name"), rs.getBoolean("within_cap")))
 			.single();
-		if (!withinCap) {
+		if (!event.withinCap()) {
 			throw new OrderRejectedException("seat cap exceeded");
 		}
 
@@ -99,12 +98,13 @@ class JdbcOrders implements Orders {
 		}
 		jdbc.sql("UPDATE seats SET order_id = :order, claimed_until = :until WHERE id = ANY(:ids)")
 			.param("order", created.id())
-			.param("until", created.expiresAt().plus(grace).atOffset(java.time.ZoneOffset.UTC))
+			.param("until", created.expiresAt().plus(grace).atOffset(ZoneOffset.UTC))
 			.param("ids", locked.toArray(Long[]::new))
 			.update();
 		publish(change(eventId, created.id(), customerId, OrderStateChanged.Status.PENDING, locked,
 				created.createdAt()));
-		return new Order(created.id(), customerId, eventId, OrderStatus.PENDING, seatIds, created.expiresAt());
+		return new Order(created.id(), customerId, eventId, event.name(), OrderStatus.PENDING, seatIds, created.expiresAt(),
+				created.createdAt());
 	}
 
 	/** No row inserted: either the Customer already has a Pending Order here, or the Event is not On Sale. */
@@ -135,6 +135,9 @@ class JdbcOrders implements Orders {
 
 	private static Instant instant(java.sql.ResultSet rs, String column) throws java.sql.SQLException {
 		return rs.getObject(column, OffsetDateTime.class).toInstant();
+	}
+
+	private record EventRow(String name, boolean withinCap) {
 	}
 
 	private record Created(long id, Instant expiresAt, Instant createdAt) {
