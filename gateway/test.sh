@@ -40,7 +40,8 @@ code() { curl -s -o /dev/null -w '%{http_code}\n' "$@"; }
 
 a=$(curl -s "$gw/api/v1/events/1/seats"); b=$(curl -s "$gw/api/v1/events/1/seats")
 check "second GET within 1 s is served from cache" '[[ "$a" == *from* ]] && [ "$a" = "$b" ]'
-sleep 1.5
+# nginx expires cache entries on whole seconds, so a 1 s entry lives 1-2 s
+sleep 2.2
 check "cache expires after 1 s" '[ "$(curl -s "$gw/api/v1/events/1/seats")" != "$a" ]'
 check "conditional GET returns 304" '[ "$(code -H "If-None-Match: \"v1\"" "$gw/api/v1/events/2")" = 304 ]'
 check "catalogue GET is gzipped" 'curl -s -D - -o /dev/null -H "Accept-Encoding: gzip" "$gw/api/v1/events/3" | grep -qi "^content-encoding: gzip"'
