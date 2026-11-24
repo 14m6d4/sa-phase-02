@@ -140,7 +140,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum(hikaricp_connections_active)",
+          "expr": "sum(hikaricp_connections_active{job=\"sales\"})",
           "legendFormat": "active",
           "datasource": {
             "type": "prometheus",
@@ -149,7 +149,7 @@
         },
         {
           "refId": "B",
-          "expr": "sum(hikaricp_connections_pending)",
+          "expr": "sum(hikaricp_connections_pending{job=\"sales\"})",
           "legendFormat": "pending",
           "datasource": {
             "type": "prometheus",
@@ -158,7 +158,7 @@
         },
         {
           "refId": "C",
-          "expr": "sum(hikaricp_connections_max)",
+          "expr": "sum(hikaricp_connections_max{job=\"sales\"})",
           "legendFormat": "max",
           "datasource": {
             "type": "prometheus",
@@ -272,7 +272,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "process_cpu_usage",
+          "expr": "process_cpu_usage{job=\"sales\"}",
           "legendFormat": "process CPU",
           "datasource": {
             "type": "prometheus",
@@ -281,7 +281,7 @@
         },
         {
           "refId": "B",
-          "expr": "sum(jvm_threads_live_threads)",
+          "expr": "sum(jvm_threads_live_threads{job=\"sales\"})",
           "legendFormat": "live threads",
           "datasource": {
             "type": "prometheus",
