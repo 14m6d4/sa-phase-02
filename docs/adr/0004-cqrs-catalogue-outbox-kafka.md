@@ -2,10 +2,17 @@
 
 Browse traffic (event list, search, Seat Map) is served by **catalogue**, a read-only service
 whose Materialized Views are built from events published by sales. Sales writes one outbox row
-per Order state change in the same transaction as the change, carrying the Event's version. A
+per Order state change in the same transaction as the change, carrying a version. A
 relay publishes the outbox to Kafka (KRaft, one node), partitioned by Event id so the events of
-one Event stay in order. Catalogue is an Idempotent Consumer: it drops events whose version is
-not newer than what it holds, and its views can be rebuilt by replay. The event schema lives in
+one Event stay in order. Catalogue is an Idempotent Consumer and its views can be rebuilt by
+replay.
+
+The version is the outbox row id, drawn from one sequence after the transaction holds its
+Seat and Order row locks. Writes to the same Seat or Order serialise on those locks, so for them
+version order is commit order; writes to unrelated Seats may commit out of version order.
+Catalogue therefore keeps the last applied version per Seat and per Order and drops an event
+only when it is not newer for the Seat or Order it changes, never against one watermark per
+Event. The event schema lives in
 the `events` module, with compatibility tests on producer and consumer. In front, Nginx serves
 catalogue GETs with gzip, a 1 s micro-cache and ETag/304.
 
@@ -18,6 +25,9 @@ catalogue GETs with gzip, a 1 s micro-cache and ETag/304.
   and publish loses the event and the view stays wrong forever.
 - **Event Sourcing**: rejected. CQRS does not need it, and the write model stays relational
   (ADR 0003).
+- **A version counter per Event** (`UPDATE events SET version = version + 1`): rejected. It
+  holds the Event row lock until commit, so every Order of a hot sale queues on one row; ADR
+  0003 rejects even `FOR SHARE` on that row for the same reason.
 - **Caffeine or Redis cache-aside in front of sales**: rejected. It would cache a view that
   catalogue already materialises; Redis cache is revisited only if catalogue's PostgreSQL is
   measured as the browse bottleneck.
