@@ -16,6 +16,29 @@ Event. The event schema lives in
 the `events` module, with compatibility tests on producer and consumer. In front, Nginx serves
 catalogue GETs with gzip, a 1 s micro-cache and ETag/304.
 
+## Relay
+
+Every sales instance runs a polling relay when `sales.outbox.enabled=true`. One poll opens one
+database transaction, enumerates pending Event ids by their oldest outbox row, and takes the
+candidate's transaction-scoped advisory lane with `pg_try_advisory_xact_lock`; sales reserves the
+negative half of the one-bigint advisory space for Event lanes. The relay reads that Event's first
+100 pending rows `ORDER BY id FOR UPDATE SKIP LOCKED`, sends them to `ticket.sales.events.v1` with
+the Event id as key, waits for each broker acknowledgement, and sets `published_at` on the
+acknowledged prefix before commit. A broker failure commits that prefix and leaves the rest
+pending; an interrupt or a database failure rolls the transaction back. The lane is held until
+commit, so a late lower id from an independent transaction cannot be published between the rows of
+an active batch; the next poll publishes it after the higher id. This is at-least-once with
+per-Event publication order, not global commit order. A crash after acknowledgement and before the
+commit duplicates the acknowledged rows; catalogue deduplicates them by row version. Producer
+timeouts bound a stuck send; no shorter local future timeout releases the lane while a send is
+still in flight.
+
+Compose runs one internal KRaft broker (`apache/kafka:4.2.2`, no published port, a data volume and
+`KAFKA_CPUS`). Sales does not wait for it and retries the same rows when it returns. The topic is
+created with six partitions, one replica, `cleanup.policy=delete`, `retention.ms=-1` and
+`retention.bytes=-1`, so a replay can read every retained record.
+`spring.kafka.template.observation-enabled=true` keeps the relay's send spans.
+
 ## Considered Options
 
 - **Read the Seat Map from sales' tables**: rejected. The heaviest read (64 KB, 3 SQL

@@ -23,6 +23,8 @@ services:
     cpuset: ${SALES_CPUS:-1-2}
     environment:
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/ticket
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      SALES_OUTBOX_ENABLED: "true"
       OTLP_TRACES_ENDPOINT: http://load:4318/v1/traces
       SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI: http://identity:8080/.well-known/jwks.json
     extra_hosts:
@@ -76,5 +78,52 @@ services:
       timeout: 3s
       retries: 20
 
+  # Internal only: no published broker port. Sales starts without waiting for it and the relay retries.
+  kafka:
+    image: apache/kafka:4.2.2
+    cpuset: ${KAFKA_CPUS:-3}
+    environment:
+      CLUSTER_ID: 4L6g3nShT-eMCtK--X86sw
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://0.0.0.0:9092,CONTROLLER://0.0.0.0:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+    volumes:
+      - kafka-data:/var/lib/kafka/data
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 >/dev/null 2>&1"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
+
+  # Creates the replay topic once: six partitions, one replica, delete cleanup, no time or size eviction.
+  kafka-init:
+    image: apache/kafka:4.2.2
+    cpuset: ${KAFKA_INIT_CPUS:-3}
+    depends_on:
+      kafka:
+        condition: service_healthy
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        set -e
+        until /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --list >/dev/null 2>&1; do sleep 1; done
+        /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --create --if-not-exists \
+          --topic ticket.sales.events.v1 --partitions 6 --replication-factor 1 \
+          --config cleanup.policy=delete --config retention.ms=-1 --config retention.bytes=-1
+        exec sleep infinity
+    restart: "no"
+
 volumes:
   postgres-data:
+  kafka-data:
