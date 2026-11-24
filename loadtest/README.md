@@ -72,6 +72,12 @@ baseline must say its numbers come from this instrumented build.
 **Hot-sale rate.** `HOT_SALE_RATE = None` uses the highest book rate that held in the same run, so
 the spike is sized to the machine; set a number to compare runs at the same rate.
 
+**Tracing.** Phase 2 traces every request (gateway, sales, identity → Jaeger) and the baseline traces
+nothing, so the runs compared with the baseline add `-f deploy/observability/no-tracing.yml` to the
+phase 2 `docker compose`: sampling 0 in the services, `otel_trace off` in the gateway; JSON logs and
+metrics stay on. `book.js` and `hot-sale.js` run again without it to report what tracing costs.
+Each run's metadata records `tracing: on|off` (ticket #39).
+
 ## Local run
 
 Needs Docker, [k6](https://grafana.com/docs/k6/latest/set-up/install-k6/) v2.3.0 and Python 3. Run
