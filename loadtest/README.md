@@ -112,6 +112,27 @@ python3 loadtest/test_report.py
 `docker compose -p loadtest -f ../baseline/docker-compose.yml down -v` removes the stack and its
 data, so the next `seed.sql` starts fresh.
 
+## Without a local k6
+
+The `grafana/k6` image runs the same scripts. Join the gateway container's network, so the default
+`BASE_URL` (`http://localhost:8080`) reaches it whatever host port it publishes, and mount
+`loadtest/` so the scripts, the token files and the results stay in the checkout. Against phase 2
+(`docker compose up -d --build --wait` from the repository root), from the repository root:
+
+```sh
+bash loadtest/seed-customers.sh   # Customers 1..2000 of seed.sql; seed.sql targets the baseline schema
+mkdir -p loadtest/results/login
+k6() { docker run --rm -u "$(id -u)" --network "container:$(docker compose ps -q gateway)" \
+  -v "$PWD/loadtest:/loadtest" grafana/k6:2.3.0 "$@"; }
+k6 run -e API=v2 -e RATE=20 -e DURATION=10s -e RESULTS_DIR=/loadtest/results/login /loadtest/k6/login.js
+```
+
+Inside the container the paths are under `/loadtest`: pass `TOKENS_FILE=/loadtest/results/...` and
+`RESULTS_DIR=/loadtest/results/...`. For a baseline stack, add `-p loadtest -f ../baseline/docker-compose.yml`
+to the `docker compose ps`. On Git Bash for Windows, prefix `MSYS_NO_PATHCONV=1` and mount
+`"$(pwd -W)/loadtest"`. On phase 2, `book.js`, `browse.js`, `contention.js` and `hot-sale.js` need
+`GET /events` (#36) and pay (#28) first; CI runs `login.js` after the smoke test.
+
 ## Reading the results
 
 - Stepped scenarios: the step table, the highest rate that held and the telemetry of the first step
