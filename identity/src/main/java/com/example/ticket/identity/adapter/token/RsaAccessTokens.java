@@ -25,7 +25,7 @@ import com.nimbusds.jwt.SignedJWT;
 public class RsaAccessTokens implements TokenIssuer {
 
 	// ponytail: a key per process, so a restart logs everyone out (5 min tokens) and identity
-	// runs as one instance; load a shared key from a secret before scaling identity out.
+	// runs as one instance; the slice "identity scale-out" (no ticket yet) loads a shared key from a secret.
 	private final RSAKey key;
 	private final RSASSASigner signer;
 	private final Duration ttl;
