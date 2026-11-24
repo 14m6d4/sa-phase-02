@@ -19,6 +19,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.example.ticket.sales.domain.NotFoundException;
 import com.example.ticket.sales.domain.Order;
 import com.example.ticket.sales.domain.OrderRejectedException;
 import com.example.ticket.sales.domain.OrderStatus;
@@ -49,6 +50,11 @@ class OrderController {
 	@ExceptionHandler(OrderRejectedException.class)
 	ProblemDetail rejected(OrderRejectedException e) {
 		return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, e.getMessage());
+	}
+
+	@ExceptionHandler(NotFoundException.class)
+	ProblemDetail notFound(NotFoundException e) {
+		return ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, e.getMessage());
 	}
 
 	@ExceptionHandler(PendingOrderExistsException.class)
