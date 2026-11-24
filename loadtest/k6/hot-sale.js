@@ -3,7 +3,8 @@
 // "best seats" area (the first BEST available seats in map order), order it and pay. 10% of
 // buyers abandon after the hold, which then expires after the event's 1-minute hold duration.
 // The run ends when a buyer sees every seat SOLD (definitive sell-out) or after 10 minutes
-// (DURATION shortens the plateau for a smoke run).
+// (DURATION shortens the plateau for a smoke run). On API=v2, WAITING_ROOM=1 makes each buyer pass
+// the Waiting Room first (the event must be a Gated Event); its wait counts in the end-to-end time.
 //
 // A buyer's end-to-end time runs from arrival to PAID or definitive sold-out, waits included;
 // no outcome in 120 s is a failure. A 429 or 503 is read as "wait" (an admission gate) and
@@ -13,12 +14,15 @@ import http from 'k6/http';
 import { check, fail, sleep } from 'k6';
 import { Counter, Trend } from 'k6/metrics';
 import { DURATION, RATE, RESULTS_DIR, handleSummary as sharedSummary, load, summaryOptions } from './lib/summary.js';
-import { createOrder, field, findEvents, flatSeats, hold, isServerError, pay, seatMap, seatMaps } from './lib/api.js';
+import {
+	admit, claim, claimed, field, findEvents, flatSeats, isServerError, order, pay, seatMap, seatMaps,
+} from './lib/api.js';
 import { savedTokens } from './lib/customers.js';
 import { HOT_SALE_EVENTS, HOT_SALE_SEATS, hotSaleEvent } from './lib/seed.js';
 
 const RUN = Number(__ENV.RUN || 1);
 const BEST = Number(__ENV.BEST || 100);
+const WAITING_ROOM = __ENV.WAITING_ROOM === '1';
 const DEADLINE_MS = 120 * 1000;
 const tokens = savedTokens();
 
@@ -79,7 +83,10 @@ function viewer(eventId) {
 // One buyer's journey; returns its outcome name.
 function buyer(eventId, startedAt, token, abandons) {
 	const arrived = Date.now();
-	const params = (name) => ({ ...load(name), responseCallback: EXPECTED });
+	const gate = (name) => ({ ...load(name), responseCallback: EXPECTED });
+	const admission = WAITING_ROOM ? admit(eventId, token, arrived + DEADLINE_MS, gate) : {};
+	if (admission === null) return 'timeout';
+	const params = (name) => ({ ...gate(name), ...admission });
 	while (Date.now() - arrived < DEADLINE_MS) {
 		const map = seatMap(eventId, token, params('GET /events/{id}/seats'));
 		serverError(map);
@@ -100,18 +107,18 @@ function buyer(eventId, startedAt, token, abandons) {
 			continue;
 		}
 		const seat = free[Math.floor(Math.random() * free.length)];
-		const held = hold(eventId, seat.id, token, params('POST /events/{id}/seats/{id}/hold'));
+		const held = claim(eventId, seat.id, token, params);
 		serverError(held);
 		if (held.status === 409) continue; // someone else got it: look again
-		if (held.status !== 200) {
+		if (!claimed(held)) {
 			sleep(retryAfter(held) || 1); // a gate, a cap or an error: do not spin
 			continue;
 		}
 		if (abandons) return 'abandoned';
-		const order = createOrder(field(held, 'id'), token, params('POST /orders'));
-		serverError(order);
-		if (order.status !== 201) continue;
-		const paid = pay(field(order, 'id'), token, params('POST /orders/{id}/pay'));
+		const placed = order(held, token, params);
+		serverError(placed);
+		if (placed.status !== 201) continue;
+		const paid = pay(field(placed, 'id'), token, params('POST /orders/{id}/pay'));
 		serverError(paid);
 		if (paid.status === 200 && field(paid, 'status') === 'PAID') {
 			endToEnd.add(Date.now() - arrived);

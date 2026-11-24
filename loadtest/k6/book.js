@@ -1,10 +1,10 @@
-// Book scenario: each VU is its own Customer and every iteration holds, orders and pays
+// Book scenario: each VU is its own Customer and every iteration claims (lib/api.js), orders and pays
 // its own seat, so iterations never contend (contention.js and hot-sale.js do).
 import exec from 'k6/execution';
 import { check, fail } from 'k6';
 import { Counter } from 'k6/metrics';
 import { MAX_VUS, arrivalRate, handleSummary, load, summaryOptions } from './lib/summary.js';
-import { createOrder, field, findEvents, hold, pay, seatMaps } from './lib/api.js';
+import { claim, claimed, field, findEvents, order, pay, seatMaps } from './lib/api.js';
 import { savedTokens } from './lib/customers.js';
 import { BOOK_EVENTS, SEATS_PER_BOOK_EVENT, bookEvent } from './lib/seed.js';
 
@@ -49,10 +49,10 @@ export default function ({ events }) {
 	}
 	const seatId = event.firstSeat + (slot % SEATS_PER_BOOK_EVENT);
 
-	const held = hold(event.id, seatId, token, load('POST /events/{id}/seats/{id}/hold'));
-	if (!check(held, { 'hold is 200': (r) => r.status === 200 && field(r, 'status') === 'ACTIVE' })) return;
-	const order = createOrder(field(held, 'id'), token, load('POST /orders'));
-	if (!check(order, { 'order is 201 PENDING': (r) => r.status === 201 && field(r, 'status') === 'PENDING' })) return;
-	const paid = pay(field(order, 'id'), token, load('POST /orders/{id}/pay'));
+	const claimRes = claim(event.id, seatId, token, load);
+	if (!check(claimRes, { 'seat claimed': claimed })) return;
+	const placed = order(claimRes, token, load);
+	if (!check(placed, { 'order is 201 PENDING': (r) => r.status === 201 && field(r, 'status') === 'PENDING' })) return;
+	const paid = pay(field(placed, 'id'), token, load('POST /orders/{id}/pay'));
 	check(paid, { 'pay is 200 PAID': (r) => r.status === 200 && field(r, 'status') === 'PAID' });
 }
