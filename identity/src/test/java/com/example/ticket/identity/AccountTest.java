@@ -37,6 +37,7 @@ class AccountTest {
 
 		Jwt token = verify(registered);
 		assertThat(token.getSubject()).isEqualTo(field(registered, "$.user.id").toString());
+		assertThat(token.getClaimAsString("iss")).isEqualTo("http://identity:8080");
 		assertThat(Duration.between(token.getIssuedAt(), token.getExpiresAt())).isEqualTo(Duration.ofMinutes(5));
 		assertThat(registered).bodyJson().extractingPath("$.tokenType").isEqualTo("Bearer");
 		assertThat(registered).bodyJson().extractingPath("$.user.role").isEqualTo("CUSTOMER");

@@ -23,6 +23,8 @@ import com.sun.net.httpserver.HttpServer;
 /** Stands in for identity: signs access tokens and serves their JWKS, counting fetches. */
 final class TestTokens {
 
+	/** identity's issuer, as sales expects it by default (application.properties). */
+	static final String issuer = "http://identity:8080";
 	static final AtomicInteger jwksFetches = new AtomicInteger();
 	static final String jwksUri;
 	private static final RSAKey key = newKey();
@@ -50,6 +52,11 @@ final class TestTokens {
 		return sign(key, customer, Instant.now().plus(Duration.ofMinutes(5)));
 	}
 
+	/** Signed with identity's key, but claiming another issuer. */
+	static String otherIssuer(long customer) {
+		return sign(key, "http://elsewhere:8080", customer, Instant.now().plus(Duration.ofMinutes(5)));
+	}
+
 	static String expired(long customer) {
 		return sign(key, customer, Instant.now().minus(Duration.ofMinutes(5)));
 	}
@@ -66,9 +73,13 @@ final class TestTokens {
 	}
 
 	private static String sign(RSAKey signer, long customer, Instant expiresAt) {
+		return sign(signer, issuer, customer, expiresAt);
+	}
+
+	private static String sign(RSAKey signer, String iss, long customer, Instant expiresAt) {
 		try {
 			var jwt = new SignedJWT(new JWSHeader.Builder(JWSAlgorithm.RS256).keyID(signer.getKeyID()).build(),
-					new JWTClaimsSet.Builder().subject(Long.toString(customer))
+					new JWTClaimsSet.Builder().issuer(iss).subject(Long.toString(customer))
 						.issueTime(Date.from(expiresAt.minus(Duration.ofMinutes(5))))
 						.expirationTime(Date.from(expiresAt)).build());
 			jwt.sign(new RSASSASigner(signer));
