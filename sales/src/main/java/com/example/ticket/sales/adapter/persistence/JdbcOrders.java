@@ -77,19 +77,23 @@ class JdbcOrders implements Orders {
 			throw new OrderRejectedException("seat cap exceeded");
 		}
 
-		int claimed = jdbc.sql("""
-				UPDATE seats SET order_id = :order,
-				    claimed_until = (SELECT expires_at FROM orders WHERE id = :order) + make_interval(secs => :grace)
-				WHERE event_id = :event AND id = ANY(:ids) AND (order_id IS NULL OR claimed_until < now())""")
-			.param("order", created.id())
-			.param("grace", grace.toSeconds())
+		// Seat locks last, held shortest; never wait on a Seat another Order is claiming.
+		List<Long> locked = jdbc.sql("""
+				SELECT id FROM seats
+				WHERE event_id = :event AND id = ANY(:ids) AND (order_id IS NULL OR claimed_until < now())
+				ORDER BY id FOR UPDATE SKIP LOCKED""")
 			.param("event", eventId)
 			.param("ids", seatIds.toArray(Long[]::new))
-			.update();
-		if (claimed < seatIds.size()) {
-			TransactionAspectSupport.currentTransactionStatus().setRollbackOnly();
+			.query(Long.class)
+			.list();
+		if (locked.size() < seatIds.size()) {
 			throw new OrderRejectedException("a seat is already claimed");
 		}
+		jdbc.sql("UPDATE seats SET order_id = :order, claimed_until = :until WHERE id = ANY(:ids)")
+			.param("order", created.id())
+			.param("until", created.expiresAt().plus(grace).atOffset(java.time.ZoneOffset.UTC))
+			.param("ids", locked.toArray(Long[]::new))
+			.update();
 		return new Order(created.id(), customerId, eventId, OrderStatus.PENDING, seatIds, created.expiresAt());
 	}
 

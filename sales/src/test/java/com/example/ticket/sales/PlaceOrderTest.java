@@ -23,6 +23,9 @@ class PlaceOrderTest {
 	@Autowired
 	JdbcClient jdbc;
 
+	@Autowired
+	javax.sql.DataSource dataSource;
+
 	long event;
 	long seatA;
 	long seatB;
@@ -87,6 +90,19 @@ class PlaceOrderTest {
 		assertThat(order(1, event, seatA, seatB)).hasStatus(409);
 		assertThat(claimedBy(seatA)).isNull();
 		assertThat(order(1, event, seatC)).hasStatus(201);
+	}
+
+	@Test
+	void seatLockedByAnotherOrderInFlightIsConflictWithoutWaiting() throws Exception {
+		try (var other = dataSource.getConnection()) {
+			other.setAutoCommit(false);
+			other.createStatement().execute("SELECT 1 FROM seats WHERE id = " + seatA + " FOR UPDATE");
+			long start = System.nanoTime();
+			assertThat(order(1, event, seatB, seatA)).hasStatus(409);
+			assertThat(java.time.Duration.ofNanos(System.nanoTime() - start)).isLessThan(java.time.Duration.ofSeconds(1));
+			other.rollback();
+		}
+		assertThat(claimedBy(seatB)).isNull();
 	}
 
 	@Test
