@@ -19,6 +19,7 @@ Measured runs happen on Kaggle (`kaggle.ipynb`); a local run checks that the scr
 | `sql/invariants.sql` | what PostgreSQL kept for the events matching `-v events=<LIKE pattern>`: seats sold twice, orphan orders or holds, Seat Caps, holds on events not on sale |
 | `sql/hot-sale.sql` | a hot-sale event's seats sold, unsold, holds left active and stale PENDING orders (`-v event_id=<id>`) |
 | `seat_map_freshness.py` | measures hot-sale lag from sales commit to catalogue Seat Map and sold-out visibility (`test_seat_map_freshness.py` checks it) |
+| `security_attacks.py` | pass/fail attack probes for phase 1 findings S1, S2, S3 and S7 (`test_security_attacks.py` checks it; `deploy/security-tests.sh` runs it against phase 2 and `phase-01-baseline`) |
 | `footprint.py` | at no load: seat-map bytes on the wire, SQL statements per request |
 | `report.py` | judges results (`test_report.py` checks it) |
 
@@ -141,6 +142,31 @@ after k6 exits, and records nearest-rank `p99LagMs` (upper bound at the poll cad
 
 `docker compose -p loadtest -f ../baseline/docker-compose.yml down -v` removes the stack and its
 data, so the next `seed.sql` starts fresh.
+
+## Security attack tests (#34)
+
+`loadtest/security_attacks.py` (Python 3 stdlib only) probes findings S1 (forged ADMIN JWT),
+S2 (refresh token reuse detection and logout revocation), S7 (missing `tokenType` claim), and S3
+(1,000 failed logins against the rate limiter, run last so its IP lockout does not affect earlier
+probes).
+
+Run against both an isolated phase 2 stack (`--expect pass`) and an isolated `phase-01-baseline`
+stack (`--expect fail`), printing the combined before/after Markdown table (same script CI runs):
+
+```sh
+bash deploy/security-tests.sh
+```
+
+Or run directly against a single running stack and compare two JSON outputs:
+
+```sh
+python3 loadtest/security_attacks.py --base-url http://localhost:8080 --target phase-2 --expect pass \
+  --out loadtest/results/security-phase2.json
+python3 loadtest/security_attacks.py --compare loadtest/results/security-baseline.json \
+  loadtest/results/security-phase2.json --markdown-out loadtest/results/security-comparison.md
+```
+
+Recorded before/after results are in `docs/security-attack-results.md`.
 
 ## Without a local k6
 
