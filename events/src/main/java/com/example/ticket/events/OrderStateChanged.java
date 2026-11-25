@@ -16,9 +16,13 @@ import tools.jackson.databind.json.JsonMapper;
  *
  * <p>Compatibility rule: a later version may add fields, never rename, remove or retype one; a
  * consumer ignores fields it does not know. The fixtures in {@code src/test/resources} pin this.
+ *
+ * <p>{@code claimedUntil} (added in v2) is the {@code claimed_until} Sales persisted on the Order's Seats:
+ * set on {@code PENDING}, null on every other status and on v1 payloads. A Seat is free once it lapses,
+ * even before the {@code EXPIRED} change arrives.
  */
 public record OrderStateChanged(long eventId, long eventVersion, long orderId, long customerId, Status status,
-		List<Long> seatIds, Instant occurredAt) {
+		List<Long> seatIds, Instant occurredAt, Instant claimedUntil) {
 
 	public enum Status {
 		PENDING, PAID, EXPIRED, CANCELLED

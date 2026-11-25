@@ -154,6 +154,7 @@ class PlaceOrderTest {
 			assertThat(change.customerId()).isEqualTo(1);
 			assertThat(change.status()).isEqualTo(OrderStateChanged.Status.PENDING);
 			assertThat(change.seatIds()).containsExactlyInAnyOrder(seatA, seatB);
+			assertThat(change.claimedUntil()).isEqualTo(claimedUntil(seatA));
 		});
 	}
 
@@ -167,6 +168,25 @@ class PlaceOrderTest {
 				org.assertj.core.groups.Tuple.tuple(first, OrderStateChanged.Status.PENDING, java.util.List.of(seatA)),
 				org.assertj.core.groups.Tuple.tuple(first, OrderStateChanged.Status.EXPIRED, java.util.List.of(seatA)),
 				org.assertj.core.groups.Tuple.tuple(second, OrderStateChanged.Status.PENDING, java.util.List.of(seatB)));
+		assertThat(outbox().get(1).claimedUntil()).isNull();
+	}
+
+	@Test
+	void customerReadsTheirOwnOrder() {
+		long placed = orderId(order(1, event, seatA));
+		var body = assertThat(read(1, placed)).hasStatus(200).bodyJson();
+		body.extractingPath("$.status").isEqualTo("PENDING");
+		body.extractingPath("$.items[*].seatId").asArray().containsExactly((int) seatA);
+		assertThat(read(2, placed)).hasStatus(404);
+	}
+
+	@Test
+	void lapsedOrderReadsAsExpiredDuringGraceWithoutAWrite() {
+		long placed = orderId(order(1, event, seatA));
+		lapse(placed, "1 second");
+		assertThat(read(1, placed)).hasStatus(200).bodyJson().extractingPath("$.status").isEqualTo("EXPIRED");
+		assertThat(statusOf(placed)).isEqualTo("PENDING");
+		assertThat(claimedBy(seatA)).isEqualTo(placed);
 	}
 
 	@Test
@@ -198,6 +218,10 @@ class PlaceOrderTest {
 			.content("{\"eventId\":%d,\"seatIds\":[%s]}".formatted(eventId, String.join(",", ids)));
 	}
 
+	private MockMvcTester.MockMvcRequestBuilder read(long customer, long orderId) {
+		return mvc.get().uri("/api/v1/orders/" + orderId).header("Authorization", "Bearer " + TestTokens.valid(customer));
+	}
+
 	private long orderId(MockMvcTester.MockMvcRequestBuilder request) {
 		var result = request.exchange();
 		assertThat(result).hasStatus(201);
@@ -211,6 +235,11 @@ class PlaceOrderTest {
 		jdbc.sql("""
 				UPDATE seats SET claimed_until = (SELECT expires_at FROM orders WHERE id = :o) + interval '30 seconds'
 				WHERE order_id = :o""").param("o", orderId).update();
+	}
+
+	private java.time.Instant claimedUntil(long seatId) {
+		return jdbc.sql("SELECT claimed_until FROM seats WHERE id = :s").param("s", seatId)
+			.query(java.time.OffsetDateTime.class).single().toInstant();
 	}
 
 	private String statusOf(long orderId) {

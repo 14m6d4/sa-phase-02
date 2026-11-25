@@ -328,7 +328,7 @@ public class OutboxRelayTest {
 
 	private String payload(long eventId, long version) {
 		return OrderStateChanged.toJson(new OrderStateChanged(eventId, version, version + 1000, 1,
-				OrderStateChanged.Status.PENDING, List.of(1L), Instant.parse("2026-01-01T00:00:00Z")));
+				OrderStateChanged.Status.PENDING, List.of(1L), Instant.parse("2026-01-01T00:00:00Z"), Instant.parse("2026-01-01T00:10:30Z")));
 	}
 
 	private List<Long> pending(long eventId) {

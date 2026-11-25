@@ -13,6 +13,8 @@ import org.springframework.http.ProblemDetail;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -23,6 +25,7 @@ import com.example.ticket.sales.domain.NotFoundException;
 import com.example.ticket.sales.domain.Order;
 import com.example.ticket.sales.domain.OrderRejectedException;
 import com.example.ticket.sales.domain.OrderStatus;
+import com.example.ticket.sales.domain.Orders;
 import com.example.ticket.sales.domain.PendingOrderExistsException;
 import com.example.ticket.sales.domain.PlaceOrder;
 
@@ -35,9 +38,11 @@ import jakarta.validation.constraints.NotNull;
 class OrderController {
 
 	private final PlaceOrder placeOrder;
+	private final Orders orders;
 
-	OrderController(PlaceOrder placeOrder) {
+	OrderController(PlaceOrder placeOrder, Orders orders) {
 		this.placeOrder = placeOrder;
+		this.orders = orders;
 	}
 
 	@PostMapping
@@ -45,6 +50,12 @@ class OrderController {
 	OrderResponse create(@AuthenticationPrincipal Jwt token, @Valid @RequestBody CreateOrderRequest request) {
 		long customerId = Long.parseLong(token.getSubject());
 		return OrderResponse.from(placeOrder.place(customerId, request.eventId(), request.seatIds()));
+	}
+
+	@GetMapping("/{orderId}")
+	OrderResponse read(@AuthenticationPrincipal Jwt token, @PathVariable long orderId) {
+		return orders.find(Long.parseLong(token.getSubject()), orderId).map(OrderResponse::from)
+			.orElseThrow(() -> new NotFoundException("no such order"));
 	}
 
 	@ExceptionHandler(OrderRejectedException.class)

@@ -33,6 +33,23 @@ class Wiring {
 		return new OutboxRelay(jdbc, transactions, kafka, topic, pollBudget);
 	}
 
+	/** Every instance sweeps every second; SKIP LOCKED keeps instances off each other's batches. */
+	@Configuration(proxyBeanMethods = false)
+	@EnableScheduling
+	static class Sweeping {
+
+		private final Orders orders;
+
+		Sweeping(Orders orders) {
+			this.orders = orders;
+		}
+
+		@Scheduled(fixedDelay = 1000)
+		void sweep() {
+			orders.sweep();
+		}
+	}
+
 	@Configuration(proxyBeanMethods = false)
 	@EnableScheduling
 	@ConditionalOnProperty(name = "sales.outbox.enabled", havingValue = "true")

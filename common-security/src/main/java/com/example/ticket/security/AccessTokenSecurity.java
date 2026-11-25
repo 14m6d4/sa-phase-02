@@ -8,12 +8,13 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.security.autoconfigure.actuate.web.servlet.EndpointRequest;
 import org.springframework.context.annotation.Bean;
-import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.JwtValidators;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
+import org.springframework.security.oauth2.server.resource.authentication.JwtGrantedAuthoritiesConverter;
 import org.springframework.security.web.SecurityFilterChain;
 
 import com.nimbusds.jose.jwk.source.JWKSource;
@@ -29,7 +30,8 @@ import com.nimbusds.jose.proc.SecurityContext;
  * cost: after identity restarts with a new key, its tokens are rejected only while the budget is spent (e.g. by
  * forged key ids), until the 30 s window ends; a steady stream of forged key ids extends that.
  * The token must name identity's issuer (spring.security.oauth2.resourceserver.jwt.issuer-uri, one issuer; used
- * as a plain value, no discovery). The token subject is the Customer id.
+ * as a plain value, no discovery). The token subject is the Customer id; its {@code role} claim (CUSTOMER or
+ * ADMIN) becomes the authority {@code ROLE_<role>}, and only ADMIN reaches {@code /api/v1/admin/**}.
  */
 @AutoConfiguration
 public class AccessTokenSecurity {
@@ -53,12 +55,18 @@ public class AccessTokenSecurity {
 
 	@Bean
 	SecurityFilterChain accessTokens(HttpSecurity http) {
+		var roles = new JwtGrantedAuthoritiesConverter();
+		roles.setAuthoritiesClaimName("role");
+		roles.setAuthorityPrefix("ROLE_");
+		var tokens = new JwtAuthenticationConverter();
+		tokens.setJwtGrantedAuthoritiesConverter(roles);
 		return http.authorizeHttpRequests(r -> r
 				// Prometheus scrapes the management port (management.server.port), the only one published on
 				// the VM's private address; these match there only, so the API port serves no actuator
 				.requestMatchers(EndpointRequest.to("health", "prometheus")).permitAll()
+				.requestMatchers("/api/v1/admin/**").hasRole("ADMIN")
 				.anyRequest().authenticated())
-			.oauth2ResourceServer(o -> o.jwt(Customizer.withDefaults()))
+			.oauth2ResourceServer(o -> o.jwt(j -> j.jwtAuthenticationConverter(tokens)))
 			.sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
 			.csrf(c -> c.disable())
 			.build();
