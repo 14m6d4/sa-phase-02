@@ -1,5 +1,7 @@
 package com.example.ticket.sales.adapter.persistence;
 
+import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;
@@ -75,7 +77,7 @@ class JdbcOrders implements Orders {
 	}
 
 	private static boolean lockTimeout(DataAccessException e) {
-		return NestedExceptionUtils.getMostSpecificCause(e) instanceof java.sql.SQLException sql
+		return NestedExceptionUtils.getMostSpecificCause(e) instanceof SQLException sql
 				&& "55P03".equals(sql.getSQLState());
 	}
 
@@ -213,13 +215,15 @@ class JdbcOrders implements Orders {
 					WHERE o.id = :order AND o.customer_id = :customer""")
 				.param("order", orderId)
 				.param("customer", customerId)
-				.query((rs, n) -> new PaymentState(rs.getString("status"), rs.getString("payment")))
+				.query((rs, n) -> new PaymentState(OrderStatus.valueOf(rs.getString("status")),
+						rs.getString("payment") == null ? null : PaymentStatus.valueOf(rs.getString("payment"))))
 				.optional()
 				.orElseThrow(() -> new NotFoundException(NO_SUCH_ORDER));
-			if (state.order().equals("PAID")) {
+			if (state.orderStatus() == OrderStatus.PAID) {
 				return false;
 			}
-			if (state.order().equals("PENDING") && state.payment() != null && !state.payment().equals("VOIDED")) {
+			if (state.orderStatus() == OrderStatus.PENDING && state.paymentStatus() != null
+					&& state.paymentStatus() != PaymentStatus.VOIDED) {
 				return true; // this call's row, or a parallel or earlier pay's: the same key charges once
 			}
 			throw new OrderNotPendingException();
@@ -398,11 +402,15 @@ class JdbcOrders implements Orders {
 		return new OrderStateChanged(eventId, version, orderId, customerId, status, seatIds, at, claimedUntil);
 	}
 
-	private static Instant instant(java.sql.ResultSet rs, String column) throws java.sql.SQLException {
+	private static Instant instant(ResultSet rs, String column) throws SQLException {
 		return rs.getObject(column, OffsetDateTime.class).toInstant();
 	}
 
-	private record PaymentState(String order, String payment) {
+	private enum PaymentStatus {
+		STARTED, CAPTURED, VOIDED
+	}
+
+	private record PaymentState(OrderStatus orderStatus, PaymentStatus paymentStatus) {
 	}
 
 	private record Paid(long eventId, long customerId, int seatCount, Instant at) {
