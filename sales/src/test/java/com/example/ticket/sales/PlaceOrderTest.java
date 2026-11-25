@@ -172,6 +172,24 @@ class PlaceOrderTest {
 	}
 
 	@Test
+	void customerReadsTheirOwnOrder() {
+		long placed = orderId(order(1, event, seatA));
+		var body = assertThat(read(1, placed)).hasStatus(200).bodyJson();
+		body.extractingPath("$.status").isEqualTo("PENDING");
+		body.extractingPath("$.items[*].seatId").asArray().containsExactly((int) seatA);
+		assertThat(read(2, placed)).hasStatus(404);
+	}
+
+	@Test
+	void lapsedOrderReadsAsExpiredDuringGraceWithoutAWrite() {
+		long placed = orderId(order(1, event, seatA));
+		lapse(placed, "1 second");
+		assertThat(read(1, placed)).hasStatus(200).bodyJson().extractingPath("$.status").isEqualTo("EXPIRED");
+		assertThat(statusOf(placed)).isEqualTo("PENDING");
+		assertThat(claimedBy(seatA)).isEqualTo(placed);
+	}
+
+	@Test
 	void unknownEventIsNotFound() {
 		assertThat(order(1, Long.MAX_VALUE, seatA)).hasStatus(404);
 	}
@@ -198,6 +216,10 @@ class PlaceOrderTest {
 		return mvc.post().uri("/api/v1/orders").header("Authorization", "Bearer " + TestTokens.valid(customer))
 			.contentType(MediaType.APPLICATION_JSON)
 			.content("{\"eventId\":%d,\"seatIds\":[%s]}".formatted(eventId, String.join(",", ids)));
+	}
+
+	private MockMvcTester.MockMvcRequestBuilder read(long customer, long orderId) {
+		return mvc.get().uri("/api/v1/orders/" + orderId).header("Authorization", "Bearer " + TestTokens.valid(customer));
 	}
 
 	private long orderId(MockMvcTester.MockMvcRequestBuilder request) {

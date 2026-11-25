@@ -43,7 +43,7 @@ public class RsaAccessTokens implements TokenIssuer {
 	public String accessToken(Customer customer) {
 		Instant now = Instant.now();
 		var jwt = new SignedJWT(new JWSHeader.Builder(JWSAlgorithm.RS256).keyID(key.getKeyID()).build(),
-				new JWTClaimsSet.Builder().issuer(issuer).subject(Long.toString(customer.id()))
+				new JWTClaimsSet.Builder().issuer(issuer).subject(Long.toString(customer.id())).claim("role", customer.role())
 					.issueTime(Date.from(now)).expirationTime(Date.from(now.plus(ttl))).build());
 		try {
 			jwt.sign(signer);
