@@ -6,15 +6,19 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 
 import com.example.ticket.identity.domain.Accounts;
 import com.example.ticket.identity.domain.Customers;
+import com.example.ticket.identity.domain.LoginRateLimiter;
 import com.example.ticket.identity.domain.PasswordHasher;
+import com.example.ticket.identity.domain.RefreshTokens;
 import com.example.ticket.identity.domain.TokenIssuer;
+import com.example.ticket.identity.domain.TokenVerifier;
 
 /** Builds the framework-free domain use cases from their adapters. */
 @Configuration
 class Wiring {
 
 	@Bean
-	Accounts accounts(Customers customers, TokenIssuer tokens) {
+	Accounts accounts(Customers customers, TokenIssuer tokens, TokenVerifier verifier, RefreshTokens refreshTokens,
+			LoginRateLimiter loginRateLimiter) {
 		var bcrypt = new BCryptPasswordEncoder();
 		return new Accounts(customers, new PasswordHasher() {
 
@@ -27,6 +31,6 @@ class Wiring {
 			public boolean matches(String password, String hash) {
 				return bcrypt.matches(password, hash);
 			}
-		}, tokens);
+		}, tokens, verifier, refreshTokens, loginRateLimiter);
 	}
 }

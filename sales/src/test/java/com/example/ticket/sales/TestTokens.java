@@ -77,6 +77,16 @@ final class TestTokens {
 		return sign(newKey("unknown-" + java.util.UUID.randomUUID()), customer, Instant.now().plus(Duration.ofMinutes(5)));
 	}
 
+	/** Signed with identity's key, but missing the {@code tokenType} claim (S7). */
+	static String withoutTokenType(long customer) {
+		return sign(key, issuer, customer, Instant.now().plus(Duration.ofMinutes(5)), "CUSTOMER", null);
+	}
+
+	/** Signed with identity's key, but carrying a non-access {@code tokenType} claim (S7). */
+	static String withTokenType(long customer, String tokenType) {
+		return sign(key, issuer, customer, Instant.now().plus(Duration.ofMinutes(5)), "CUSTOMER", tokenType);
+	}
+
 	private static String sign(RSAKey signer, long customer, Instant expiresAt) {
 		return sign(signer, issuer, customer, expiresAt);
 	}
@@ -86,11 +96,20 @@ final class TestTokens {
 	}
 
 	private static String sign(RSAKey signer, String iss, long customer, Instant expiresAt, String role) {
+		return sign(signer, iss, customer, expiresAt, role, "ACCESS");
+	}
+
+	private static String sign(RSAKey signer, String iss, long customer, Instant expiresAt, String role,
+			String tokenType) {
 		try {
+			var claims = new JWTClaimsSet.Builder().issuer(iss).subject(Long.toString(customer)).claim("role", role)
+				.issueTime(Date.from(expiresAt.minus(Duration.ofMinutes(5))))
+				.expirationTime(Date.from(expiresAt));
+			if (tokenType != null) {
+				claims.claim("tokenType", tokenType);
+			}
 			var jwt = new SignedJWT(new JWSHeader.Builder(JWSAlgorithm.RS256).keyID(signer.getKeyID()).build(),
-					new JWTClaimsSet.Builder().issuer(iss).subject(Long.toString(customer)).claim("role", role)
-						.issueTime(Date.from(expiresAt.minus(Duration.ofMinutes(5))))
-						.expirationTime(Date.from(expiresAt)).build());
+					claims.build());
 			jwt.sign(new RSASSASigner(signer));
 			return jwt.serialize();
 		}

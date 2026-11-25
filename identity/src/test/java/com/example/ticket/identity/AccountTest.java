@@ -10,6 +10,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
@@ -31,7 +32,7 @@ class AccountTest {
 	final String email = "c-" + UUID.randomUUID() + "@example.com";
 
 	@Test
-	void registerIssuesAFiveMinuteTokenForTheNewCustomerVerifiableWithTheJwks() throws Exception {
+	void registerIssuesAFiveMinuteAccessTokenAndRefreshTokenVerifiableWithTheJwks() throws Exception {
 		MvcTestResult registered = register(email, "secret1");
 		assertThat(registered).hasStatus(201);
 
@@ -39,8 +40,11 @@ class AccountTest {
 		assertThat(token.getSubject()).isEqualTo(field(registered, "$.user.id").toString());
 		assertThat(token.getClaimAsString("iss")).isEqualTo("http://identity:8080");
 		assertThat(token.getClaimAsString("role")).isEqualTo("CUSTOMER");
+		assertThat(token.getClaimAsString("tokenType")).isEqualTo("ACCESS");
+		assertThat(token.getClaimAsString("sid")).isNotBlank();
 		assertThat(Duration.between(token.getIssuedAt(), token.getExpiresAt())).isEqualTo(Duration.ofMinutes(5));
 		assertThat(registered).bodyJson().extractingPath("$.tokenType").isEqualTo("Bearer");
+		assertThat(registered).bodyJson().extractingPath("$.refreshToken").asString().isNotBlank();
 		assertThat(registered).bodyJson().extractingPath("$.user.role").isEqualTo("CUSTOMER");
 	}
 
@@ -60,16 +64,37 @@ class AccountTest {
 	void loginWithTheRightPasswordIssuesATokenForTheSameCustomer() throws Exception {
 		MvcTestResult registered = register(email, "secret1");
 
-		MvcTestResult loggedIn = login(email, "secret1");
+		MvcTestResult loggedIn = login(email, "secret1", "198.51.100.1");
 		assertThat(loggedIn).hasStatus(200);
 		assertThat(verify(loggedIn).getSubject()).isEqualTo(verify(registered).getSubject());
+		assertThat(loggedIn).bodyJson().extractingPath("$.refreshToken").asString().isNotBlank();
 	}
 
 	@Test
 	void loginWithAWrongPasswordOrUnknownEmailIsUnauthorized() {
 		register(email, "secret1");
-		assertThat(login(email, "secret2")).hasStatus(401);
-		assertThat(login("nobody-" + email, "secret1")).hasStatus(401);
+		assertThat(login(email, "secret2", "198.51.100.2")).hasStatus(401);
+		assertThat(login("nobody-" + email, "secret1", "198.51.100.3")).hasStatus(401);
+	}
+
+	@Test
+	void meReturnsTheAuthenticatedCustomerAndRejectsUnauthenticatedRequests() throws Exception {
+		MvcTestResult registered = register(email, "secret1");
+		String accessToken = field(registered, "$.accessToken").toString();
+		String refreshToken = field(registered, "$.refreshToken").toString();
+
+		MvcTestResult me = mvc.get().uri("/api/v1/auth/me")
+			.header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken)
+			.exchange();
+		assertThat(me).hasStatus(200);
+		assertThat(me).bodyJson().extractingPath("$.email").isEqualTo(email);
+		assertThat(me).bodyJson().extractingPath("$.role").isEqualTo("CUSTOMER");
+
+		assertThat(mvc.get().uri("/api/v1/auth/me").exchange()).hasStatus(401);
+		assertThat(mvc.get().uri("/api/v1/auth/me").header(HttpHeaders.AUTHORIZATION, "Bearer " + refreshToken)
+			.exchange()).hasStatus(401);
+		assertThat(mvc.get().uri("/api/v1/auth/me").header(HttpHeaders.AUTHORIZATION, "Bearer forged.jwt.token")
+			.exchange()).hasStatus(401);
 	}
 
 	private Jwt verify(MvcTestResult result) throws Exception {
@@ -84,15 +109,20 @@ class AccountTest {
 	}
 
 	private MvcTestResult register(String email, String password) {
-		return post("/api/v1/auth/register",
-				"{\"email\":\"%s\",\"password\":\"%s\",\"fullName\":\"Nguyen Van A\"}".formatted(email, password));
+		return mvc.post().uri("/api/v1/auth/register")
+			.contentType(MediaType.APPLICATION_JSON)
+			.content("{\"email\":\"%s\",\"password\":\"%s\",\"fullName\":\"Nguyen Van A\"}".formatted(email, password))
+			.exchange();
 	}
 
-	private MvcTestResult login(String email, String password) {
-		return post("/api/v1/auth/login", "{\"email\":\"%s\",\"password\":\"%s\"}".formatted(email, password));
-	}
-
-	private MvcTestResult post(String uri, String body) {
-		return mvc.post().uri(uri).contentType(MediaType.APPLICATION_JSON).content(body).exchange();
+	private MvcTestResult login(String email, String password, String ip) {
+		return mvc.post().uri("/api/v1/auth/login")
+			.contentType(MediaType.APPLICATION_JSON)
+			.content("{\"email\":\"%s\",\"password\":\"%s\"}".formatted(email, password))
+			.with(req -> {
+				req.setRemoteAddr(ip);
+				return req;
+			})
+			.exchange();
 	}
 }

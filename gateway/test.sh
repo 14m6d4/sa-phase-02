@@ -15,7 +15,7 @@ server {
     location / {
         if ($hostname ~ ^bad) { return 503; }
         add_header ETag '"v1"';
-        return 200 '{"from":"$hostname","at":"$msec","pad":"..................."}';
+        return 200 '{"from":"$hostname","at":"$msec","xff":"$http_x_forwarded_for","pad":"..................."}';
     }
 }
 EOF
@@ -58,4 +58,7 @@ reg=$(for _ in $(seq 20); do code -X POST "$gw/api/v1/auth/register"; done | sor
 check "limit_req returns 429 on register" '[[ "$reg" == *429* ]]'
 join=$(for _ in $(seq 20); do code -X POST "$gw/api/v1/waiting-room/1/join"; done | sort -u | tr '\n' ' ')
 check "limit_req returns 429 on queue join" '[[ "$join" == *429* ]]'
+
+xff=$(curl -s -H "X-Forwarded-For: 203.0.113.99" "$gw/api/v1/events/99")
+check "spoofed X-Forwarded-For is overwritten with the client address" '[[ "$xff" == *\"xff\":* ]] && [[ "$xff" != *203.0.113.99* ]]'
 exit $fail

@@ -52,6 +52,7 @@ services:
     cpuset: ${IDENTITY_CPUS:-0}
     environment:
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/ticket
+      REDIS_HOST: redis
       OTLP_TRACES_ENDPOINT: http://load:4318/v1/traces
     extra_hosts:
       - "load:${LOAD_HOST:-host-gateway}"
@@ -61,6 +62,18 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  # Ephemeral shared state only (login rate-limit counters, Waiting Room); no published port, no business data.
+  redis:
+    image: redis:7-alpine
+    cpuset: ${REDIS_CPUS:-0}
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
 
   # Provider stand-in (#18), reached by sales only: no published port. Set its latency and failure
   # rate per run; sales' timeout and circuit breaker bound what it costs.

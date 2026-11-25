@@ -52,6 +52,7 @@ jobs:
           PAYMENT_STUB_CPUS: "0-1"
           CATALOGUE_CPUS: "0-1"
           POSTGRES_CPUS: "0-1"
+          REDIS_CPUS: "0-1"
           KAFKA_CPUS: "0-1"
           KAFKA_INIT_CPUS: "0-1"
         run: |
@@ -79,6 +80,7 @@ jobs:
           PAYMENT_STUB_CPUS: "0-1"
           CATALOGUE_CPUS: "0-1"
           POSTGRES_CPUS: "0-1"
+          REDIS_CPUS: "0-1"
           KAFKA_CPUS: "0-1"
           KAFKA_INIT_CPUS: "0-1"
         run: bash deploy/catalogue-replay.sh
