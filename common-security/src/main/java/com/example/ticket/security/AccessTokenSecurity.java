@@ -10,6 +10,10 @@ import org.springframework.boot.security.autoconfigure.actuate.web.servlet.Endpo
 import org.springframework.context.annotation.Bean;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator;
+import org.springframework.security.oauth2.core.OAuth2TokenValidator;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.jwt.JwtClaimValidator;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.JwtValidators;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
@@ -30,8 +34,9 @@ import com.nimbusds.jose.proc.SecurityContext;
  * cost: after identity restarts with a new key, its tokens are rejected only while the budget is spent (e.g. by
  * forged key ids), until the 30 s window ends; a steady stream of forged key ids extends that.
  * The token must name identity's issuer (spring.security.oauth2.resourceserver.jwt.issuer-uri, one issuer; used
- * as a plain value, no discovery). The token subject is the Customer id; its {@code role} claim (CUSTOMER or
- * ADMIN) becomes the authority {@code ROLE_<role>}, and only ADMIN reaches {@code /api/v1/admin/**}.
+ * as a plain value, no discovery) and carry {@code tokenType: "ACCESS"}. The token subject is the Customer id;
+ * its {@code role} claim (CUSTOMER or ADMIN) becomes the authority {@code ROLE_<role>}, and only ADMIN reaches
+ * {@code /api/v1/admin/**}.
  */
 @AutoConfiguration
 public class AccessTokenSecurity {
@@ -49,7 +54,10 @@ public class AccessTokenSecurity {
 			}
 		};
 		NimbusJwtDecoder decoder = NimbusJwtDecoder.withJwkSource(keys).build();
-		decoder.setJwtValidator(JwtValidators.createDefaultWithIssuer(issuer));
+		OAuth2TokenValidator<Jwt> validator = new DelegatingOAuth2TokenValidator<>(
+				JwtValidators.createDefaultWithIssuer(issuer),
+				new JwtClaimValidator<Object>("tokenType", "ACCESS"::equals));
+		decoder.setJwtValidator(validator);
 		return decoder;
 	}
 

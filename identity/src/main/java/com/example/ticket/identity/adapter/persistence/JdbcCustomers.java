@@ -33,4 +33,10 @@ class JdbcCustomers implements Customers {
 		return jdbc.sql("SELECT id, email, password_hash, full_name, role FROM customers WHERE email = :email")
 			.param("email", email).query(Customer.class).optional();
 	}
+
+	@Override
+	public Optional<Customer> byId(long id) {
+		return jdbc.sql("SELECT id, email, password_hash, full_name, role FROM customers WHERE id = :id")
+			.param("id", id).query(Customer.class).optional();
+	}
 }

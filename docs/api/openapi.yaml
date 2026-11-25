@@ -69,12 +69,15 @@ paths:
               schema: { $ref: '#/components/schemas/AuthResponse' }
         '401': { description: Wrong email or password }
         '429': { description: Too many failed logins }
+        '503': { description: Login rate limiter unavailable }
 
   /api/v1/auth/refresh:
     post:
       tags: [Auth]
       summary: Exchange a refresh token for a new token pair
-      description: Not served yet; arrives with "rotate refresh tokens and rate-limit logins" (#32).
+      description: |
+        Rotates the refresh token within its family and returns a fresh access/refresh token pair.
+        Presenting an already-rotated refresh token revokes the entire family and answers 401.
       requestBody:
         required: true
         content:
@@ -92,7 +95,17 @@ paths:
     post:
       tags: [Auth]
       summary: Log out
-      description: Not served yet; arrives with "rotate refresh tokens and rate-limit logins" (#32).
+      description: |
+        Revokes the refresh token family identified by the optional request body's refreshToken and/or
+        the optional Bearer access token's session claim. Idempotent.
+      security:
+        - {}
+        - BearerAuth: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LogoutRequest' }
       responses:
         '200':
           description: Logged out
@@ -107,7 +120,6 @@ paths:
     get:
       tags: [Auth]
       summary: The logged-in user
-      description: Not served yet; arrives with "rotate refresh tokens and rate-limit logins" (#32).
       security: [{ BearerAuth: [] }]
       responses:
         '200':
@@ -492,11 +504,16 @@ components:
       properties:
         refreshToken: { type: string }
 
+    LogoutRequest:
+      type: object
+      properties:
+        refreshToken: { type: string }
+
     AuthResponse:
       type: object
       properties:
         accessToken: { type: string }
-        refreshToken: { type: string, description: 'Not issued yet; arrives with #32.' }
+        refreshToken: { type: string }
         tokenType: { type: string, example: Bearer }
         user: { $ref: '#/components/schemas/UserResponse' }
 

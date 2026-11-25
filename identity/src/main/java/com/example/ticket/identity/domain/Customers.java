@@ -8,4 +8,6 @@ public interface Customers {
 	Customer add(String email, String passwordHash, String fullName);
 
 	Optional<Customer> byEmail(String email);
+
+	Optional<Customer> byId(long id);
 }
