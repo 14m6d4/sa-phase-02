@@ -18,7 +18,8 @@ info:
 
     Every BearerAuth endpoint takes the Customer from the subject of an access token issued by
     identity (RS256, 5 minutes) and verified by each service against identity's JWKS. The gateway
-    drops any X-Customer-Id header; it is not part of the API.
+    drops any X-Customer-Id header; it is not part of the API. The token's role claim (CUSTOMER or
+    ADMIN, from the Customer's account) gates the Admin endpoints: any other role gets 403.
 servers:
   - url: http://localhost:8080
 
@@ -358,6 +359,10 @@ paths:
     post:
       tags: [Admin]
       summary: Create an Event
+      description: |
+        Creates an UPCOMING Event with totalSeats Seats labelled 1 to totalSeats. Sales stores name,
+        startsAt, maxSeatsPerUser, holdDurationMinutes and gated; venue, city, endsAt, description and
+        category are accepted and not stored.
       security: [{ BearerAuth: [] }]
       requestBody:
         required: true
@@ -378,6 +383,10 @@ paths:
     patch:
       tags: [Admin]
       summary: Update an Event or change its status (open the sale, cancel)
+      description: |
+        Only status is applied: UPCOMING to ON_SALE opens the sale; UPCOMING or ON_SALE to CANCELLED
+        cancels the Event, and its Pending Orders become CANCELLED within about a second. Setting the
+        current status again changes nothing; any other change is 400.
       security: [{ BearerAuth: [] }]
       parameters: [{ $ref: '#/components/parameters/EventId' }]
       requestBody:

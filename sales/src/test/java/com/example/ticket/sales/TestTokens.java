@@ -52,6 +52,11 @@ final class TestTokens {
 		return sign(key, customer, Instant.now().plus(Duration.ofMinutes(5)));
 	}
 
+	/** An access token of an Admin, as identity signs it for a customers row with role ADMIN. */
+	static String admin(long customer) {
+		return sign(key, issuer, customer, Instant.now().plus(Duration.ofMinutes(5)), "ADMIN");
+	}
+
 	/** Signed with identity's key, but claiming another issuer. */
 	static String otherIssuer(long customer) {
 		return sign(key, "http://elsewhere:8080", customer, Instant.now().plus(Duration.ofMinutes(5)));
@@ -77,9 +82,13 @@ final class TestTokens {
 	}
 
 	private static String sign(RSAKey signer, String iss, long customer, Instant expiresAt) {
+		return sign(signer, iss, customer, expiresAt, "CUSTOMER");
+	}
+
+	private static String sign(RSAKey signer, String iss, long customer, Instant expiresAt, String role) {
 		try {
 			var jwt = new SignedJWT(new JWSHeader.Builder(JWSAlgorithm.RS256).keyID(signer.getKeyID()).build(),
-					new JWTClaimsSet.Builder().issuer(iss).subject(Long.toString(customer))
+					new JWTClaimsSet.Builder().issuer(iss).subject(Long.toString(customer)).claim("role", role)
 						.issueTime(Date.from(expiresAt.minus(Duration.ofMinutes(5))))
 						.expirationTime(Date.from(expiresAt)).build());
 			jwt.sign(new RSASSASigner(signer));
