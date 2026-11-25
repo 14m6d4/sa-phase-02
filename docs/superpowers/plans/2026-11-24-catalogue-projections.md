@@ -27,15 +27,16 @@
 
 ### Task 1: Pin the replay inputs with sales
 
-**Files:** `events/src/main/java/com/example/ticket/events/OrderStateChanged.java`, new `EventSnapshot.java` in that package, fixtures under `events/src/test/resources/`, producer tests under `sales/src/test/`, and the Event write adapter introduced by #29.
+**Files:** Add `events/src/main/java/com/example/ticket/events/EventSnapshot.java`, an Event snapshot compatibility test and JSON fixture, and an additive Sales Flyway migration after V4. Modify `sales/src/main/java/com/example/ticket/sales/{domain/Events.java,adapter/persistence/JdbcEvents.java,adapter/web/AdminEventController.java}`, Sales application properties and admin tests, `docker-compose.yml`, `docs/api/openapi.yaml` and ADR 0004. The #57 Order contract and the #58 sweeper are already on `main`; do not change either. No new routes.
 
-**Interfaces:** `EventSnapshot` carries the Event id, outbox version, OpenAPI Event metadata, and full Zone and Seat definitions. Envelope discrimination must preserve the existing undecorated `OrderStateChanged` JSON; specify a new discriminator for EventSnapshot only. `OrderStateChanged` gains optional `claimedUntil` on Pending changes, sourced from the exact value persisted in sales.
+**Interfaces:** A snapshot is JSON with `type: "event-snapshot"`, `eventId`, `eventVersion`, all the OpenAPI `EventResponse` fields except redundant `id`, and `zones` containing `id`, `name`, `price` and `seats`. Seat definitions contain `id`, `rowIndex` and `seatNumber`, not availability. Use the same Event partition key and global outbox sequence as Orders. `claimedUntil` is already on v2 Order messages; v1 is still parseable and the consumer must not infer a deadline for it.
 
-- [ ] Rebase the path map on the released #35/#29 trees before dispatch; obtain sales owner agreement on the emitter and fixtures. Fail this gate if metadata or inventory changes cannot be emitted transactionally yet.
-- [ ] Add compatibility fixtures for v1 Order state, the additive claim deadline and Event snapshot. Assert that snapshot definitions and sales changes commit with the outbox row or roll back together.
-- [ ] Run focused tests and reproduce the missing contract and emission.
-- [ ] Implement the agreed event additions and emissions after relevant locks, preserving the original outbox key and version rules. Do not synthesize old claim deadlines from event-start time; explicitly define how the rollout handles old Pending records without the field.
-- [ ] Run `./mvnw -pl sales -am verify`; commit `feat(events): publish catalogue replay inputs`.
+- [x] Check #57/#58 and the [owner's contract decision](https://github.com/14m6d4/sa-phase-02/issues/36#issuecomment-7151906944). #58 ships generated Seats and status changes, but no metadata persistence or snapshot. Build that missing emitter here.
+- [ ] Add tests that pin snapshot JSON and extra-field tolerance, assert stored Event metadata and exact generated Seat ids on create, assert newer snapshots on effective status changes only, and force an outbox insert failure to prove rollback.
+- [ ] Run focused tests and record a behavioral red result before implementing the emitter.
+- [ ] Persist the supplied browse metadata in Sales, honoring the existing OpenAPI requirements for `venue` and `endsAt`. Old rows without these fields remain usable in Sales but cannot be represented faithfully; do not backfill invented values. Generate exactly one `General Admission` zone (`id` = Event id, `price` = 0 since Sales has no persisted price for generated Seats), with generated Seats on row 1 and numeric labels as seat numbers. Emit snapshots after inventory creation or an effective status transition, in the same transaction, without any new lock in Order operations. No new zone-management endpoint. Preserve ids and metadata across status changes.
+- [ ] Keep the existing 100,000-Seat admin limit. Guard serialized snapshot size at 12 MiB of UTF-8 before inserting the outbox row, and allow up to 16 MiB at the Kafka producer and broker, with compatible fetch settings in Task 2C. Exercise a payload over the previous Kafka default against real Kafka; do not silently accept a snapshot that cannot be sent.
+- [ ] Run `./mvnw -pl sales -am verify`, check the Compose config and document the legacy Event limitation. Commit `feat(events): publish catalogue replay inputs`.
 
 ### Task 2A: Build the independent Order projection
 
