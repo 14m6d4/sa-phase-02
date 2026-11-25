@@ -5,8 +5,13 @@ import java.time.Instant;
 /** Port for the Admin's writes to Events. */
 public interface Events {
 
+	/** The browse metadata and inventory of a new Event. */
+	record NewEvent(String name, String description, String category, String venue, String city, Instant startsAt,
+			Instant endsAt, int seatCap, int holdMinutes, boolean gated, int totalSeats) {
+	}
+
 	/** Creates an Upcoming Event with {@code totalSeats} Seats labelled 1 to {@code totalSeats}. */
-	Event create(String name, Instant startsAt, int seatCap, int holdMinutes, boolean gated, int totalSeats);
+	Event create(NewEvent event);
 
 	/**
 	 * Changes the status without locking out Order creation: placing and paying check the status in their own

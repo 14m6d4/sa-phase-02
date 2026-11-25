@@ -39,6 +39,20 @@ created with six partitions, one replica, `cleanup.policy=delete`, `retention.ms
 `retention.bytes=-1`, so a replay can read every retained record.
 `spring.kafka.template.observation-enabled=true` keeps the relay's send spans.
 
+## Event definitions
+
+Sales publishes one `EventSnapshot` in the transaction that creates an Event or changes its status.
+It uses the same Event partition key and a version from the same global outbox sequence as Orders,
+and carries the public Event fields plus the Event's Zones and Seat definitions, without
+availability. Sales stores the browse metadata (venue, endsAt, description, category, city); the
+admin API requires venue and endsAt, and endsAt must be after startsAt. Events created before phase
+2 have no browse metadata: their status can still change, but they have no snapshot and are not
+backfilled with invented values.
+
+A snapshot is capped at 12 MiB of UTF-8 before its outbox row is inserted. The Sales producer
+`max.request.size`, the broker `message.max.bytes` and the topic `max.message.bytes` are 16 MiB so
+an allowed snapshot can be published; the topic keeps its retention settings.
+
 ## Considered Options
 
 - **Read the Seat Map from sales' tables**: rejected. The heaviest read (64 KB, 3 SQL

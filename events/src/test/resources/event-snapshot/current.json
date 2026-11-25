@@ -1,0 +1,36 @@
+{
+  "type": "event-snapshot",
+  "eventId": 7,
+  "eventVersion": 42,
+  "name": "Gala",
+  "description": "An evening of music",
+  "category": "Music",
+  "venue": "Grand Hall",
+  "city": "Hanoi",
+  "startsAt": "2026-11-24T19:00:00Z",
+  "endsAt": "2026-11-24T22:00:00Z",
+  "status": "ON_SALE",
+  "maxSeatsPerUser": 3,
+  "holdDurationMinutes": 10,
+  "totalSeats": 2,
+  "gated": false,
+  "zones": [
+    {
+      "id": 7,
+      "name": "General Admission",
+      "price": 0.0,
+      "seats": [
+        {
+          "id": 101,
+          "rowIndex": 1,
+          "seatNumber": 1
+        },
+        {
+          "id": 102,
+          "rowIndex": 1,
+          "seatNumber": 2
+        }
+      ]
+    }
+  ]
+}

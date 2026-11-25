@@ -53,6 +53,7 @@ import com.example.ticket.sales.adapter.messaging.OutboxRelay;
 
 @SpringBootTest(properties = { "sales.outbox.enabled=true", "sales.outbox.scheduling=false",
 		"sales.outbox.poll-budget=2s", "sales.outbox.topic=outbox-relay-test",
+		"spring.kafka.producer.properties.max.request.size=1048576",
 		"spring.kafka.producer.properties.interceptor.classes=com.example.ticket.sales.OutboxRelayTest$BlockingProducerInterceptor",
 		"spring.kafka.producer.properties.metadata.max.age.ms=1000",
 		"spring.kafka.producer.properties.reconnect.backoff.ms=100",

@@ -98,6 +98,8 @@ services:
       KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
       KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
       KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+      # An event snapshot is guarded at 12 MiB by sales; leave room for the record batch overhead.
+      KAFKA_MESSAGE_MAX_BYTES: "16777216"
     volumes:
       - kafka-data:/var/lib/kafka/data
     healthcheck:
@@ -122,7 +124,12 @@ services:
         until /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --list >/dev/null 2>&1; do sleep 1; done
         /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --create --if-not-exists \
           --topic ticket.sales.events.v1 --partitions 6 --replication-factor 1 \
-          --config cleanup.policy=delete --config retention.ms=-1 --config retention.bytes=-1
+          --config cleanup.policy=delete --config retention.ms=-1 --config retention.bytes=-1 \
+          --config max.message.bytes=16777216
+        # Existing stacks keep their topic and retention; only the record size limit is raised.
+        /opt/kafka/bin/kafka-configs.sh --bootstrap-server kafka:9092 --alter \
+          --entity-type topics --entity-name ticket.sales.events.v1 \
+          --add-config max.message.bytes=16777216
         touch /tmp/kafka-init.done
         exec sleep infinity
     healthcheck:

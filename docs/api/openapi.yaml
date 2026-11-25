@@ -360,9 +360,10 @@ paths:
       tags: [Admin]
       summary: Create an Event
       description: |
-        Creates an UPCOMING Event with totalSeats Seats labelled 1 to totalSeats. Sales stores name,
-        startsAt, maxSeatsPerUser, holdDurationMinutes and gated; venue, city, endsAt, description and
-        category are accepted and not stored.
+        Creates an UPCOMING Event with totalSeats Seats labelled 1 to totalSeats. The browse metadata
+        (description, category, venue, city, endsAt) is stored; venue and endsAt are required, and endsAt
+        must be after startsAt. Events created before phase 2 have no browse metadata; their status can
+        still change, but they are not published to catalogue and are not backfilled.
       security: [{ BearerAuth: [] }]
       requestBody:
         required: true
@@ -386,7 +387,8 @@ paths:
       description: |
         Only status is applied: UPCOMING to ON_SALE opens the sale; UPCOMING or ON_SALE to CANCELLED
         cancels the Event, and its Pending Orders become CANCELLED within about a second. Setting the
-        current status again changes nothing; any other change is 400.
+        current status again changes nothing; any other change is 400. Events created before phase 2
+        have no browse metadata and publish no catalogue snapshot; their status changes still work.
       security: [{ BearerAuth: [] }]
       parameters: [{ $ref: '#/components/parameters/EventId' }]
       requestBody:
@@ -507,12 +509,12 @@ components:
       properties:
         id: { type: integer, format: int64 }
         name: { type: string }
-        description: { type: string }
-        category: { type: string }
-        venue: { type: string }
-        city: { type: string }
+        description: { type: string, nullable: true, description: Null for Events created before phase 2. }
+        category: { type: string, nullable: true, description: Null for Events created before phase 2. }
+        venue: { type: string, nullable: true, description: Null for Events created before phase 2. }
+        city: { type: string, nullable: true, description: Null for Events created before phase 2. }
         startsAt: { type: string, format: date-time }
-        endsAt: { type: string, format: date-time }
+        endsAt: { type: string, format: date-time, nullable: true, description: Null for Events created before phase 2. }
         status: { $ref: '#/components/schemas/EventStatus' }
         maxSeatsPerUser: { type: integer, description: The Seat Cap }
         holdDurationMinutes: { type: integer }
