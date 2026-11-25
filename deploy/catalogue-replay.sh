@@ -29,29 +29,63 @@ for _ in $(seq 40); do
 done
 [ "$free" = 1 ] || { echo "no free port range near $base" >&2; exit 1; }
 
-export GATEWAY_PORT=$base
+gateway_port=$base
+repo=$(cd "$(dirname "$0")/.." && pwd)
+compose_file="$repo/docker-compose.yml"
+compose() { docker compose --project-name "$project" --file "$compose_file" "$@"; }
+
+# Refuse before any cleanup trap exists: a project-owned container (also stopped), network or
+# volume must not be adopted or removed. Inventory failures are fatal, not empty results.
+refuse_owned() {
+	local kind=$1 ids
+	case "$kind" in
+		containers)
+			ids=$(docker ps -aq --filter "label=com.docker.compose.project=$project") || {
+				echo "cannot inventory containers for $project" >&2
+				exit 1
+			}
+			;;
+		networks)
+			ids=$(docker network ls -q --filter "label=com.docker.compose.project=$project") || {
+				echo "cannot inventory networks for $project" >&2
+				exit 1
+			}
+			;;
+		volumes)
+			ids=$(docker volume ls -q --filter "label=com.docker.compose.project=$project") || {
+				echo "cannot inventory volumes for $project" >&2
+				exit 1
+			}
+			;;
+	esac
+	if [ -n "$ids" ]; then
+		echo "Compose project $project already owns $kind: $(tr '\n' ' ' <<<"$ids")" >&2
+		exit 1
+	fi
+}
+
+refuse_owned containers
+refuse_owned networks
+refuse_owned volumes
+
+export PRIVATE_IP=127.0.0.1
+export GATEWAY_PORT="127.0.0.1:$gateway_port"
 export POSTGRES_PORT=$((base + 1))
 export SALES_MANAGEMENT_PORTS="$((base + 2))-$((base + 11))"
 export IDENTITY_MANAGEMENT_PORT=$((base + 12))
 export COMPOSE_PROJECT_NAME="$project"
 
-gateway="http://127.0.0.1:$GATEWAY_PORT"
+gateway="http://127.0.0.1:$gateway_port"
 tmp=$(mktemp -d)
-replay=""
+replay_id=""
 
-compose() { docker compose -p "$project" "$@"; }
 psql() { compose exec -T postgres psql -U postgres -d ticket -qtA -v ON_ERROR_STOP=1 "$@"; }
 cleanup() {
-	[ -n "$replay" ] && docker rm -f "$replay" >/dev/null 2>&1 || true
+	[ -n "$replay_id" ] && docker rm -f "$replay_id" >/dev/null 2>&1 || true
 	compose down -v --remove-orphans >/dev/null 2>&1 || true
 	rm -rf "$tmp"
 }
 trap cleanup EXIT
-
-if [ -n "$(compose ps -q 2>/dev/null)" ]; then
-	echo "Compose project $project already exists" >&2
-	exit 1
-fi
 
 echo "== stack $project, gateway $gateway"
 compose up -d --build --wait
@@ -76,6 +110,19 @@ wait_sql() { # description expected sql
 	done
 	echo "timed out waiting for $what" >&2
 	return 1
+}
+
+payment_migration=""
+for _ in $(seq 60); do
+	payment_migration=$(psql -c "SELECT count(*) FROM sales.flyway_schema_history
+		WHERE success AND version = '5'
+		  AND (script ILIKE '%payment%' OR description ILIKE '%payment%')" 2>/dev/null || true)
+	[ "$payment_migration" = "1" ] && break
+	sleep 2
+done
+[ "$payment_migration" = "1" ] || {
+	echo "BLOCKED: PR #59's Sales V5 payment migration is not in this stack; run this acceptance only after #59 is integrated" >&2
+	exit 1
 }
 
 register() {
@@ -127,16 +174,18 @@ wait_sql "catalogue Seat 1 Held" "HELD" \
 	"SELECT CASE WHEN state = 'PENDING' AND (claimed_until IS NULL OR claimed_until > now()) THEN 'HELD'
 	 ELSE state END FROM catalogue.seat_projection WHERE event_id = $event_a AND seat_id = ${seats[0]}"
 
-paid="PENDING (#59 not merged: no sales.tickets table; not faked)"
-if [ "$(psql -c "SELECT to_regclass('sales.tickets') IS NOT NULL")" = "t" ]; then
-	code=$(curl -sS -o "$tmp/pay.json" -w '%{http_code}' -X POST \
-		"$gateway/api/v1/orders/$order2/pay" -H "Authorization: Bearer $customer2")
-	[ "$code" = "200" ] || { cat "$tmp/pay.json" >&2; echo "pay returned HTTP $code" >&2; exit 1; }
-	grep -q '"status":"PAID"' "$tmp/pay.json" || { cat "$tmp/pay.json" >&2; echo "pay did not return PAID" >&2; exit 1; }
-	wait_sql "catalogue Seat 2 Sold" "SOLD" \
-		"SELECT state FROM catalogue.seat_projection WHERE event_id = $event_a AND seat_id = ${seats[1]}"
-	paid="PAID (SOLD asserted)"
-fi
+code=$(curl -sS -o "$tmp/pay.json" -w '%{http_code}' -X POST \
+	"$gateway/api/v1/orders/$order2/pay" -H "Authorization: Bearer $customer2")
+[ "$code" = "200" ] || { cat "$tmp/pay.json" >&2; echo "pay returned HTTP $code" >&2; exit 1; }
+grep -q '"status":"PAID"' "$tmp/pay.json" || { cat "$tmp/pay.json" >&2; echo "pay did not return PAID" >&2; exit 1; }
+wait_sql "catalogue Seat 2 Sold" "SOLD" \
+	"SELECT state FROM catalogue.seat_projection WHERE event_id = $event_a AND seat_id = ${seats[1]}"
+wait_sql "catalogue Order 2 Paid" "PAID" \
+	"SELECT status FROM catalogue.order_projection WHERE event_id = $event_a AND order_id = $order2"
+[ "$(psql -c "SELECT status FROM sales.orders WHERE id = $order2")" = "PAID" ] || {
+	echo "Sales did not persist Order $order2 as PAID" >&2
+	exit 1
+}
 
 event_b=$(json_id "$(create_event '{"name":"Replay Cancel","venue":"Old Hall",
 	"startsAt":"2099-02-01T19:00:00Z","endsAt":"2099-02-01T22:00:00Z","totalSeats":5,"holdDurationMinutes":10}')")
@@ -248,14 +297,18 @@ wait_mismatches "Seat states to match Sales" "$(seat_mismatch_sql)"
 psql -c "CREATE ROLE catalogue_replay LOGIN PASSWORD 'catalogue_replay'" >/dev/null
 psql -c "CREATE SCHEMA catalogue_replay AUTHORIZATION catalogue_replay" >/dev/null
 replay="catalogue-replay-$project"
-compose run -d --no-deps --name "$replay" \
+replay_id=$(compose run -d --no-deps --name "$replay" \
 	-e SPRING_DATASOURCE_USERNAME=catalogue_replay \
 	-e SPRING_DATASOURCE_PASSWORD=catalogue_replay \
 	-e SPRING_DATASOURCE_HIKARI_SCHEMA=catalogue_replay \
 	-e SPRING_FLYWAY_SCHEMAS=catalogue_replay \
 	-e SPRING_FLYWAY_DEFAULT_SCHEMA=catalogue_replay \
 	-e SPRING_KAFKA_CONSUMER_GROUP_ID="catalogue-replay-$project" \
-	catalogue >/dev/null
+	catalogue | tail -n 1)
+if [ -z "$replay_id" ] || ! docker container inspect "$replay_id" >/dev/null; then
+	echo "could not capture the replay container id" >&2
+	exit 1
+fi
 
 for _ in $(seq 120); do
 	[ "$(psql -c "SELECT to_regclass('catalogue_replay.event_definition') IS NOT NULL" 2>/dev/null || true)" = "t" ] && break
@@ -263,7 +316,7 @@ for _ in $(seq 120); do
 done
 [ "$(psql -c "SELECT to_regclass('catalogue_replay.event_definition') IS NOT NULL")" = "t" ] || {
 	echo "the replay catalogue did not migrate its schema" >&2
-	docker logs "$replay" >&2 || true
+	docker logs "$replay_id" >&2 || true
 	exit 1
 }
 
@@ -320,7 +373,7 @@ wait_mismatches "the empty-schema replay to match catalogue" "$(replay_mismatch_
 wait_mismatches "the replayed Seat Map statuses" "$(replay_seat_map_sql)"
 
 echo "PASS live Event details match Sales for Events $event_a and $event_b"
-echo "PASS live Seat availability matches Sales (Available, Held; Sold: $paid)"
+echo "PASS live Seat availability matches Sales (Available, Held, Sold)"
 echo "PASS empty-schema replay with a fresh group matches the live catalogue"
 echo "PASS gateway 1,000-Seat map: gzip ${gzip_bytes} bytes <= 16384, identity ${raw_bytes} bytes, 304 and cache HIT"
-echo "PAID: $paid"
+echo "PAID: asserted (Order $order2 is PAID; Seat ${seats[1]} is SOLD; replay parity checked)"

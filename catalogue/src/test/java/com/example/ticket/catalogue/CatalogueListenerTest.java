@@ -252,6 +252,48 @@ class CatalogueListenerTest {
 	}
 
 	@Test
+	void rejectsAFractionalOrderIdWithoutAdvancing() {
+		publish(10, "7460", order(7460, 100, 74600, OrderStateChanged.Status.PENDING, List.of(74601L),
+				Instant.now().plusSeconds(600)));
+		await("the marker before the fractional Order id", Duration.ofSeconds(30),
+				() -> "PENDING".equals(seatState(7460, 74601)));
+		await("the marker's offset", Duration.ofSeconds(10), () -> committed(10) == 1);
+
+		String fractional = order(7460, 200, 74601, OrderStateChanged.Status.PENDING, List.of(74602L),
+				Instant.now().plusSeconds(600)).replace("\"orderId\":74601", "\"orderId\":74601.5");
+		assertThat(fractional).contains("\"orderId\":74601.5");
+		publish(10, "7460", fractional);
+		publish(10, "7460", order(7460, 300, 74602, OrderStateChanged.Status.PENDING, List.of(74602L),
+				Instant.now().plusSeconds(600)));
+
+		await("the fractional Order id to hold its offset", Duration.ofSeconds(10), () -> committed(10) == 1);
+		sleep(2000);
+		assertThat(committed(10)).isEqualTo(1);
+		assertThat(seatState(7460, 74602)).isNull();
+	}
+
+	@Test
+	void rejectsAFractionalSeatIdInASnapshotWithoutAdvancing() {
+		publish(11, "7470", EventSnapshot.toJson(snapshot(7470, 100, seat(74701, 1))));
+		await("the marker snapshot", Duration.ofSeconds(30), () -> Long.valueOf(100L).equals(definitionVersion(7470)));
+		await("the marker's offset", Duration.ofSeconds(10), () -> committed(11) == 1);
+
+		String fractional = EventSnapshot.toJson(snapshot(7470, 200, seat(74702, 2)))
+			.replace("\"id\":74702", "\"id\":74702.5");
+		assertThat(fractional).contains("\"id\":74702.5");
+		publish(11, "7470", fractional);
+		publish(11, "7470", EventSnapshot.toJson(snapshot(7470, 300, seat(74702, 2))));
+
+		await("the fractional Seat id to hold its offset", Duration.ofSeconds(10), () -> committed(11) == 1);
+		sleep(2000);
+		assertThat(committed(11)).isEqualTo(1);
+		assertThat(definitionVersion(7470)).isEqualTo(100L);
+		assertThat(jdbc.sql("SELECT count(*) FROM event_seat WHERE event_id = 7470 AND seat_id = 74702")
+			.query(Long.class)
+			.single()).isZero();
+	}
+
+	@Test
 	void rejectsAnExplicitNullOrUnknownTypeWithoutAdvancing() {
 		publish(4, "7500", order(7500, 100, 75000, OrderStateChanged.Status.PENDING, List.of(75001L),
 				Instant.now().plusSeconds(600)));
@@ -428,6 +470,14 @@ class CatalogueListenerTest {
 			.param("event", eventId)
 			.param("seat", seatId)
 			.query(String.class)
+			.optional()
+			.orElse(null);
+	}
+
+	private Long definitionVersion(long eventId) {
+		return jdbc.sql("SELECT version FROM event_definition WHERE event_id = :event")
+			.param("event", eventId)
+			.query(Long.class)
 			.optional()
 			.orElse(null);
 	}

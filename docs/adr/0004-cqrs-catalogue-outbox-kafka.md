@@ -45,8 +45,9 @@ Sales publishes one `EventSnapshot` in the transaction that creates an Event or 
 It uses the same Event partition key and a version from the same global outbox sequence as Orders,
 and carries the public Event fields plus the Event's Zones and Seat definitions, without
 availability. Sales stores the browse metadata (venue, endsAt, description, category, city); the
-admin API requires venue and endsAt, and endsAt must be after startsAt. Events created before phase
-2 have no browse metadata: their status can still change, but they have no snapshot and are not
+admin API requires venue and endsAt, and endsAt must be after startsAt; description, category and
+city are optional and may be null even on new Events. Events created before snapshot publication
+have no browse metadata: their status can still change, but they have no snapshot and are not
 backfilled with invented values.
 
 A snapshot is capped at 12 MiB of UTF-8 before its outbox row is inserted. The Sales producer
@@ -64,9 +65,9 @@ consumer per partition, so a stalled record does not stop the other partitions. 
 producer both use 16 MiB maximum messages and fetches, enough for a 12 MiB snapshot.
 
 The v1 Order format has no `claimedUntil`. Its Pending Seat is stored with a null deadline and shown
-Held until a newer Order change or Seat definition replaces it; a present-but-null deadline in v2 is
-invalid. Known v2 deadlines use the database clock, so a Seat becomes Available at its deadline
-without waiting for the sweeper event.
+Held until a newer Order change affecting that Seat replaces it; an Event snapshot never changes
+ownership, and a present-but-null deadline in v2 is invalid. Known v2 deadlines use the database
+clock, so a Seat becomes Available at its deadline without waiting for the sweeper event.
 
 Fresh Compose creates the `catalogue` role and schema in `deploy/postgres/init.sql`; the service has
 no published port, so reads go through the gateway's cache, gzip and ETag. `CATALOGUE_CPUS` gives it

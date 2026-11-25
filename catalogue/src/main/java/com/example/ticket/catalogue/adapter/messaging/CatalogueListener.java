@@ -64,18 +64,18 @@ public class CatalogueListener {
 	}
 
 	private void applySnapshot(JsonNode root, String payload, long key) {
-		long eventId = positive(root, "eventId", key);
+		long eventId = positiveLong(root, "eventId", key);
 		if (eventId != key) {
 			throw invalid(key, "eventId " + eventId + " does not match the key");
 		}
-		positive(root, "eventVersion", key);
+		positiveLong(root, "eventVersion", key);
 		text(root, "name", key);
 		text(root, "venue", key);
 		text(root, "startsAt", key);
 		text(root, "endsAt", key);
-		number(root, "maxSeatsPerUser", key);
-		number(root, "holdDurationMinutes", key);
-		number(root, "totalSeats", key);
+		positiveInt(root, "maxSeatsPerUser", key);
+		positiveInt(root, "holdDurationMinutes", key);
+		int totalSeats = nonNegativeInt(root, "totalSeats", key);
 		bool(root, "gated", key);
 		JsonNode zones = required(root, "zones", key);
 		if (!zones.isArray()) {
@@ -84,6 +84,30 @@ public class CatalogueListener {
 		JsonNode status = required(root, "status", key);
 		if (!status.isString()) {
 			throw invalid(key, "status is not a string");
+		}
+		int seats = 0;
+		for (JsonNode zone : zones.values()) {
+			if (!zone.isObject()) {
+				throw invalid(key, "a Zone is not an object");
+			}
+			positiveLong(required(zone, "id", key), key, "Zone id");
+			text(zone, "name", key);
+			JsonNode zoneSeats = required(zone, "seats", key);
+			if (!zoneSeats.isArray()) {
+				throw invalid(key, "Zone seats is not an array");
+			}
+			for (JsonNode seat : zoneSeats.values()) {
+				if (!seat.isObject()) {
+					throw invalid(key, "a Seat is not an object");
+				}
+				positiveLong(required(seat, "id", key), key, "Seat id");
+				positiveInt(seat, "rowIndex", key);
+				positiveInt(seat, "seatNumber", key);
+			}
+			seats += zoneSeats.size();
+		}
+		if (seats != totalSeats) {
+			throw invalid(key, "totalSeats does not match the Zone Seats");
 		}
 		EventSnapshot snapshot;
 		try {
@@ -94,22 +118,6 @@ public class CatalogueListener {
 		}
 		if (snapshot.status() == null) {
 			throw invalid(key, "event status is missing");
-		}
-		int seats = 0;
-		for (EventSnapshot.Zone zone : snapshot.zones()) {
-			if (zone == null || zone.id() <= 0 || zone.name() == null || zone.name().isBlank()
-					|| zone.seats() == null) {
-				throw invalid(key, "invalid Zone");
-			}
-			for (EventSnapshot.Seat seat : zone.seats()) {
-				if (seat == null || seat.id() <= 0 || seat.rowIndex() <= 0 || seat.seatNumber() <= 0) {
-					throw invalid(key, "invalid Seat");
-				}
-			}
-			seats += zone.seats().size();
-		}
-		if (seats != snapshot.totalSeats()) {
-			throw invalid(key, "totalSeats does not match the Zone Seats");
 		}
 		events.apply(new EventDefinition(snapshot.eventId(), snapshot.eventVersion(), snapshot.name(),
 				snapshot.description(), snapshot.category(), snapshot.venue(), snapshot.city(), snapshot.startsAt(),
@@ -126,13 +134,13 @@ public class CatalogueListener {
 	}
 
 	private void applyOrder(JsonNode root, String payload, long key) {
-		long eventId = positive(root, "eventId", key);
+		long eventId = positiveLong(root, "eventId", key);
 		if (eventId != key) {
 			throw invalid(key, "eventId " + eventId + " does not match the key");
 		}
-		positive(root, "eventVersion", key);
-		positive(root, "orderId", key);
-		positive(root, "customerId", key);
+		positiveLong(root, "eventVersion", key);
+		positiveLong(root, "orderId", key);
+		positiveLong(root, "customerId", key);
 		text(root, "occurredAt", key);
 		JsonNode statusNode = required(root, "status", key);
 		if (!statusNode.isString()) {
@@ -150,9 +158,7 @@ public class CatalogueListener {
 			throw invalid(key, "seatIds is not an array");
 		}
 		for (JsonNode seat : seatIds.values()) {
-			if (!seat.isNumber() || seat.asLong() <= 0) {
-				throw invalid(key, "seatIds contains an invalid Seat id");
-			}
+			positiveLong(seat, key, "seatIds");
 		}
 		JsonNode claimedUntil = root.get("claimedUntil");
 		if (status == OrderStateChanged.Status.PENDING) {
@@ -201,20 +207,46 @@ public class CatalogueListener {
 		return value;
 	}
 
-	private static long positive(JsonNode root, String field, long key) {
-		JsonNode value = required(root, field, key);
-		if (!value.isNumber() || value.asLong() <= 0) {
-			throw invalid(key, field + " is not a positive number");
-		}
-		return value.asLong();
+	private static long positiveLong(JsonNode root, String field, long key) {
+		return positiveLong(required(root, field, key), key, field);
 	}
 
-	private static long number(JsonNode root, String field, long key) {
-		JsonNode value = required(root, field, key);
-		if (!value.isNumber()) {
-			throw invalid(key, field + " is not a number");
+	private static long positiveLong(JsonNode value, long key, String field) {
+		long number = exactLong(value, key, field);
+		if (number <= 0) {
+			throw invalid(key, field + " is not positive");
 		}
-		return value.asLong();
+		return number;
+	}
+
+	private static int positiveInt(JsonNode root, String field, long key) {
+		int number = exactInt(required(root, field, key), key, field);
+		if (number <= 0) {
+			throw invalid(key, field + " is not positive");
+		}
+		return number;
+	}
+
+	private static int nonNegativeInt(JsonNode root, String field, long key) {
+		int number = exactInt(required(root, field, key), key, field);
+		if (number < 0) {
+			throw invalid(key, field + " is negative");
+		}
+		return number;
+	}
+
+	private static long exactLong(JsonNode value, long key, String field) {
+		if (!value.isIntegralNumber() || !value.canConvertToLong()) {
+			throw invalid(key, field + " is not an exact integer in the long range");
+		}
+		return value.longValue();
+	}
+
+	private static int exactInt(JsonNode value, long key, String field) {
+		if (!value.isIntegralNumber() || !value.canConvertToInt()) {
+			throw invalid(key, field + " is not an exact integer in the int range");
+		}
+		return value.intValue();
 	}
 
 	private static String text(JsonNode root, String field, long key) {

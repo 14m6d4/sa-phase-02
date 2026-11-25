@@ -20,6 +20,10 @@ jobs:
       - name: Lint
         run: bash deploy/lint.sh
 
+      # stub-only: collisions and failed inventory must exit before a cleanup trap or deletion
+      - name: Catalogue replay script self-check
+        run: bash deploy/catalogue-replay-test.sh
+
       - name: Set up Java 25
         uses: actions/setup-java@v6
         with:
