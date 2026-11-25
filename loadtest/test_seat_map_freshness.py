@@ -260,6 +260,64 @@ class SeatMapFreshnessTests(unittest.TestCase):
         self.assertGreaterEqual(polls[-1].completed_at, 6.0)
         self.assertTrue(any(p.sold_seats == 1 for p in polls))
 
+    def test_k6_sold_out_abort_exit_108_is_valid_only_when_source_sold_out(self):
+        polls = [
+            PollSample(10.0, 10.05, 200, "MISS", 2, 1, 0, 0, 1, 80),
+        ]
+        updates = [OutboxUpdate(1, "PAID", 1, "10", 9.8)]
+
+        sold_out_report = evaluate_freshness(
+            event_id=1,
+            base_url="http://localhost:8080",
+            mode="homelab",
+            interval_ms=100.0,
+            polls=polls,
+            updates=updates,
+            revisions={1: 2},
+            inventory=SourceInventory(total_seats=1, paid_seats=1, held_seats=0),
+            track_commit_timestamp="on",
+            clock=_cal(),
+            workload_exit_code=108,
+        )
+        self.assertTrue(sold_out_report["measurementValid"])
+        self.assertEqual(sold_out_report["verdict"], "PASS")
+        self.assertAlmostEqual(sold_out_report["soldOutVisibilityMs"], 250.0, places=2)
+
+        premature_abort = evaluate_freshness(
+            event_id=1,
+            base_url="http://localhost:8080",
+            mode="homelab",
+            interval_ms=100.0,
+            polls=[PollSample(10.0, 10.05, 200, "MISS", 2, 1, 0, 1, 0, 80)],
+            updates=[OutboxUpdate(1, "PENDING", 1, "10", 9.8)],
+            revisions={1: 2},
+            inventory=SourceInventory(total_seats=1, paid_seats=0, held_seats=1),
+            track_commit_timestamp="on",
+            clock=_cal(),
+            workload_exit_code=108,
+        )
+        self.assertFalse(premature_abort["measurementValid"])
+        self.assertEqual(premature_abort["verdict"], "INVALID_MEASUREMENT")
+        self.assertIsNone(premature_abort["p99LagMs"])
+        self.assertIsNone(premature_abort["soldOutVisibilityMs"])
+        self.assertIn("workload exited with status 108", "\n".join(premature_abort["invalidReasons"]))
+
+        invalid_sold_out = evaluate_freshness(
+            event_id=1,
+            base_url="http://localhost:8080",
+            mode="homelab",
+            interval_ms=100.0,
+            polls=polls,
+            updates=updates,
+            revisions={1: 2},
+            inventory=SourceInventory(total_seats=1, paid_seats=1, held_seats=0),
+            track_commit_timestamp="on",
+            clock=_cal(aligned=False, uncertainty_ms=120.0),
+            workload_exit_code=108,
+        )
+        self.assertFalse(invalid_sold_out["measurementValid"])
+        self.assertIsNone(invalid_sold_out["soldOutVisibilityMs"])
+
 
 if __name__ == "__main__":
     unittest.main()

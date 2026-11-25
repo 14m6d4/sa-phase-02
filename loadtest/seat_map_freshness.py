@@ -297,8 +297,11 @@ def evaluate_freshness(
         invalid_reasons.append(f"track_commit_timestamp is '{track_commit_timestamp}', expected 'on'")
     if not clock.aligned:
         invalid_reasons.append(f"clock uncertainty {clock.uncertainty_ms} ms exceeds bound")
+    source_sold_out = inventory.total_seats > 0 and inventory.paid_seats == inventory.total_seats
     if workload_exit_code is not None and workload_exit_code != 0:
-        invalid_reasons.append(f"workload exited with status {workload_exit_code}")
+        # k6 exits with 108 (ScriptAborted) when hot-sale.js calls exec.test.abort('sold out').
+        if not (workload_exit_code == 108 and source_sold_out):
+            invalid_reasons.append(f"workload exited with status {workload_exit_code}")
 
     ok_polls = [p for p in polls if p.status == 200]
     timed_out_polls = sum(1 for p in polls if p.status == 0)
@@ -356,7 +359,6 @@ def evaluate_freshness(
     if clock_anomalies > 0:
         invalid_reasons.append(f"{clock_anomalies} updates appeared visible before commit outside clock uncertainty")
 
-    source_sold_out = inventory.total_seats > 0 and inventory.paid_seats == inventory.total_seats
     sold_out_visibility_ms: Optional[float] = None
     sell_out_commit_at: Optional[float] = None
     sold_out_observed = False
@@ -462,7 +464,7 @@ def evaluate_freshness(
             "state": sold_out_state,
             "sellOutCommitEpochS": sell_out_commit_at,
         },
-        "soldOutVisibilityMs": sold_out_visibility_ms,
+        "soldOutVisibilityMs": sold_out_visibility_ms if measurement_valid else None,
         "targets": {
             "p99LagMs": P99_TARGET_MS,
             "soldOutVisibilityMs": SOLD_OUT_TARGET_MS,
@@ -599,9 +601,11 @@ def main() -> None:
     while time.time() < drain_deadline:
         updates = db.outbox_updates(args.event_id, after_id)
         revs = db.projection_revisions(args.event_id, after_id)
+        if not updates:
+            break
         latest_rev = max(revs.values(), default=0)
         latest_poll_rev = max((p.revision or 0 for p in polls if p.status == 200), default=0)
-        if updates and all(u.event_version in revs for u in updates) and latest_poll_rev >= latest_rev:
+        if all(u.event_version in revs for u in updates) and latest_poll_rev >= latest_rev:
             break
         polls.append(poll_once(seat_url, timeout_s=args.request_timeout_s))
         time.sleep(args.interval_ms / 1000.0)
