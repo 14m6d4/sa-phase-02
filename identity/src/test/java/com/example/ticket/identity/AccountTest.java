@@ -3,23 +3,16 @@ package com.example.ticket.identity;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.Duration;
-import java.util.UUID;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
-import org.springframework.http.HttpHeaders;
-import org.springframework.http.MediaType;
 import org.springframework.security.oauth2.jwt.Jwt;
-import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
-
-import com.jayway.jsonpath.JsonPath;
-import com.nimbusds.jose.jwk.JWKSet;
-import com.nimbusds.jose.jwk.RSAKey;
 
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -29,15 +22,22 @@ class AccountTest {
 	@Autowired
 	MockMvcTester mvc;
 
-	final String email = "c-" + UUID.randomUUID() + "@example.com";
+	private AuthTestClient client;
+	private String email;
+
+	@BeforeEach
+	void setUp() {
+		client = new AuthTestClient(mvc);
+		email = AuthTestClient.uniqueEmail("c");
+	}
 
 	@Test
 	void registerIssuesAFiveMinuteAccessTokenAndRefreshTokenVerifiableWithTheJwks() throws Exception {
-		MvcTestResult registered = register(email, "secret1");
+		MvcTestResult registered = client.register(email, "secret1");
 		assertThat(registered).hasStatus(201);
 
-		Jwt token = verify(registered);
-		assertThat(token.getSubject()).isEqualTo(field(registered, "$.user.id").toString());
+		Jwt token = client.verifyJwt(AuthTestClient.stringField(registered, "$.accessToken"));
+		assertThat(token.getSubject()).isEqualTo(AuthTestClient.stringField(registered, "$.user.id"));
 		assertThat(token.getClaimAsString("iss")).isEqualTo("http://identity:8080");
 		assertThat(token.getClaimAsString("role")).isEqualTo("CUSTOMER");
 		assertThat(token.getClaimAsString("tokenType")).isEqualTo("ACCESS");
@@ -50,79 +50,47 @@ class AccountTest {
 
 	@Test
 	void registeringATakenEmailIsConflict() {
-		assertThat(register(email, "secret1")).hasStatus(201);
-		assertThat(register(email.toUpperCase(), "secret2")).hasStatus(409);
+		assertThat(client.register(email, "secret1")).hasStatus(201);
+		assertThat(client.register(email.toUpperCase(), "secret2")).hasStatus(409);
 	}
 
 	@Test
 	void invalidRegistrationIsBadRequest() {
-		assertThat(register("not-an-email", "secret1")).hasStatus(400);
-		assertThat(register(email, "short")).hasStatus(400);
+		assertThat(client.register("not-an-email", "secret1")).hasStatus(400);
+		assertThat(client.register(email, "short")).hasStatus(400);
 	}
 
 	@Test
 	void loginWithTheRightPasswordIssuesATokenForTheSameCustomer() throws Exception {
-		MvcTestResult registered = register(email, "secret1");
+		MvcTestResult registered = client.register(email, "secret1");
 
-		MvcTestResult loggedIn = login(email, "secret1", "198.51.100.1");
+		MvcTestResult loggedIn = client.login(email, "secret1", "198.51.100.1");
 		assertThat(loggedIn).hasStatus(200);
-		assertThat(verify(loggedIn).getSubject()).isEqualTo(verify(registered).getSubject());
+		assertThat(client.verifyJwt(AuthTestClient.stringField(loggedIn, "$.accessToken")).getSubject())
+			.isEqualTo(client.verifyJwt(AuthTestClient.stringField(registered, "$.accessToken")).getSubject());
 		assertThat(loggedIn).bodyJson().extractingPath("$.refreshToken").asString().isNotBlank();
 	}
 
 	@Test
 	void loginWithAWrongPasswordOrUnknownEmailIsUnauthorized() {
-		register(email, "secret1");
-		assertThat(login(email, "secret2", "198.51.100.2")).hasStatus(401);
-		assertThat(login("nobody-" + email, "secret1", "198.51.100.3")).hasStatus(401);
+		client.register(email, "secret1");
+		assertThat(client.login(email, "secret2", "198.51.100.2")).hasStatus(401);
+		assertThat(client.login("nobody-" + email, "secret1", "198.51.100.3")).hasStatus(401);
 	}
 
 	@Test
 	void meReturnsTheAuthenticatedCustomerAndRejectsUnauthenticatedRequests() throws Exception {
-		MvcTestResult registered = register(email, "secret1");
-		String accessToken = field(registered, "$.accessToken").toString();
-		String refreshToken = field(registered, "$.refreshToken").toString();
+		MvcTestResult registered = client.register(email, "secret1");
+		String accessToken = AuthTestClient.stringField(registered, "$.accessToken");
+		String refreshToken = AuthTestClient.stringField(registered, "$.refreshToken");
 
-		MvcTestResult me = mvc.get().uri("/api/v1/auth/me")
-			.header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken)
-			.exchange();
+		MvcTestResult me = client.me(accessToken);
 		assertThat(me).hasStatus(200);
 		assertThat(me).bodyJson().extractingPath("$.email").isEqualTo(email);
 		assertThat(me).bodyJson().extractingPath("$.role").isEqualTo("CUSTOMER");
 
 		assertThat(mvc.get().uri("/api/v1/auth/me").exchange()).hasStatus(401);
-		assertThat(mvc.get().uri("/api/v1/auth/me").header(HttpHeaders.AUTHORIZATION, "Bearer " + refreshToken)
-			.exchange()).hasStatus(401);
-		assertThat(mvc.get().uri("/api/v1/auth/me").header(HttpHeaders.AUTHORIZATION, "Bearer forged.jwt.token")
-			.exchange()).hasStatus(401);
-	}
-
-	private Jwt verify(MvcTestResult result) throws Exception {
-		String jwks = mvc.get().uri("/.well-known/jwks.json").exchange().getResponse().getContentAsString();
-		RSAKey key = JWKSet.parse(jwks).getKeys().getFirst().toRSAKey();
-		assertThat(key.isPrivate()).isFalse();
-		return NimbusJwtDecoder.withPublicKey(key.toRSAPublicKey()).build().decode(field(result, "$.accessToken").toString());
-	}
-
-	private Object field(MvcTestResult result, String path) throws Exception {
-		return JsonPath.read(result.getResponse().getContentAsString(), path);
-	}
-
-	private MvcTestResult register(String email, String password) {
-		return mvc.post().uri("/api/v1/auth/register")
-			.contentType(MediaType.APPLICATION_JSON)
-			.content("{\"email\":\"%s\",\"password\":\"%s\",\"fullName\":\"Nguyen Van A\"}".formatted(email, password))
-			.exchange();
-	}
-
-	private MvcTestResult login(String email, String password, String ip) {
-		return mvc.post().uri("/api/v1/auth/login")
-			.contentType(MediaType.APPLICATION_JSON)
-			.content("{\"email\":\"%s\",\"password\":\"%s\"}".formatted(email, password))
-			.with(req -> {
-				req.setRemoteAddr(ip);
-				return req;
-			})
-			.exchange();
+		assertThat(client.me(refreshToken)).hasStatus(401);
+		assertThat(client.me("forged.jwt.token")).hasStatus(401);
 	}
 }

@@ -12,6 +12,7 @@ import org.springframework.data.redis.core.script.DefaultRedisScript;
 import org.springframework.stereotype.Component;
 
 import com.example.ticket.identity.domain.LoginRateLimiter;
+import com.example.ticket.identity.domain.LoginTarget;
 import com.example.ticket.identity.domain.RateLimiterUnavailableException;
 import com.example.ticket.identity.domain.TooManyLoginAttemptsException;
 
@@ -25,15 +26,20 @@ class RedisLoginRateLimiter implements LoginRateLimiter {
 
 	private static final String ACCOUNT_PREFIX = "identity:login-failures:account:";
 	private static final String IP_PREFIX = "identity:login-failures:ip:";
+	private static final String MODE_CHECK = "0";
+	private static final String MODE_RECORD = "1";
 
 	/**
-	 * Checks (when {@code ARGV[3] == ''}) or records (when {@code ARGV[3] != ''}) a failed login across all keys.
-	 * Returns 0 when allowed, or milliseconds until the oldest failure in the limiting window expires.
+	 * Evaluates every key in one atomic Redis call using server {@code TIME}. When {@code ARGV[3] == '1'}, each
+	 * non-saturated key still records the failure even if another key already reached the limit, preventing
+	 * concurrent attacks against one account from bypassing the IP counter (and vice versa). Returns 0 when
+	 * allowed, or milliseconds until the oldest failure in the limiting window expires.
 	 */
 	private static final DefaultRedisScript<Long> SLIDING_WINDOW = new DefaultRedisScript<>("""
 			local windowMs = tonumber(ARGV[1])
 			local limit = tonumber(ARGV[2])
-			local member = ARGV[3]
+			local record = ARGV[3] == '1'
+			local member = ARGV[4]
 			local t = redis.call('TIME')
 			local nowMs = tonumber(t[1]) * 1000 + math.floor(tonumber(t[2]) / 1000)
 			local cutoff = nowMs - windowMs
@@ -45,16 +51,12 @@ class RedisLoginRateLimiter implements LoginRateLimiter {
 					local wait = (#oldest >= 2) and ((tonumber(oldest[2]) + windowMs) - nowMs) or 1000
 					if wait < 1 then wait = 1 end
 					if wait > retryMs then retryMs = wait end
+				elseif record then
+					redis.call('ZADD', KEYS[i], nowMs, member)
+					redis.call('PEXPIRE', KEYS[i], windowMs)
 				end
 			end
-			if retryMs > 0 or member == '' then
-				return retryMs
-			end
-			for i = 1, #KEYS do
-				redis.call('ZADD', KEYS[i], nowMs, member)
-				redis.call('PEXPIRE', KEYS[i], windowMs)
-			end
-			return 0""", Long.class);
+			return retryMs""", Long.class);
 
 	private final StringRedisTemplate redis;
 	private final int maxFailures;
@@ -75,24 +77,25 @@ class RedisLoginRateLimiter implements LoginRateLimiter {
 	}
 
 	@Override
-	public void checkAllowed(String normalizedEmail, String clientIp) {
-		evaluate(normalizedEmail, clientIp, "");
+	public void checkAllowed(LoginTarget target) {
+		execute(target, MODE_CHECK, "");
 	}
 
 	@Override
-	public void recordFailure(String normalizedEmail, String clientIp) {
-		evaluate(normalizedEmail, clientIp, UUID.randomUUID().toString());
+	public void recordFailure(LoginTarget target) {
+		execute(target, MODE_RECORD, UUID.randomUUID().toString());
 	}
 
-	private void evaluate(String normalizedEmail, String clientIp, String member) {
+	private void execute(LoginTarget target, String mode, String member) {
 		List<String> keys = new ArrayList<>(2);
-		keys.add(ACCOUNT_PREFIX + normalizedEmail);
-		if (clientIp != null && !clientIp.isBlank()) {
-			keys.add(IP_PREFIX + clientIp.trim());
+		keys.add(ACCOUNT_PREFIX + target.account());
+		if (target.clientIp() != null) {
+			keys.add(IP_PREFIX + target.clientIp());
 		}
 		Long retryMs;
 		try {
-			retryMs = redis.execute(SLIDING_WINDOW, keys, Long.toString(windowMs), Integer.toString(maxFailures), member);
+			retryMs = redis.execute(SLIDING_WINDOW, keys, Long.toString(windowMs), Integer.toString(maxFailures), mode,
+					member);
 		}
 		catch (DataAccessException e) {
 			throw new RateLimiterUnavailableException();

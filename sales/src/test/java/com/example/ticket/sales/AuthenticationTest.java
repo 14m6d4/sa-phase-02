@@ -43,6 +43,7 @@ class AuthenticationTest {
 	void tokensWithoutAccessTokenTypeAreUnauthorized() {
 		assertThat(order().header("Authorization", "Bearer " + TestTokens.withoutTokenType(1))).hasStatus(401);
 		assertThat(order().header("Authorization", "Bearer " + TestTokens.withTokenType(1, "REFRESH"))).hasStatus(401);
+		assertThat(order().header("Authorization", "Bearer " + TestTokens.withTokenType(1, 123))).hasStatus(401);
 	}
 
 	@Test

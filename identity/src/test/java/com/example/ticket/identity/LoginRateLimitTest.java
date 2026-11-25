@@ -10,13 +10,13 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
-import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 
@@ -29,17 +29,24 @@ class LoginRateLimitTest {
 	@Autowired
 	MockMvcTester mvc;
 
+	private AuthTestClient client;
+
+	@BeforeEach
+	void setUp() {
+		client = new AuthTestClient(mvc);
+	}
+
 	@Test
 	void eleventhFailedLoginForOneAccountReturns429WithRetryAfterEvenAcrossDifferentIps() {
-		String email = uniqueEmail();
-		register(email);
+		String email = AuthTestClient.uniqueEmail("rl");
+		assertThat(client.register(email, "secret1")).hasStatus(201);
 
 		for (int i = 1; i <= 10; i++) {
 			String variant = (i % 2 == 0) ? email.toUpperCase() : " " + email + " ";
-			assertThat(login(variant, "wrong-password", "203.0.113." + i)).hasStatus(401);
+			assertThat(client.login(variant, "wrong-password", "203.0.113." + i)).hasStatus(401);
 		}
 
-		MvcTestResult eleventh = login(email, "wrong-password", "203.0.113.99");
+		MvcTestResult eleventh = client.login(email, "wrong-password", "203.0.113.99");
 		assertThat(eleventh).hasStatus(429);
 		assertThat(Long.parseLong(eleventh.getResponse().getHeader(HttpHeaders.RETRY_AFTER))).isGreaterThanOrEqualTo(1L);
 	}
@@ -49,21 +56,27 @@ class LoginRateLimitTest {
 		String attackerIp = "198.51.100.77";
 
 		for (int i = 1; i <= 10; i++) {
-			assertThat(login("spray-" + i + "-" + UUID.randomUUID() + "@example.com", "wrong", attackerIp))
+			assertThat(client.login("spray-" + i + "-" + UUID.randomUUID() + "@example.com", "wrong", attackerIp))
 				.hasStatus(401);
 		}
 
-		MvcTestResult eleventh = login("spray-11-" + UUID.randomUUID() + "@example.com", "wrong", attackerIp);
+		MvcTestResult eleventh = client.login("spray-11-" + UUID.randomUUID() + "@example.com", "wrong", attackerIp);
 		assertThat(eleventh).hasStatus(429);
 		assertThat(eleventh.getResponse().getHeader(HttpHeaders.RETRY_AFTER)).isNotBlank();
 	}
 
 	@Test
-	void concurrentBurstOfFailedLoginsAllowsExactlyTen401sAndBlocksTheRestWith429() throws Exception {
-		String email = uniqueEmail();
-		register(email);
+	void concurrentBurstChargesBothAccountAndIpCountersAndBlocksAllAboveTen() throws Exception {
+		String email = AuthTestClient.uniqueEmail("rl");
+		assertThat(client.register(email, "secret1")).hasStatus(201);
 		String ip = "198.51.100.88";
 		int total = 25;
+
+		// Pre-charge the account with 8 failures from other IPs so a concurrent burst from `ip` saturates
+		// `account` while `ip` is still below 10; losing racers must still charge `ip` up to 10.
+		for (int i = 0; i < 8; i++) {
+			assertThat(client.login(email, "wrong", "203.0.113." + (120 + i))).hasStatus(401);
+		}
 
 		CountDownLatch ready = new CountDownLatch(total);
 		CountDownLatch go = new CountDownLatch(1);
@@ -74,7 +87,7 @@ class LoginRateLimitTest {
 				Callable<Integer> attempt = () -> {
 					ready.countDown();
 					go.await();
-					return login(email, "wrong", ip).getResponse().getStatus();
+					return client.login(email, "wrong", ip).getResponse().getStatus();
 				};
 				futures.add(pool.submit(attempt));
 			}
@@ -85,40 +98,42 @@ class LoginRateLimitTest {
 			}
 		}
 
-		assertThat(statuses.stream().filter(s -> s == 401).count()).isEqualTo(10);
-		assertThat(statuses.stream().filter(s -> s == 429).count()).isEqualTo(total - 10);
+		assertThat(statuses.stream().filter(s -> s == 401).count()).isEqualTo(2);
+		assertThat(statuses.stream().filter(s -> s == 429).count()).isEqualTo(total - 2);
+		// Cross-key check: `ip` was charged to 10 by the burst, so pivoting to another account is blocked immediately
+		assertThat(client.login(AuthTestClient.uniqueEmail("pivot"), "wrong", ip)).hasStatus(429);
+	}
+
+	@Test
+	void blocksAtLeast99PercentOfOneThousandFailedLogins() {
+		String email = AuthTestClient.uniqueEmail("s3");
+		assertThat(client.register(email, "secret1")).hasStatus(201);
+		String ip = "198.51.100.150";
+		int blocked = 0;
+		int unauthorized = 0;
+
+		for (int i = 0; i < 1000; i++) {
+			int status = client.login(email, "wrong-" + i, ip).getResponse().getStatus();
+			if (status == 429) {
+				blocked++;
+			}
+			else if (status == 401) {
+				unauthorized++;
+			}
+		}
+
+		assertThat(unauthorized).isEqualTo(10);
+		assertThat(blocked).isEqualTo(990);
 	}
 
 	@Test
 	void successfulLoginsDoNotTriggerFailedLoginRateLimit() {
-		String email = uniqueEmail();
-		register(email);
+		String email = AuthTestClient.uniqueEmail("rl");
+		assertThat(client.register(email, "secret1")).hasStatus(201);
 		String ip = "198.51.100.99";
 
 		for (int i = 0; i < 15; i++) {
-			assertThat(login(email, "secret1", ip)).hasStatus(200);
+			assertThat(client.login(email, "secret1", ip)).hasStatus(200);
 		}
-	}
-
-	private void register(String email) {
-		assertThat(mvc.post().uri("/api/v1/auth/register")
-			.contentType(MediaType.APPLICATION_JSON)
-			.content("{\"email\":\"%s\",\"password\":\"secret1\",\"fullName\":\"Rate Tester\"}".formatted(email))
-			.exchange()).hasStatus(201);
-	}
-
-	private MvcTestResult login(String email, String password, String ip) {
-		return mvc.post().uri("/api/v1/auth/login")
-			.contentType(MediaType.APPLICATION_JSON)
-			.content("{\"email\":\"%s\",\"password\":\"%s\"}".formatted(email, password))
-			.with(req -> {
-				req.setRemoteAddr(ip);
-				return req;
-			})
-			.exchange();
-	}
-
-	private static String uniqueEmail() {
-		return "rl-" + UUID.randomUUID() + "@example.com";
 	}
 }

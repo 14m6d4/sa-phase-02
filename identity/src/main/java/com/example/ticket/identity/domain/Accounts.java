@@ -11,44 +11,49 @@ public class Accounts {
 	private final TokenVerifier verifier;
 	private final RefreshTokens refreshTokens;
 	private final LoginRateLimiter loginRateLimiter;
+	private final Transactions transactions;
 	// checked when the email is unknown, so a miss costs as much as a wrong password
 	private final String unknownCustomerHash;
 
 	public Accounts(Customers customers, PasswordHasher passwords, TokenIssuer tokens, TokenVerifier verifier,
-			RefreshTokens refreshTokens, LoginRateLimiter loginRateLimiter) {
+			RefreshTokens refreshTokens, LoginRateLimiter loginRateLimiter, Transactions transactions) {
 		this.customers = customers;
 		this.passwords = passwords;
 		this.tokens = tokens;
 		this.verifier = verifier;
 		this.refreshTokens = refreshTokens;
 		this.loginRateLimiter = loginRateLimiter;
+		this.transactions = transactions;
 		this.unknownCustomerHash = passwords.hash("unknown customer");
 	}
 
 	public Session register(String email, String password, String fullName) {
-		Customer customer = customers.add(normalize(email), passwords.hash(password), fullName);
-		return startSession(customer);
+		String normalized = normalize(email);
+		String passwordHash = passwords.hash(password);
+		return transactions.execute(() -> {
+			Customer customer = customers.add(normalized, passwordHash, fullName);
+			return startSession(customer);
+		});
 	}
 
 	public Session logIn(String email, String password, String clientIp) {
-		String normalizedEmail = normalize(email);
-		loginRateLimiter.checkAllowed(normalizedEmail, clientIp);
-		var customer = customers.byEmail(normalizedEmail);
+		LoginTarget target = new LoginTarget(email, clientIp);
+		loginRateLimiter.checkAllowed(target);
+		var customer = customers.byEmail(target.account());
 		boolean matches = passwords.matches(password, customer.map(Customer::passwordHash).orElse(unknownCustomerHash));
 		if (customer.isEmpty() || !matches) {
-			loginRateLimiter.recordFailure(normalizedEmail, clientIp);
+			loginRateLimiter.recordFailure(target);
 			throw new LoginFailedException();
 		}
 		return startSession(customer.get());
 	}
 
 	public Session refresh(String refreshToken) {
-		return switch (refreshTokens.rotate(refreshToken)) {
-			case RefreshTokens.RotationResult.Rotated rotated -> new Session(rotated.customer(),
-					tokens.accessToken(rotated.customer(), rotated.familyId()), rotated.refreshToken());
-			case RefreshTokens.RotationResult.Reused ignored -> throw new InvalidRefreshTokenException();
-			case RefreshTokens.RotationResult.Invalid ignored -> throw new InvalidRefreshTokenException();
-		};
+		RefreshTokens.RotatedRefreshToken rotated = refreshTokens.rotate(refreshToken)
+			.orElseThrow(InvalidRefreshTokenException::new);
+		Customer customer = customers.byId(rotated.customerId())
+			.orElseThrow(InvalidRefreshTokenException::new);
+		return new Session(customer, tokens.accessToken(customer, rotated.familyId()), rotated.refreshToken());
 	}
 
 	public void logOut(String refreshToken, String accessToken) {
@@ -56,7 +61,8 @@ public class Accounts {
 			refreshTokens.revokeByToken(refreshToken);
 		}
 		if (accessToken != null && !accessToken.isBlank()) {
-			verifier.verify(accessToken).ifPresent(session -> refreshTokens.revokeFamily(session.familyId()));
+			verifier.verifyIgnoringExpiry(accessToken)
+				.ifPresent(session -> refreshTokens.revokeFamily(session.familyId()));
 		}
 	}
 
@@ -65,8 +71,10 @@ public class Accounts {
 			throw new UnauthenticatedException();
 		}
 		AuthenticatedSession session = verifier.verify(accessToken).orElseThrow(UnauthenticatedException::new);
-		return customers.byActiveSession(session.customerId(), session.familyId())
-			.orElseThrow(UnauthenticatedException::new);
+		if (!refreshTokens.isFamilyActive(session.familyId())) {
+			throw new UnauthenticatedException();
+		}
+		return customers.byId(session.customerId()).orElseThrow(UnauthenticatedException::new);
 	}
 
 	private Session startSession(Customer customer) {

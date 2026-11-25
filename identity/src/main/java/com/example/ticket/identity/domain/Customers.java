@@ -1,7 +1,6 @@
 package com.example.ticket.identity.domain;
 
 import java.util.Optional;
-import java.util.UUID;
 
 public interface Customers {
 
@@ -10,6 +9,5 @@ public interface Customers {
 
 	Optional<Customer> byEmail(String email);
 
-	/** Loads the Customer only when the refresh family is still active (not revoked). */
-	Optional<Customer> byActiveSession(long customerId, UUID familyId);
+	Optional<Customer> byId(long id);
 }

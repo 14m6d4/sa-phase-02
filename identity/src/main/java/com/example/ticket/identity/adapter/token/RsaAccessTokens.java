@@ -80,6 +80,15 @@ public class RsaAccessTokens implements TokenIssuer, TokenVerifier {
 
 	@Override
 	public Optional<AuthenticatedSession> verify(String accessToken) {
+		return parseVerified(accessToken, true);
+	}
+
+	@Override
+	public Optional<AuthenticatedSession> verifyIgnoringExpiry(String accessToken) {
+		return parseVerified(accessToken, false);
+	}
+
+	private Optional<AuthenticatedSession> parseVerified(String accessToken, boolean checkExpiry) {
 		try {
 			SignedJWT jwt = SignedJWT.parse(accessToken);
 			if (!JWSAlgorithm.RS256.equals(jwt.getHeader().getAlgorithm())
@@ -93,8 +102,9 @@ public class RsaAccessTokens implements TokenIssuer, TokenVerifier {
 			Date nbf = claims.getNotBeforeTime();
 			if (!issuer.equals(claims.getIssuer())
 					|| !ACCESS_TOKEN_TYPE.equals(claims.getStringClaim(TOKEN_TYPE_CLAIM))
-					|| exp == null || !exp.toInstant().isAfter(now)
-					|| (nbf != null && nbf.toInstant().isAfter(now))) {
+					|| exp == null
+					|| (checkExpiry && (!exp.toInstant().isAfter(now)
+							|| (nbf != null && nbf.toInstant().isAfter(now))))) {
 				return Optional.empty();
 			}
 			String sub = claims.getSubject();

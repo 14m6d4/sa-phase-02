@@ -41,7 +41,15 @@ class RsaAccessTokensTest {
 			});
 
 		var expiredTokens = new RsaAccessTokens(Duration.ofSeconds(-5), ISSUER);
-		assertThat(expiredTokens.verify(expiredTokens.accessToken(CUSTOMER, familyId))).isEmpty();
+		String expiredJwt = expiredTokens.accessToken(CUSTOMER, familyId);
+		assertThat(expiredTokens.verify(expiredJwt)).isEmpty();
+		assertThat(expiredTokens.verifyIgnoringExpiry(expiredJwt))
+			.isPresent()
+			.get()
+			.satisfies(session -> {
+				assertThat(session.customerId()).isEqualTo(42L);
+				assertThat(session.familyId()).isEqualTo(familyId);
+			});
 	}
 
 	@Test

@@ -11,6 +11,7 @@ import org.springframework.data.redis.RedisConnectionFailureException;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.script.RedisScript;
 
+import com.example.ticket.identity.domain.LoginTarget;
 import com.example.ticket.identity.domain.RateLimiterUnavailableException;
 
 /** Verifies fail-closed behaviour when Redis is unreachable and guards configuration bounds. */
@@ -26,10 +27,11 @@ class RedisLoginRateLimiterTest {
 			}
 		};
 		var limiter = new RedisLoginRateLimiter(brokenRedis, 10, Duration.ofMinutes(1));
+		var target = new LoginTarget("alice@example.com", "203.0.113.1");
 
-		assertThatThrownBy(() -> limiter.checkAllowed("alice@example.com", "203.0.113.1"))
+		assertThatThrownBy(() -> limiter.checkAllowed(target))
 			.isInstanceOf(RateLimiterUnavailableException.class);
-		assertThatThrownBy(() -> limiter.recordFailure("alice@example.com", "203.0.113.1"))
+		assertThatThrownBy(() -> limiter.recordFailure(target))
 			.isInstanceOf(RateLimiterUnavailableException.class);
 	}
 

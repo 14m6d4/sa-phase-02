@@ -2,6 +2,7 @@
 CREATE TABLE refresh_families (
     id          uuid PRIMARY KEY,
     customer_id bigint NOT NULL REFERENCES customers (id) ON DELETE CASCADE,
+    expires_at  timestamptz NOT NULL,
     revoked_at  timestamptz,
     created_at  timestamptz NOT NULL DEFAULT now()
 );

@@ -69,6 +69,7 @@ paths:
               schema: { $ref: '#/components/schemas/AuthResponse' }
         '401': { description: Wrong email or password }
         '429': { description: Too many failed logins }
+        '503': { description: Login rate limiter unavailable }
 
   /api/v1/auth/refresh:
     post:
@@ -95,13 +96,16 @@ paths:
       tags: [Auth]
       summary: Log out
       description: |
-        Revokes the refresh token family identified by the request body's refreshToken and/or
-        the Bearer access token's session claim. Idempotent.
+        Revokes the refresh token family identified by the optional request body's refreshToken and/or
+        the optional Bearer access token's session claim. Idempotent.
+      security:
+        - {}
+        - BearerAuth: []
       requestBody:
         required: false
         content:
           application/json:
-            schema: { $ref: '#/components/schemas/RefreshTokenRequest' }
+            schema: { $ref: '#/components/schemas/LogoutRequest' }
       responses:
         '200':
           description: Logged out
@@ -497,6 +501,11 @@ components:
     RefreshTokenRequest:
       type: object
       required: [refreshToken]
+      properties:
+        refreshToken: { type: string }
+
+    LogoutRequest:
+      type: object
       properties:
         refreshToken: { type: string }
 

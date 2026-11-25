@@ -1,5 +1,6 @@
 package com.example.ticket.identity.domain;
 
+import java.util.Optional;
 import java.util.UUID;
 
 /** Persistence port for refresh token families with rotation and reuse detection. */
@@ -9,10 +10,13 @@ public interface RefreshTokens {
 	IssuedRefreshToken issue(long customerId);
 
 	/**
-	 * Atomically rotates an active refresh token. Reusing an already-rotated token revokes the entire family
-	 * before returning {@link RotationResult.Reused}.
+	 * Atomically rotates an active refresh token. Reusing an already-rotated token commits revocation of the
+	 * entire family before returning empty; expired, revoked, or unknown tokens also return empty.
 	 */
-	RotationResult rotate(String rawToken);
+	Optional<RotatedRefreshToken> rotate(String rawToken);
+
+	/** Returns whether the refresh family exists, has not been revoked, and has not exceeded its max lifetime. */
+	boolean isFamilyActive(UUID familyId);
 
 	/** Revokes the family that owns the given refresh token, if it exists. */
 	void revokeByToken(String rawToken);
@@ -20,15 +24,6 @@ public interface RefreshTokens {
 	/** Revokes the given refresh token family, if it exists. */
 	void revokeFamily(UUID familyId);
 
-	sealed interface RotationResult {
-
-		record Rotated(Customer customer, UUID familyId, String refreshToken) implements RotationResult {
-		}
-
-		record Reused() implements RotationResult {
-		}
-
-		record Invalid() implements RotationResult {
-		}
+	record RotatedRefreshToken(long customerId, UUID familyId, String refreshToken) {
 	}
 }

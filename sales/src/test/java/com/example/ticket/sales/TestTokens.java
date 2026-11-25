@@ -83,7 +83,7 @@ final class TestTokens {
 	}
 
 	/** Signed with identity's key, but carrying a non-access {@code tokenType} claim (S7). */
-	static String withTokenType(long customer, String tokenType) {
+	static String withTokenType(long customer, Object tokenType) {
 		return sign(key, issuer, customer, Instant.now().plus(Duration.ofMinutes(5)), "CUSTOMER", tokenType);
 	}
 
@@ -100,7 +100,7 @@ final class TestTokens {
 	}
 
 	private static String sign(RSAKey signer, String iss, long customer, Instant expiresAt, String role,
-			String tokenType) {
+			Object tokenType) {
 		try {
 			var claims = new JWTClaimsSet.Builder().issuer(iss).subject(Long.toString(customer)).claim("role", role)
 				.issueTime(Date.from(expiresAt.minus(Duration.ofMinutes(5))))

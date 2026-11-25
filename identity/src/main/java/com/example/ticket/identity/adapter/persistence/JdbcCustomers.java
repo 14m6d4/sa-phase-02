@@ -1,7 +1,6 @@
 package com.example.ticket.identity.adapter.persistence;
 
 import java.util.Optional;
-import java.util.UUID;
 
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
@@ -36,13 +35,8 @@ class JdbcCustomers implements Customers {
 	}
 
 	@Override
-	public Optional<Customer> byActiveSession(long customerId, UUID familyId) {
-		return jdbc.sql("""
-				SELECT c.id, c.email, c.password_hash, c.full_name, c.role
-				FROM refresh_families f
-				JOIN customers c ON c.id = f.customer_id
-				WHERE f.id = :familyId AND c.id = :customerId AND f.revoked_at IS NULL""")
-			.param("familyId", familyId).param("customerId", customerId)
-			.query(Customer.class).optional();
+	public Optional<Customer> byId(long id) {
+		return jdbc.sql("SELECT id, email, password_hash, full_name, role FROM customers WHERE id = :id")
+			.param("id", id).query(Customer.class).optional();
 	}
 }

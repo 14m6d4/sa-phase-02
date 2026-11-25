@@ -56,7 +56,7 @@ public class AccessTokenSecurity {
 		NimbusJwtDecoder decoder = NimbusJwtDecoder.withJwkSource(keys).build();
 		OAuth2TokenValidator<Jwt> validator = new DelegatingOAuth2TokenValidator<>(
 				JwtValidators.createDefaultWithIssuer(issuer),
-				new JwtClaimValidator<String>("tokenType", "ACCESS"::equals));
+				new JwtClaimValidator<Object>("tokenType", "ACCESS"::equals));
 		decoder.setJwtValidator(validator);
 		return decoder;
 	}

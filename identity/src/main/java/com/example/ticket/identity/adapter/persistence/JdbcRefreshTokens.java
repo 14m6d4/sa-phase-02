@@ -7,6 +7,7 @@ import java.security.SecureRandom;
 import java.time.Duration;
 import java.util.Base64;
 import java.util.HexFormat;
+import java.util.Optional;
 import java.util.UUID;
 
 import org.springframework.beans.factory.annotation.Value;
@@ -15,13 +16,13 @@ import org.springframework.stereotype.Repository;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
-import com.example.ticket.identity.domain.Customer;
 import com.example.ticket.identity.domain.IssuedRefreshToken;
 import com.example.ticket.identity.domain.RefreshTokens;
 
 /**
- * Stores opaque refresh tokens as SHA-256 hashes grouped into families. Rotating locks the family and token rows
- * in PostgreSQL ({@code FOR UPDATE OF f, t}) and commits family revocation on reuse before returning.
+ * Stores opaque refresh tokens as SHA-256 hashes grouped into bounded-lifetime families. Rotating locks the
+ * family and token rows in PostgreSQL ({@code FOR UPDATE OF f, t}) with a bounded {@code lock_timeout} and
+ * commits family revocation on reuse before returning empty.
  */
 @Repository
 class JdbcRefreshTokens implements RefreshTokens {
@@ -32,15 +33,21 @@ class JdbcRefreshTokens implements RefreshTokens {
 	private final JdbcClient jdbc;
 	private final TransactionTemplate tx;
 	private final double ttlSeconds;
+	private final double maxFamilyTtlSeconds;
 
 	JdbcRefreshTokens(JdbcClient jdbc, PlatformTransactionManager transactions,
-			@Value("${identity.refresh-token-ttl}") Duration ttl) {
+			@Value("${identity.refresh-token-ttl}") Duration ttl,
+			@Value("${identity.refresh-family-max-ttl}") Duration maxFamilyTtl) {
 		if (!ttl.isPositive()) {
 			throw new IllegalArgumentException("identity.refresh-token-ttl must be positive");
+		}
+		if (!maxFamilyTtl.isPositive() || maxFamilyTtl.compareTo(ttl) < 0) {
+			throw new IllegalArgumentException("identity.refresh-family-max-ttl must be >= refresh-token-ttl");
 		}
 		this.jdbc = jdbc;
 		this.tx = new TransactionTemplate(transactions);
 		this.ttlSeconds = ttl.toMillis() / 1000.0;
+		this.maxFamilyTtlSeconds = maxFamilyTtl.toMillis() / 1000.0;
 	}
 
 	@Override
@@ -49,33 +56,36 @@ class JdbcRefreshTokens implements RefreshTokens {
 		String rawToken = newRawToken();
 		jdbc.sql("""
 				WITH family AS (
-					INSERT INTO refresh_families (id, customer_id)
-					VALUES (:familyId, :customerId)
-					RETURNING id
+					INSERT INTO refresh_families (id, customer_id, expires_at)
+					VALUES (:familyId, :customerId, now() + make_interval(secs => :maxFamilyTtl))
+					RETURNING id, expires_at
 				)
 				INSERT INTO refresh_tokens (family_id, token_hash, expires_at)
-				SELECT id, :hash, now() + make_interval(secs => :ttl)
+				SELECT id, :hash, LEAST(now() + make_interval(secs => :ttl), expires_at)
 				FROM family""")
 			.param("familyId", familyId)
 			.param("customerId", customerId)
 			.param("hash", sha256(rawToken))
 			.param("ttl", ttlSeconds)
+			.param("maxFamilyTtl", maxFamilyTtlSeconds)
 			.update();
 		return new IssuedRefreshToken(familyId, rawToken);
 	}
 
 	@Override
-	public RotationResult rotate(String rawToken) {
+	public Optional<RotatedRefreshToken> rotate(String rawToken) {
 		if (rawToken == null || rawToken.isBlank()) {
-			return new RotationResult.Invalid();
+			return Optional.empty();
 		}
 		String hash = sha256(rawToken);
 		return tx.execute(status -> {
+			jdbc.sql("SET LOCAL lock_timeout = '200ms'").update();
 			var found = jdbc.sql("""
 					SELECT t.id AS token_id,
 					       f.id AS family_id,
 					       f.customer_id,
 					       f.revoked_at IS NOT NULL AS family_revoked,
+					       f.expires_at <= now() AS family_expired,
 					       t.used_at IS NOT NULL AS token_used,
 					       t.expires_at <= now() AS token_expired
 					FROM refresh_tokens t
@@ -84,46 +94,54 @@ class JdbcRefreshTokens implements RefreshTokens {
 					FOR UPDATE OF f, t""")
 				.param("hash", hash)
 				.query((rs, rowNum) -> new StoredToken(rs.getLong("token_id"), rs.getObject("family_id", UUID.class),
-						rs.getLong("customer_id"), rs.getBoolean("family_revoked"), rs.getBoolean("token_used"),
-						rs.getBoolean("token_expired")))
+						rs.getLong("customer_id"), rs.getBoolean("family_revoked"), rs.getBoolean("family_expired"),
+						rs.getBoolean("token_used"), rs.getBoolean("token_expired")))
 				.optional();
 			if (found.isEmpty()) {
-				return new RotationResult.Invalid();
+				return Optional.empty();
 			}
 			StoredToken token = found.get();
 			if (token.familyRevoked()) {
-				return new RotationResult.Invalid();
+				return Optional.empty();
 			}
 			// Check reuse before expiry so presenting an already-rotated token always revokes the active family.
 			if (token.tokenUsed()) {
 				revokeFamilyInternal(token.familyId());
-				return new RotationResult.Reused();
+				return Optional.empty();
 			}
-			if (token.tokenExpired()) {
-				return new RotationResult.Invalid();
+			if (token.familyExpired() || token.tokenExpired()) {
+				return Optional.empty();
 			}
-			int marked = jdbc.sql("UPDATE refresh_tokens SET used_at = now() WHERE id = :tokenId AND used_at IS NULL")
+			jdbc.sql("UPDATE refresh_tokens SET used_at = now() WHERE id = :tokenId")
 				.param("tokenId", token.tokenId())
 				.update();
-			if (marked != 1) {
-				revokeFamilyInternal(token.familyId());
-				return new RotationResult.Reused();
-			}
 			String nextRaw = newRawToken();
 			jdbc.sql("""
 					INSERT INTO refresh_tokens (family_id, token_hash, expires_at)
-					VALUES (:familyId, :hash, now() + make_interval(secs => :ttl))""")
+					SELECT f.id, :hash, LEAST(now() + make_interval(secs => :ttl), f.expires_at)
+					FROM refresh_families f
+					WHERE f.id = :familyId""")
 				.param("familyId", token.familyId())
 				.param("hash", sha256(nextRaw))
 				.param("ttl", ttlSeconds)
 				.update();
-			return jdbc.sql("SELECT id, email, password_hash, full_name, role FROM customers WHERE id = :id")
-				.param("id", token.customerId())
-				.query(Customer.class)
-				.optional()
-				.<RotationResult>map(customer -> new RotationResult.Rotated(customer, token.familyId(), nextRaw))
-				.orElseGet(RotationResult.Invalid::new);
+			return Optional.of(new RotatedRefreshToken(token.customerId(), token.familyId(), nextRaw));
 		});
+	}
+
+	@Override
+	public boolean isFamilyActive(UUID familyId) {
+		if (familyId == null) {
+			return false;
+		}
+		return jdbc.sql("""
+				SELECT EXISTS (
+					SELECT 1 FROM refresh_families
+					WHERE id = :familyId AND revoked_at IS NULL AND expires_at > now()
+				)""")
+			.param("familyId", familyId)
+			.query(Boolean.class)
+			.single();
 	}
 
 	@Override
@@ -170,7 +188,7 @@ class JdbcRefreshTokens implements RefreshTokens {
 		}
 	}
 
-	private record StoredToken(long tokenId, UUID familyId, long customerId, boolean familyRevoked, boolean tokenUsed,
-			boolean tokenExpired) {
+	private record StoredToken(long tokenId, UUID familyId, long customerId, boolean familyRevoked,
+			boolean familyExpired, boolean tokenUsed, boolean tokenExpired) {
 	}
 }
