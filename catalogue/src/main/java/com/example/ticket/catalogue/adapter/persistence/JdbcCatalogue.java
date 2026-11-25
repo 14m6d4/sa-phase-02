@@ -23,6 +23,7 @@ import com.example.ticket.catalogue.domain.EventPage;
 import com.example.ticket.catalogue.domain.EventProjection;
 import com.example.ticket.catalogue.domain.EventSearch;
 import com.example.ticket.catalogue.domain.EventView;
+import com.example.ticket.catalogue.domain.SeatMapView;
 import com.example.ticket.catalogue.domain.SeatStatus;
 import com.example.ticket.catalogue.domain.SeatView;
 import com.example.ticket.catalogue.domain.SeatZone;
@@ -99,18 +100,35 @@ public class JdbcCatalogue implements EventProjection, CatalogueReader {
 			EventDefinition.Status.valueOf(rs.getString("status")), rs.getInt("max_seats_per_user"),
 			rs.getInt("hold_duration_minutes"), rs.getInt("total_seats"), rs.getBoolean("gated"));
 
+	private static final String RECORD_REVISION = """
+			INSERT INTO projection_revision (event_id, event_version)
+			VALUES (:event, :version)
+			ON CONFLICT (event_id, event_version) DO NOTHING
+			""";
+
+	private static final String SELECT_REVISION = """
+			SELECT coalesce(max(revision), 0) FROM projection_revision WHERE event_id = :event
+			""";
+
 	private final JdbcClient jdbc;
 
 	private final TransactionTemplate read;
 
 	private final TransactionTemplate write;
 
+	private final boolean freshnessEnabled;
+
 	public JdbcCatalogue(JdbcClient jdbc, PlatformTransactionManager transactions) {
+		this(jdbc, transactions, false);
+	}
+
+	public JdbcCatalogue(JdbcClient jdbc, PlatformTransactionManager transactions, boolean freshnessEnabled) {
 		this.jdbc = jdbc;
 		this.read = new TransactionTemplate(transactions);
 		this.read.setReadOnly(true);
 		this.read.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
 		this.write = new TransactionTemplate(transactions);
+		this.freshnessEnabled = freshnessEnabled;
 	}
 
 	@Override
@@ -144,6 +162,12 @@ public class JdbcCatalogue implements EventProjection, CatalogueReader {
 					.param("price", zone.price())
 					.update();
 				insertSeats(definition.eventId(), zone.id(), zone.seats());
+			}
+			if (freshnessEnabled) {
+				jdbc.sql(RECORD_REVISION)
+					.param("event", definition.eventId())
+					.param("version", definition.version())
+					.update();
 			}
 		});
 	}
@@ -195,7 +219,7 @@ public class JdbcCatalogue implements EventProjection, CatalogueReader {
 	}
 
 	@Override
-	public Optional<List<SeatZone>> seatMap(long eventId) {
+	public Optional<SeatMapView> seatMapView(long eventId) {
 		return read.execute(status -> {
 			var rows = jdbc.sql(SELECT_EVENT_ZONES)
 				.param("event", eventId)
@@ -205,8 +229,9 @@ public class JdbcCatalogue implements EventProjection, CatalogueReader {
 			if (rows.isEmpty()) {
 				return Optional.empty();
 			}
+			Long revision = freshnessEnabled ? currentRevision(eventId) : null;
 			if (rows.size() == 1 && rows.getFirst().id() == null) {
-				return Optional.of(List.of());
+				return Optional.of(new SeatMapView(List.of(), revision));
 			}
 			var seats = jdbc.sql(SELECT_SEATS)
 				.param("event", eventId)
@@ -217,10 +242,15 @@ public class JdbcCatalogue implements EventProjection, CatalogueReader {
 			rows.forEach(zone -> byZone.put(zone.id(), new ArrayList<>()));
 			seats.forEach(seat -> byZone.computeIfAbsent(seat.zoneId(), ignored -> new ArrayList<>())
 				.add(new SeatView(seat.id(), seat.rowIndex(), seat.seatNumber(), seat.status())));
-			return Optional.of(rows.stream()
+			var zones = rows.stream()
 				.map(zone -> new SeatZone(zone.id(), zone.name(), zone.price(), byZone.get(zone.id())))
-				.toList());
+				.toList();
+			return Optional.of(new SeatMapView(zones, revision));
 		});
+	}
+
+	private long currentRevision(long eventId) {
+		return jdbc.sql(SELECT_REVISION).param("event", eventId).query(Long.class).single();
 	}
 
 	private static JdbcClient.StatementSpec bindFilters(JdbcClient.StatementSpec spec, EventSearch search) {

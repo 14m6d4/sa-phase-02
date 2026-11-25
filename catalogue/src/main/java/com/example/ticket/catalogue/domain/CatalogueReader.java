@@ -9,6 +9,10 @@ public interface CatalogueReader {
 
 	Optional<EventView> event(long eventId);
 
-	Optional<List<SeatZone>> seatMap(long eventId);
+	Optional<SeatMapView> seatMapView(long eventId);
+
+	default Optional<List<SeatZone>> seatMap(long eventId) {
+		return seatMapView(eventId).map(SeatMapView::zones);
+	}
 
 }

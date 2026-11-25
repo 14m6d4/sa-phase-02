@@ -67,13 +67,17 @@ class CatalogueController {
 	@GetMapping("/{eventId}/seats")
 	ResponseEntity<byte[]> seats(@PathVariable long eventId, HttpServletRequest request,
 			HttpServletResponse response) {
-		var zones = catalogue.seatMap(eventId).orElseThrow(() -> notFound(eventId));
-		byte[] body = json.writeValueAsBytes(zones.stream().map(SeatZoneResponse::from).toList());
+		var view = catalogue.seatMapView(eventId).orElseThrow(() -> notFound(eventId));
+		byte[] body = json.writeValueAsBytes(view.zones().stream().map(SeatZoneResponse::from).toList());
 		String etag = etag(body);
 		if (new ServletWebRequest(request, response).checkNotModified(etag)) {
 			return ResponseEntity.status(HttpStatus.NOT_MODIFIED).build();
 		}
-		return ResponseEntity.ok().contentType(MediaType.APPLICATION_JSON).body(body);
+		var ok = ResponseEntity.ok().contentType(MediaType.APPLICATION_JSON);
+		if (view.revision() != null) {
+			ok.header("X-Seat-Map-Revision", Long.toString(view.revision()));
+		}
+		return ok.body(body);
 	}
 
 	private static Instant instant(String value, String name) {

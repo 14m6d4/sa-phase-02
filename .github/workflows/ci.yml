@@ -24,6 +24,9 @@ jobs:
       - name: Catalogue replay script self-check
         run: bash deploy/catalogue-replay-test.sh
 
+      - name: Loadtest unit tests
+        run: python3 -m unittest discover -s loadtest -p 'test_*.py'
+
       - name: Set up Java 25
         uses: actions/setup-java@v6
         with:
