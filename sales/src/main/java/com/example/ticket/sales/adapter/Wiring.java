@@ -21,6 +21,7 @@ import com.example.ticket.sales.domain.Orders;
 import com.example.ticket.sales.domain.PayOrder;
 import com.example.ticket.sales.domain.PaymentProvider;
 import com.example.ticket.sales.domain.PlaceOrder;
+import com.example.ticket.sales.domain.VoidOrphanCharges;
 
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerConfig;
@@ -32,6 +33,11 @@ class Wiring {
 	@Bean
 	PlaceOrder placeOrder(Orders orders) {
 		return new PlaceOrder(orders);
+	}
+
+	@Bean
+	VoidOrphanCharges voidOrphanCharges(Orders orders, PaymentProvider provider) {
+		return new VoidOrphanCharges(orders, provider);
 	}
 
 	@Bean
@@ -72,11 +78,11 @@ class Wiring {
 	static class Sweeping {
 
 		private final Orders orders;
-		private final PaymentProvider provider;
+		private final VoidOrphanCharges voider;
 
-		Sweeping(Orders orders, PaymentProvider provider) {
+		Sweeping(Orders orders, VoidOrphanCharges voider) {
 			this.orders = orders;
-			this.provider = provider;
+			this.voider = voider;
 		}
 
 		@Scheduled(fixedDelay = 1000)
@@ -87,7 +93,7 @@ class Wiring {
 		/** The orphan-charge voider, on every instance like the sweeper. */
 		@Scheduled(fixedDelay = 1000)
 		void voidOrphanCharges() {
-			orders.voidOrphanCharges(provider);
+			voider.run();
 		}
 	}
 

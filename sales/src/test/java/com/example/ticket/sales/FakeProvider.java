@@ -26,6 +26,9 @@ final class FakeProvider {
 	/** Runs inside a charge call, before it answers: lets a test change the world while the provider works. */
 	static volatile Runnable onCharge = () -> {
 	};
+	/** Runs inside a void call, before it answers. */
+	static volatile Runnable onVoid = () -> {
+	};
 
 	static {
 		try {
@@ -45,6 +48,7 @@ final class FakeProvider {
 					status = 503;
 				}
 				else if (path.length > 3 && path[3].equals("void")) {
+					onVoid.run();
 					charges.put(key, "VOIDED");
 				}
 				else {
@@ -70,6 +74,8 @@ final class FakeProvider {
 		delayMillis = 0;
 		failing = false;
 		onCharge = () -> {
+		};
+		onVoid = () -> {
 		};
 	}
 

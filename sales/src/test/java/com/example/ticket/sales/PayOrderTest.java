@@ -6,6 +6,8 @@ import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Supplier;
 import java.util.stream.IntStream;
 
@@ -17,10 +19,11 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import com.example.ticket.events.OrderStateChanged;
 import com.example.ticket.sales.domain.Orders;
-import com.example.ticket.sales.domain.PaymentProvider;
+import com.example.ticket.sales.domain.VoidOrphanCharges;
 
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 
@@ -40,10 +43,13 @@ class PayOrderTest {
 	Orders orders;
 
 	@Autowired
-	PaymentProvider provider;
+	VoidOrphanCharges voider;
 
 	@Autowired
 	CircuitBreaker breaker;
+
+	@Autowired
+	TransactionTemplate tx;
 
 	long event;
 	long seatA;
@@ -144,11 +150,34 @@ class PayOrderTest {
 		assertThat(pay(2, paid)).hasStatus(200);
 		lapse(paid, "1 hour");
 
-		orders.voidOrphanCharges(provider);
+		voider.run();
 
 		assertThat(FakeProvider.charges).containsEntry(orphan, "VOIDED").containsEntry(paid, "CAPTURED");
 		assertThat(paymentStatus(orphan)).isEqualTo("VOIDED");
 		assertThat(paymentStatus(paid)).isEqualTo("CAPTURED");
+	}
+
+	/** The provider is called outside any transaction: the payment is not locked, and a parallel pass skips it. */
+	@Test
+	void voiderHoldsNoLockWhileTheProviderWorks() {
+		long orphan = orders.place(1, event, List.of(seatA)).id();
+		jdbc.sql("INSERT INTO payments (order_id, status) VALUES (:o, 'STARTED')").param("o", orphan).update();
+		lapse(orphan, "1 hour");
+		var lockable = new AtomicBoolean();
+		var parallelPass = new AtomicInteger(-1);
+		FakeProvider.onVoid = () -> {
+			FakeProvider.onVoid = () -> {
+			};
+			lockable.set(tx.execute(s -> jdbc.sql("SELECT order_id FROM payments WHERE order_id = :o FOR UPDATE NOWAIT")
+				.param("o", orphan).query(Long.class).optional().isPresent()));
+			parallelPass.set(voider.run());
+		};
+
+		assertThat(voider.run()).isEqualTo(1);
+
+		assertThat(lockable).isTrue();
+		assertThat(parallelPass).hasValue(0);
+		assertThat(paymentStatus(orphan)).isEqualTo("VOIDED");
 	}
 
 	@Test
@@ -156,7 +185,7 @@ class PayOrderTest {
 		long order = orders.place(1, event, List.of(seatA)).id();
 		jdbc.sql("INSERT INTO payments (order_id, status) VALUES (:o, 'STARTED')").param("o", order).update();
 		lapse(order, "1 second");
-		orders.voidOrphanCharges(provider);
+		voider.run();
 		assertThat(paymentStatus(order)).isEqualTo("STARTED");
 	}
 

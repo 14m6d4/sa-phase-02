@@ -53,12 +53,13 @@ public interface Orders {
 	void paymentVoided(long orderId);
 
 	/**
-	 * The orphan-charge voider of #23, one pass: voids, through {@code provider}, the unvoided payments whose Order
-	 * is not Paid and is past its Hold and grace, skipping those another instance holds.
+	 * Claims, for one pass of the orphan-charge voider, a batch of unvoided payments whose Order is not Paid and is
+	 * past its Hold and grace, skipping those another pass holds or claimed; the claim lapses after a while, so
+	 * a pass that dies leaves them to a later one.
 	 *
-	 * @return how many it voided
+	 * @return the Order ids whose charges to void
 	 */
-	int voidOrphanCharges(PaymentProvider provider);
+	List<Long> claimOrphanCharges();
 
 	/**
 	 * The Customer gives up their Pending Order within its Hold; its Seats are free again.

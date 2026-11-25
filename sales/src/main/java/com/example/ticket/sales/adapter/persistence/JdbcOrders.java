@@ -23,9 +23,7 @@ import com.example.ticket.sales.domain.OrderNotPendingException;
 import com.example.ticket.sales.domain.OrderRejectedException;
 import com.example.ticket.sales.domain.OrderStatus;
 import com.example.ticket.sales.domain.Orders;
-import com.example.ticket.sales.domain.PaymentProvider;
 import com.example.ticket.sales.domain.PaymentStartedException;
-import com.example.ticket.sales.domain.PaymentUnavailableException;
 import com.example.ticket.sales.domain.PendingOrderExistsException;
 
 @Repository
@@ -39,6 +37,10 @@ class JdbcOrders implements Orders {
 	private static final String LAPSED = "status = 'PENDING' AND expires_at + make_interval(secs => :grace) <= now()";
 
 	private static final int BATCH = 500;
+
+	private static final int ORPHAN_BATCH = 100;
+
+	private static final String ORPHAN_LEASE = "2 minutes";
 
 	private static final String NO_SUCH_ORDER = "no such order";
 
@@ -279,35 +281,25 @@ class JdbcOrders implements Orders {
 
 	/**
 	 * Locks the Order with its payment, so a Paid transaction committed after this scan is seen (the Order is
-	 * re-checked) and one under way is skipped. The provider is called with the rows locked: a failure stops the
-	 * pass, and the next one retries what is left.
+	 * re-checked) and one under way is skipped, then leases the payments for {@value #ORPHAN_LEASE} and commits:
+	 * the provider is called outside the transaction, and other passes skip a leased payment. The lease outlasts
+	 * {@value #ORPHAN_BATCH} provider calls, each bounded by the provider timeout.
 	 */
 	@Override
-	public int voidOrphanCharges(PaymentProvider provider) {
+	public List<Long> claimOrphanCharges() {
 		return tx.execute(s -> {
 			lockTimeout();
-			List<Long> orphans = jdbc.sql("""
-					SELECT p.order_id FROM payments p JOIN orders o ON o.id = p.order_id
-					WHERE p.status IN ('STARTED', 'CAPTURED') AND o.status <> 'PAID'
-					  AND o.expires_at + make_interval(secs => :grace) <= now()
-					ORDER BY p.order_id LIMIT 100 FOR UPDATE OF p, o SKIP LOCKED""")
+			return jdbc.sql("""
+					UPDATE payments SET voiding_until = now() + interval '%s' WHERE order_id IN (
+					    SELECT p.order_id FROM payments p JOIN orders o ON o.id = p.order_id
+					    WHERE p.status IN ('STARTED', 'CAPTURED') AND o.status <> 'PAID'
+					      AND o.expires_at + make_interval(secs => :grace) <= now()
+					      AND (p.voiding_until IS NULL OR p.voiding_until < now())
+					    ORDER BY p.order_id LIMIT %d FOR UPDATE OF p, o SKIP LOCKED)
+					RETURNING order_id""".formatted(ORPHAN_LEASE, ORPHAN_BATCH))
 				.param("grace", grace.toSeconds())
 				.query(Long.class)
 				.list();
-			List<Long> voided = new java.util.ArrayList<>();
-			try {
-				for (long order : orphans) {
-					provider.voidCharge(order);
-					voided.add(order);
-				}
-			}
-			catch (PaymentUnavailableException e) {
-				// the rest stay unvoided for the next pass
-			}
-			jdbc.sql("UPDATE payments SET status = 'VOIDED', updated_at = now() WHERE order_id = ANY(:ids)")
-				.param("ids", voided.toArray(Long[]::new))
-				.update();
-			return voided.size();
 		});
 	}
 

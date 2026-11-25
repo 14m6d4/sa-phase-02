@@ -2,7 +2,9 @@
 CREATE TABLE payments (
     order_id   bigint      PRIMARY KEY REFERENCES orders,
     status     text        NOT NULL CHECK (status IN ('STARTED', 'CAPTURED', 'VOIDED')),
-    updated_at timestamptz NOT NULL DEFAULT now()
+    updated_at timestamptz NOT NULL DEFAULT now(),
+    -- the orphan-charge voider's lease: another pass skips the payment until then
+    voiding_until timestamptz
 );
 
 -- The orphan-charge voider's scan: the payments not yet voided.
