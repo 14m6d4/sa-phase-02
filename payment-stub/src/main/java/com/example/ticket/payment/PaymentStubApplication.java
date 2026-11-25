@@ -4,12 +4,12 @@ import java.time.Duration;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.function.Supplier;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -24,7 +24,8 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 public class PaymentStubApplication {
 
-	private final Map<Long, String> charges = new ConcurrentHashMap<>();
+	/** Charge status by key; package-private for the test. */
+	final Map<Long, String> charges = new ConcurrentHashMap<>();
 	private final Duration latency;
 	private final double failureRate;
 
@@ -50,12 +51,7 @@ public class PaymentStubApplication {
 		});
 	}
 
-	@GetMapping("/charges/{key}")
-	ResponseEntity<Charge> read(@PathVariable long key) {
-		return ResponseEntity.ofNullable(charges.containsKey(key) ? new Charge(key, charges.get(key)) : null);
-	}
-
-	private ResponseEntity<Charge> answer(java.util.function.Supplier<Charge> work) throws InterruptedException {
+	private ResponseEntity<Charge> answer(Supplier<Charge> work) throws InterruptedException {
 		Thread.sleep(latency);
 		if (ThreadLocalRandom.current().nextDouble() < failureRate) {
 			return ResponseEntity.status(503).build();

@@ -32,12 +32,6 @@ class PaymentStubTest {
 			assertThat(mvc.post().uri("/charges/2")).hasStatus(200);
 			assertThat(mvc.post().uri("/charges/2/void")).hasStatus(200).bodyJson().extractingPath("$.status").isEqualTo("VOIDED");
 			assertThat(mvc.post().uri("/charges/2")).hasStatus(200).bodyJson().extractingPath("$.status").isEqualTo("VOIDED");
-			assertThat(mvc.get().uri("/charges/2")).hasStatus(200).bodyJson().extractingPath("$.status").isEqualTo("VOIDED");
-		}
-
-		@Test
-		void unknownChargeIsNotFound() {
-			assertThat(mvc.get().uri("/charges/3")).hasStatus(404);
 		}
 	}
 
@@ -49,12 +43,15 @@ class PaymentStubTest {
 		@Autowired
 		MockMvcTester mvc;
 
+		@Autowired
+		PaymentStubApplication stub;
+
 		@Test
 		void answersAfterTheLatencyAndFailsAtTheFailureRate() {
 			long start = System.nanoTime();
 			assertThat(mvc.post().uri("/charges/1")).hasStatus(503);
 			assertThat(Duration.ofNanos(System.nanoTime() - start)).isGreaterThanOrEqualTo(Duration.ofMillis(300));
-			assertThat(mvc.get().uri("/charges/1")).hasStatus(404);
+			assertThat(stub.charges).isEmpty();
 		}
 	}
 }
