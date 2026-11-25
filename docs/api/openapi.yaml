@@ -257,9 +257,11 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/OrderResponse' }
-        '400': { description: Order not PENDING or expired }
+        '400': { description: Order not PENDING or expired; a charge already taken is voided }
         '401': { description: Not authenticated }
         '404': { description: No such Order of this Customer }
+        '409': { description: Busy (a lock held past 200 ms); retry }
+        '503': { description: Payment provider failed, timed out or its circuit breaker is open; retry }
 
   /api/v1/orders/my:
     get:

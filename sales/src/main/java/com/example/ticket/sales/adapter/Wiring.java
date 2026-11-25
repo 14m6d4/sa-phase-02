@@ -1,5 +1,6 @@
 package com.example.ticket.sales.adapter;
 
+import java.net.http.HttpClient;
 import java.time.Duration;
 
 import org.springframework.beans.factory.annotation.Value;
@@ -7,14 +8,23 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.scheduling.annotation.EnableScheduling;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.web.client.RestClient;
 
 import com.example.ticket.sales.adapter.messaging.OutboxRelay;
+import com.example.ticket.sales.adapter.payment.HttpPaymentProvider;
 import com.example.ticket.sales.domain.Orders;
+import com.example.ticket.sales.domain.PayOrder;
+import com.example.ticket.sales.domain.PaymentProvider;
 import com.example.ticket.sales.domain.PlaceOrder;
+import com.example.ticket.sales.domain.VoidOrphanCharges;
+
+import io.github.resilience4j.circuitbreaker.CircuitBreaker;
+import io.github.resilience4j.circuitbreaker.CircuitBreakerConfig;
 
 /** Builds the framework-free domain use cases from their adapters. */
 @Configuration
@@ -23,6 +33,40 @@ class Wiring {
 	@Bean
 	PlaceOrder placeOrder(Orders orders) {
 		return new PlaceOrder(orders);
+	}
+
+	@Bean
+	VoidOrphanCharges voidOrphanCharges(Orders orders, PaymentProvider provider) {
+		return new VoidOrphanCharges(orders, provider);
+	}
+
+	@Bean
+	PayOrder payOrder(Orders orders, PaymentProvider provider) {
+		return new PayOrder(orders, provider);
+	}
+
+	/**
+	 * Opens when half of the last 10 calls (at least 5) failed, timed out or took longer than {@code slowCall};
+	 * probes again after 5 s.
+	 */
+	@Bean
+	CircuitBreaker paymentBreaker(@Value("${sales.payment.slow-call}") Duration slowCall) {
+		return CircuitBreaker.of("payment", CircuitBreakerConfig.custom()
+			.slidingWindowSize(10)
+			.minimumNumberOfCalls(5)
+			.failureRateThreshold(50)
+			.slowCallDurationThreshold(slowCall)
+			.slowCallRateThreshold(50)
+			.waitDurationInOpenState(Duration.ofSeconds(5))
+			.build());
+	}
+
+	@Bean
+	PaymentProvider paymentProvider(CircuitBreaker paymentBreaker, @Value("${sales.payment.url}") String url,
+			@Value("${sales.payment.timeout}") Duration timeout) {
+		var requests = new JdkClientHttpRequestFactory(HttpClient.newBuilder().connectTimeout(timeout).build());
+		requests.setReadTimeout(timeout);
+		return new HttpPaymentProvider(RestClient.builder().baseUrl(url).requestFactory(requests).build(), paymentBreaker);
 	}
 
 	@Bean
@@ -39,14 +83,22 @@ class Wiring {
 	static class Sweeping {
 
 		private final Orders orders;
+		private final VoidOrphanCharges voider;
 
-		Sweeping(Orders orders) {
+		Sweeping(Orders orders, VoidOrphanCharges voider) {
 			this.orders = orders;
+			this.voider = voider;
 		}
 
 		@Scheduled(fixedDelay = 1000)
 		void sweep() {
 			orders.sweep();
+		}
+
+		/** The orphan-charge voider, on every instance like the sweeper. */
+		@Scheduled(fixedDelay = 1000)
+		void voidOrphanCharges() {
+			voider.run();
 		}
 	}
 

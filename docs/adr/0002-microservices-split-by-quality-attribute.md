@@ -43,6 +43,8 @@ on its own `cpuset`.
   of 1, 2 and 4 instances within the same `sut` CPU budget as the baseline (ADR 0005).
 - A new endpoint is reachable only once its route is added to `gateway/nginx.conf`, and a new
   service needs its own schema, role and cpuset variable.
+- payment-stub is a test stand-in for the payment provider, not part of the product: it is
+  exempt from the hexagonal split and has no domain core, schema or ArchUnit rule.
 - Access tokens are signed by identity with an asymmetric key and verified locally in each
   service through `common-security`, so no request calls identity on the hot path.
 

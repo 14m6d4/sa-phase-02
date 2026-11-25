@@ -28,6 +28,7 @@
 		<!-- ADR 0001: 7.0.2 spins under virtual-thread pool contention -->
 		<hikaricp.version>7.1.0</hikaricp.version>
 		<archunit.version>1.5.1</archunit.version>
+		<resilience4j.version>2.4.0</resilience4j.version>
 		<!-- Windows JVMs in Vietnam report Asia/Saigon, which PostgreSQL 18 rejects -->
 		<argLine>-Duser.timezone=UTC</argLine>
 	</properties>
@@ -38,6 +39,11 @@
 				<groupId>com.tngtech.archunit</groupId>
 				<artifactId>archunit-junit5</artifactId>
 				<version>${archunit.version}</version>
+			</dependency>
+			<dependency>
+				<groupId>io.github.resilience4j</groupId>
+				<artifactId>resilience4j-circuitbreaker</artifactId>
+				<version>${resilience4j.version}</version>
 			</dependency>
 		</dependencies>
 	</dependencyManagement>
