@@ -71,8 +71,12 @@ public class JdbcCatalogue implements EventProjection, CatalogueReader {
 	private static final String SELECT_EVENT = "SELECT " + EVENT_COLUMNS + " FROM event_definition e "
 			+ "WHERE e.event_id = :event";
 
-	private static final String SELECT_ZONE = """
-			SELECT zone_id, name, price FROM event_zone WHERE event_id = :event ORDER BY zone_id
+	private static final String SELECT_EVENT_ZONES = """
+			SELECT z.zone_id, z.name, z.price
+			FROM event_definition e
+			LEFT JOIN event_zone z ON z.event_id = e.event_id
+			WHERE e.event_id = :event
+			ORDER BY z.zone_id
 			""";
 
 	private static final String SELECT_SEATS = """
@@ -193,28 +197,27 @@ public class JdbcCatalogue implements EventProjection, CatalogueReader {
 	@Override
 	public Optional<List<SeatZone>> seatMap(long eventId) {
 		return read.execute(status -> {
-			if (jdbc.sql("SELECT event_id FROM event_definition WHERE event_id = :event")
+			var rows = jdbc.sql(SELECT_EVENT_ZONES)
 				.param("event", eventId)
-				.query(Long.class)
-				.list()
-				.isEmpty()) {
-				return Optional.empty();
-			}
-			var zones = jdbc.sql(SELECT_ZONE)
-				.param("event", eventId)
-				.query((rs, rowNum) -> new ZoneRow(rs.getLong("zone_id"), rs.getString("name"),
+				.query((rs, rowNum) -> new ZoneRow(rs.getObject("zone_id", Long.class), rs.getString("name"),
 						rs.getDouble("price")))
 				.list();
+			if (rows.isEmpty()) {
+				return Optional.empty();
+			}
+			if (rows.size() == 1 && rows.getFirst().id() == null) {
+				return Optional.of(List.of());
+			}
 			var seats = jdbc.sql(SELECT_SEATS)
 				.param("event", eventId)
 				.query((rs, rowNum) -> new SeatRow(rs.getLong("zone_id"), rs.getLong("seat_id"),
 						rs.getInt("row_index"), rs.getInt("seat_number"), SeatStatus.valueOf(rs.getString("status"))))
 				.list();
 			var byZone = new LinkedHashMap<Long, List<SeatView>>();
-			zones.forEach(zone -> byZone.put(zone.id(), new ArrayList<>()));
+			rows.forEach(zone -> byZone.put(zone.id(), new ArrayList<>()));
 			seats.forEach(seat -> byZone.computeIfAbsent(seat.zoneId(), ignored -> new ArrayList<>())
 				.add(new SeatView(seat.id(), seat.rowIndex(), seat.seatNumber(), seat.status())));
-			return Optional.of(zones.stream()
+			return Optional.of(rows.stream()
 				.map(zone -> new SeatZone(zone.id(), zone.name(), zone.price(), byZone.get(zone.id())))
 				.toList());
 		});
@@ -241,7 +244,7 @@ public class JdbcCatalogue implements EventProjection, CatalogueReader {
 		}
 	}
 
-	private record ZoneRow(long id, String name, double price) {
+	private record ZoneRow(Long id, String name, double price) {
 	}
 
 	private record SeatRow(long zoneId, long id, int rowIndex, int seatNumber, SeatStatus status) {

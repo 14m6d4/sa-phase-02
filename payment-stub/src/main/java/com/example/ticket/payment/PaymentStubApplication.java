@@ -10,6 +10,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -36,6 +37,12 @@ public class PaymentStubApplication {
 
 	public static void main(String[] args) {
 		SpringApplication.run(PaymentStubApplication.class, args);
+	}
+
+	/** Readiness probe: bypasses latency and failure injection so MVC and JSON warm before Compose accepts traffic. */
+	@GetMapping("/health")
+	Map<String, String> health() {
+		return Map.of("status", "UP");
 	}
 
 	@PostMapping("/charges/{key}")

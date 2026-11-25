@@ -73,6 +73,12 @@ services:
     environment:
       STUB_LATENCY: ${PAYMENT_STUB_LATENCY:-100ms}
       STUB_FAILURE_RATE: ${PAYMENT_STUB_FAILURE_RATE:-0}
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8080 && printf \"GET /health HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n\" >&3 && grep -q \"200\" <&3'"]
+      interval: 2s
+      timeout: 2s
+      retries: 30
+      start_period: 5s
 
   postgres:
     image: postgres:18
@@ -93,7 +99,7 @@ services:
       timeout: 3s
       retries: 20
 
-  # Read side only; no published port, so every read goes through the gateway's cache.
+  # Read side only; no published API port, so browse reads go through the gateway's cache.
   catalogue:
     build:
       context: .
@@ -103,6 +109,11 @@ services:
     environment:
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/ticket
       SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      OTLP_TRACES_ENDPOINT: http://load:4318/v1/traces
+    extra_hosts:
+      - "load:${LOAD_HOST:-host-gateway}"
+    ports:
+      - "${PRIVATE_IP:-127.0.0.1}:${CATALOGUE_MANAGEMENT_PORTS:-9120-9129}:8081"
     depends_on:
       postgres:
         condition: service_healthy

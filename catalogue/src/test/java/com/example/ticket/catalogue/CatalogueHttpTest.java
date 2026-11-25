@@ -34,7 +34,8 @@ import com.example.ticket.catalogue.domain.EventProjection;
 import com.example.ticket.catalogue.domain.OrderChange;
 import com.example.ticket.catalogue.domain.OrderProjection;
 
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
+		properties = { "management.server.port=0", "management.tracing.export.otlp.enabled=false" })
 class CatalogueHttpTest {
 
 	private static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer(

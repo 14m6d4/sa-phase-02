@@ -18,14 +18,14 @@ base=$((20000 + ($$ % 20000)))
 free=0
 for _ in $(seq 40); do
 	free=1
-	for port in $(seq "$base" $((base + 12))); do
+	for port in $(seq "$base" $((base + 22))); do
 		if ss -H -ltn "sport = :$port" | grep -q .; then
 			free=0
 			break
 		fi
 	done
 	[ "$free" = 1 ] && break
-	base=$((base + 20))
+	base=$((base + 25))
 done
 [ "$free" = 1 ] || { echo "no free port range near $base" >&2; exit 1; }
 
@@ -73,6 +73,7 @@ export GATEWAY_PORT="127.0.0.1:$gateway_port"
 export POSTGRES_PORT=$((base + 1))
 export SALES_MANAGEMENT_PORTS="$((base + 2))-$((base + 11))"
 export IDENTITY_MANAGEMENT_PORT=$((base + 12))
+export CATALOGUE_MANAGEMENT_PORTS="$((base + 13))-$((base + 22))"
 export COMPOSE_PROJECT_NAME="$project"
 
 gateway="http://127.0.0.1:$gateway_port"
@@ -304,6 +305,7 @@ replay_id=$(compose run -d --no-deps --name "$replay" \
 	-e SPRING_FLYWAY_SCHEMAS=catalogue_replay \
 	-e SPRING_FLYWAY_DEFAULT_SCHEMA=catalogue_replay \
 	-e SPRING_KAFKA_CONSUMER_GROUP_ID="catalogue-replay-$project" \
+	-e MANAGEMENT_SERVER_PORT=0 \
 	catalogue | tail -n 1)
 if [ -z "$replay_id" ] || ! docker container inspect "$replay_id" >/dev/null; then
 	echo "could not capture the replay container id" >&2

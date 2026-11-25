@@ -22,9 +22,10 @@ public class JdbcOrderProjection implements OrderProjection {
 			WHERE order_projection.version < EXCLUDED.version
 			""";
 
-	private static final String UPSERT_SEAT = """
+	private static final String UPSERT_SEATS = """
 			INSERT INTO seat_projection (event_id, seat_id, state, order_id, claimed_until, version)
-			VALUES (:event, :seat, :state, :order, :until, :version)
+			SELECT :event, s, :state, :order, :until, :version
+			FROM (SELECT DISTINCT s FROM unnest(:seats) AS s) AS seats
 			ON CONFLICT (event_id, seat_id) DO UPDATE
 			SET state = EXCLUDED.state, order_id = EXCLUDED.order_id, claimed_until = EXCLUDED.claimed_until,
 			    version = EXCLUDED.version
@@ -44,7 +45,9 @@ public class JdbcOrderProjection implements OrderProjection {
 	public void apply(OrderChange change) {
 		tx.executeWithoutResult(status -> {
 			upsertOrder(change);
-			change.seatIds().forEach(seatId -> upsertSeat(change, seatId));
+			if (!change.seatIds().isEmpty()) {
+				upsertSeats(change);
+			}
 		});
 	}
 
@@ -59,12 +62,12 @@ public class JdbcOrderProjection implements OrderProjection {
 			.update();
 	}
 
-	private void upsertSeat(OrderChange change, long seatId) {
+	private void upsertSeats(OrderChange change) {
 		boolean pending = change.status() == OrderChange.Status.PENDING;
 		boolean sold = change.status() == OrderChange.Status.PAID;
-		jdbc.sql(UPSERT_SEAT)
+		jdbc.sql(UPSERT_SEATS)
 			.param("event", change.eventId())
-			.param("seat", seatId)
+			.param("seats", change.seatIds().toArray(Long[]::new))
 			.param("state", seatState(change.status()))
 			.param("order", pending || sold ? change.orderId() : null, Types.BIGINT)
 			.param("until", pending ? timestamp(change.claimedUntil()) : null, Types.TIMESTAMP_WITH_TIMEZONE)

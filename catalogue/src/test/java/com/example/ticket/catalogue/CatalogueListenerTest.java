@@ -48,7 +48,7 @@ import com.example.ticket.catalogue.domain.SeatStatus;
 import com.example.ticket.events.EventSnapshot;
 import com.example.ticket.events.OrderStateChanged;
 
-@SpringBootTest
+@SpringBootTest(properties = { "management.server.port=0", "management.tracing.export.otlp.enabled=false" })
 @Import(CatalogueListenerTest.FailureConfiguration.class)
 class CatalogueListenerTest {
 

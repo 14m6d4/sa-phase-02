@@ -13,10 +13,15 @@ scrape_configs:
     metrics_path: /actuator/prometheus
     static_configs:
       - targets: ["sut:9103"]
+  - job_name: catalogue
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: ["sut:9120", "sut:9121", "sut:9122", "sut:9123", "sut:9124",
+                  "sut:9125", "sut:9126", "sut:9127", "sut:9128", "sut:9129"]
   - job_name: postgres
     static_configs:
       - targets: ["sut:9187"]
   - job_name: cadvisor
     static_configs:
       - targets: ["sut:9102"]
-  # ponytail: catalogue (#36), waiting-room and payment-stub get a job once they publish a port
+  # ponytail: waiting-room (#38) and payment-stub (#28) get a job once they publish a management port
