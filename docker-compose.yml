@@ -54,11 +54,19 @@ services:
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/ticket
       REDIS_HOST: redis
       OTLP_TRACES_ENDPOINT: http://load:4318/v1/traces
+      # Shared signing key across scaled instances and restarts; override with IDENTITY_SIGNING_JWKS
+      # to inject a secret JWK Set (including previous keys for zero-downtime key rotation).
+      IDENTITY_SIGNING_KEY_FILE: ${IDENTITY_SIGNING_KEY_FILE:-/var/lib/identity/keys/jwks.json}
+      IDENTITY_SIGNING_JWKS: ${IDENTITY_SIGNING_JWKS:-}
+      IDENTITY_SIGNING_ACTIVE_KEY_ID: ${IDENTITY_SIGNING_ACTIVE_KEY_ID:-}
+      IDENTITY_SIGNING_PREVIOUS_PUBLIC_JWKS: ${IDENTITY_SIGNING_PREVIOUS_PUBLIC_JWKS:-}
     extra_hosts:
       - "load:${LOAD_HOST:-host-gateway}"
     ports:
-      # management port only, scraped like sales; one instance until "identity scale-out" (#51)
-      - "${PRIVATE_IP:-127.0.0.1}:${IDENTITY_MANAGEMENT_PORT:-9103}:8081"
+      # management port only, scraped like sales; range lets --scale identity=N bind one port per instance (N <= 7)
+      - "${PRIVATE_IP:-127.0.0.1}:${IDENTITY_MANAGEMENT_PORT:-9103-9109}:8081"
+    volumes:
+      - identity-keys:/var/lib/identity/keys
     depends_on:
       postgres:
         condition: service_healthy
@@ -197,3 +205,4 @@ services:
 volumes:
   postgres-data:
   kafka-data:
+  identity-keys:
