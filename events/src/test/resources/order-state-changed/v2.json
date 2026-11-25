@@ -1,0 +1,10 @@
+{
+  "eventId": 7,
+  "eventVersion": 42,
+  "orderId": 1001,
+  "customerId": 5,
+  "status": "PENDING",
+  "seatIds": [11, 12],
+  "occurredAt": "2026-11-24T10:00:00Z",
+  "claimedUntil": "2026-11-24T10:10:30Z"
+}
