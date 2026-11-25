@@ -11,3 +11,6 @@ services:
   identity:
     environment:
       MANAGEMENT_TRACING_SAMPLING_PROBABILITY: "0"
+  catalogue:
+    environment:
+      MANAGEMENT_TRACING_SAMPLING_PROBABILITY: "0"

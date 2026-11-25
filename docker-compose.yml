@@ -15,6 +15,7 @@ services:
     depends_on:
       - sales
       - identity
+      - catalogue
 
   sales:
     build:
@@ -98,6 +99,27 @@ services:
       timeout: 3s
       retries: 20
 
+  # Read side only; no published API port, so browse reads go through the gateway's cache.
+  catalogue:
+    build:
+      context: .
+      args:
+        SERVICE: catalogue
+    cpuset: ${CATALOGUE_CPUS:-0}
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/ticket
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      OTLP_TRACES_ENDPOINT: http://load:4318/v1/traces
+    extra_hosts:
+      - "load:${LOAD_HOST:-host-gateway}"
+    ports:
+      - "${PRIVATE_IP:-127.0.0.1}:${CATALOGUE_MANAGEMENT_PORTS:-9120-9129}:8081"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+
   # Internal only: no published broker port. Sales starts without waiting for it and the relay retries.
   kafka:
     image: apache/kafka:4.2.2
@@ -117,6 +139,8 @@ services:
       KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
       KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
       KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+      # An event snapshot is guarded at 12 MiB by sales; leave room for the record batch overhead.
+      KAFKA_MESSAGE_MAX_BYTES: "16777216"
     volumes:
       - kafka-data:/var/lib/kafka/data
     healthcheck:
@@ -141,7 +165,12 @@ services:
         until /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --list >/dev/null 2>&1; do sleep 1; done
         /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --create --if-not-exists \
           --topic ticket.sales.events.v1 --partitions 6 --replication-factor 1 \
-          --config cleanup.policy=delete --config retention.ms=-1 --config retention.bytes=-1
+          --config cleanup.policy=delete --config retention.ms=-1 --config retention.bytes=-1 \
+          --config max.message.bytes=16777216
+        # Existing stacks keep their topic and retention; only the record size limit is raised.
+        /opt/kafka/bin/kafka-configs.sh --bootstrap-server kafka:9092 --alter \
+          --entity-type topics --entity-name ticket.sales.events.v1 \
+          --add-config max.message.bytes=16777216
         touch /tmp/kafka-init.done
         exec sleep infinity
     healthcheck:

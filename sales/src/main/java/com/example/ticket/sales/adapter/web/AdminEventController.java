@@ -39,8 +39,13 @@ class AdminEventController {
 	@PostMapping
 	@ResponseStatus(HttpStatus.CREATED)
 	EventResponse create(@Valid @RequestBody CreateEventRequest r) {
-		return EventResponse.from(events.create(r.name(), r.startsAt(), r.maxSeatsPerUser() == null ? 2 : r.maxSeatsPerUser(),
-				r.holdDurationMinutes() == null ? 10 : r.holdDurationMinutes(), Boolean.TRUE.equals(r.gated()), r.totalSeats()));
+		if (!r.endsAt().isAfter(r.startsAt())) {
+			throw new IllegalArgumentException("endsAt must be after startsAt");
+		}
+		return EventResponse.from(events.create(new Events.NewEvent(r.name(), r.description(), r.category(), r.venue(),
+				r.city(), r.startsAt(), r.endsAt(), r.maxSeatsPerUser() == null ? 2 : r.maxSeatsPerUser(),
+				r.holdDurationMinutes() == null ? 10 : r.holdDurationMinutes(), Boolean.TRUE.equals(r.gated()),
+				r.totalSeats())));
 	}
 
 	@PatchMapping("/{eventId}")
@@ -58,8 +63,8 @@ class AdminEventController {
 		return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, e.getMessage());
 	}
 
-	/** The contract's venue, city, endsAt, description and category are not stored: nothing in sales reads them. */
-	record CreateEventRequest(@NotBlank String name, @NotNull @Future Instant startsAt,
+	record CreateEventRequest(@NotBlank String name, String description, String category, @NotBlank String venue,
+			String city, @NotNull @Future Instant startsAt, @NotNull Instant endsAt,
 			@NotNull @Positive @Max(100_000) Integer totalSeats, @Positive Integer maxSeatsPerUser,
 			@Positive Integer holdDurationMinutes, Boolean gated) {
 	}
@@ -68,12 +73,13 @@ class AdminEventController {
 	record UpdateEventRequest(@NotNull EventStatus status) {
 	}
 
-	record EventResponse(long id, String name, EventStatus status, Instant startsAt, int maxSeatsPerUser,
-			int holdDurationMinutes, int totalSeats, boolean gated) {
+	record EventResponse(long id, String name, String description, String category, String venue, String city,
+			EventStatus status, Instant startsAt, Instant endsAt, int maxSeatsPerUser, int holdDurationMinutes,
+			int totalSeats, boolean gated) {
 
 		static EventResponse from(Event e) {
-			return new EventResponse(e.id(), e.name(), e.status(), e.startsAt(), e.seatCap(), e.holdMinutes(), e.totalSeats(),
-					e.gated());
+			return new EventResponse(e.id(), e.name(), e.description(), e.category(), e.venue(), e.city(), e.status(),
+					e.startsAt(), e.endsAt(), e.seatCap(), e.holdMinutes(), e.totalSeats(), e.gated());
 		}
 	}
 }

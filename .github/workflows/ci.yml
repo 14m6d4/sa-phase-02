@@ -20,6 +20,10 @@ jobs:
       - name: Lint
         run: bash deploy/lint.sh
 
+      # stub-only: collisions and failed inventory must exit before a cleanup trap or deletion
+      - name: Catalogue replay script self-check
+        run: bash deploy/catalogue-replay-test.sh
+
       - name: Set up Java 25
         uses: actions/setup-java@v6
         with:
@@ -43,6 +47,7 @@ jobs:
           SALES_CPUS: "0-1"
           IDENTITY_CPUS: "0-1"
           PAYMENT_STUB_CPUS: "0-1"
+          CATALOGUE_CPUS: "0-1"
           POSTGRES_CPUS: "0-1"
           KAFKA_CPUS: "0-1"
           KAFKA_INIT_CPUS: "0-1"
@@ -61,3 +66,16 @@ jobs:
             -e RESULTS_DIR=/loadtest/results/login /loadtest/k6/login.js
           jq -e '.metrics.checks.values.fails == 0 and .metrics.checks.values.passes > 0' loadtest/results/login/summary.json
           docker compose down -v
+
+      # real Sales history, empty-schema replay, gateway gzip/cache/304 on an isolated 1,000-Seat Event
+      - name: Catalogue replay acceptance
+        env:
+          GATEWAY_CPUS: "0-1"
+          SALES_CPUS: "0-1"
+          IDENTITY_CPUS: "0-1"
+          PAYMENT_STUB_CPUS: "0-1"
+          CATALOGUE_CPUS: "0-1"
+          POSTGRES_CPUS: "0-1"
+          KAFKA_CPUS: "0-1"
+          KAFKA_INIT_CPUS: "0-1"
+        run: bash deploy/catalogue-replay.sh

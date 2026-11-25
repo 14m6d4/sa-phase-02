@@ -1,9 +1,13 @@
 package com.example.ticket.sales;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.time.Instant;
+import java.time.OffsetDateTime;
 import java.util.List;
 
 import org.junit.jupiter.api.Test;
@@ -11,11 +15,16 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
+import org.springframework.dao.DataAccessException;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
+import org.springframework.test.web.servlet.assertj.MvcTestResult;
 
+import com.example.ticket.events.EventSnapshot;
 import com.example.ticket.events.OrderStateChanged;
+import com.example.ticket.sales.domain.EventStatus;
+import com.example.ticket.sales.domain.Events;
 
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -27,6 +36,9 @@ class AdminEventTest {
 
 	@Autowired
 	JdbcClient jdbc;
+
+	@Autowired
+	Events events;
 
 	@Test
 	void customerCannotUseTheAdminApi() {
@@ -50,6 +62,160 @@ class AdminEventTest {
 	}
 
 	@Test
+	void createdEventStoresItsBrowseMetadataAndPublishesItsSnapshot() {
+		var result = mvc.post().uri("/api/v1/admin/events").header("Authorization", "Bearer " + TestTokens.admin(9))
+			.contentType(MediaType.APPLICATION_JSON)
+			.content("""
+					{"name":"Snapshot Gala","description":"An evening of music","category":"Music","venue":"Grand Hall",
+					 "city":"Hanoi","startsAt":"2099-01-01T19:00:00Z","endsAt":"2099-01-01T22:00:00Z","totalSeats":3}
+					""")
+			.exchange();
+		var body = assertThat(result).hasStatus(201).bodyJson();
+		body.extractingPath("$.name").isEqualTo("Snapshot Gala");
+		body.extractingPath("$.description").isEqualTo("An evening of music");
+		body.extractingPath("$.category").isEqualTo("Music");
+		body.extractingPath("$.venue").isEqualTo("Grand Hall");
+		body.extractingPath("$.city").isEqualTo("Hanoi");
+		body.extractingPath("$.status").isEqualTo("UPCOMING");
+		long event = id(result);
+		var response = new String(result.getResponse().getContentAsByteArray(), StandardCharsets.UTF_8);
+		assertThat(Instant.parse(com.jayway.jsonpath.JsonPath.read(response, "$.endsAt")))
+			.isEqualTo(Instant.parse("2099-01-01T22:00:00Z"));
+
+		var stored = jdbc.sql("""
+				SELECT description, category, venue, city, ends_at FROM events WHERE id = :event
+				""").param("event", event)
+			.query((rs, n) -> new StoredMetadata(rs.getString("description"), rs.getString("category"),
+					rs.getString("venue"), rs.getString("city"), rs.getObject("ends_at", OffsetDateTime.class).toInstant()))
+			.single();
+		assertThat(stored.description()).isEqualTo("An evening of music");
+		assertThat(stored.category()).isEqualTo("Music");
+		assertThat(stored.venue()).isEqualTo("Grand Hall");
+		assertThat(stored.city()).isEqualTo("Hanoi");
+		assertThat(stored.endsAt()).isEqualTo(Instant.parse("2099-01-01T22:00:00Z"));
+
+		var rows = snapshotsOf(event);
+		assertThat(rows).hasSize(1);
+		var snapshot = EventSnapshot.fromJson(rows.getFirst().payload());
+		assertThat(snapshot.type()).isEqualTo("event-snapshot");
+		assertThat(rows.getFirst().id()).isEqualTo(snapshot.eventVersion());
+		assertThat(snapshot.eventId()).isEqualTo(event);
+		assertThat(snapshot.name()).isEqualTo("Snapshot Gala");
+		assertThat(snapshot.description()).isEqualTo("An evening of music");
+		assertThat(snapshot.category()).isEqualTo("Music");
+		assertThat(snapshot.venue()).isEqualTo("Grand Hall");
+		assertThat(snapshot.city()).isEqualTo("Hanoi");
+		assertThat(snapshot.status()).isEqualTo(EventSnapshot.Status.UPCOMING);
+		assertThat(snapshot.maxSeatsPerUser()).isEqualTo(2);
+		assertThat(snapshot.holdDurationMinutes()).isEqualTo(10);
+		assertThat(snapshot.totalSeats()).isEqualTo(3);
+		assertThat(snapshot.gated()).isFalse();
+		assertThat(snapshot.zones()).singleElement().satisfies(zone -> {
+			assertThat(zone.id()).isEqualTo(event);
+			assertThat(zone.name()).isEqualTo("General Admission");
+			assertThat(zone.price()).isZero();
+			assertThat(zone.seats()).extracting(EventSnapshot.Seat::id).containsExactlyElementsOf(seatsOf(event));
+			assertThat(zone.seats()).extracting(EventSnapshot.Seat::rowIndex).containsOnly(1);
+			assertThat(zone.seats()).extracting(EventSnapshot.Seat::seatNumber).containsExactly(1, 2, 3);
+		});
+	}
+
+	@Test
+	void statusChangesPublishANewerSnapshotOnlyWhenTheStatusChanges() {
+		long event = create(2);
+		var created = snapshotsOf(event);
+		assertThat(created).hasSize(1);
+
+		assertThat(status(event, "ON_SALE")).hasStatus(200).bodyJson().extractingPath("$.status").isEqualTo("ON_SALE");
+		var opened = snapshotsOf(event);
+		assertThat(opened).hasSize(2);
+		assertThat(opened.getLast().id()).isGreaterThan(created.getFirst().id());
+		var openedSnapshot = EventSnapshot.fromJson(opened.getLast().payload());
+		assertThat(openedSnapshot.eventVersion()).isEqualTo(opened.getLast().id());
+		assertThat(openedSnapshot.status()).isEqualTo(EventSnapshot.Status.ON_SALE);
+		assertThat(openedSnapshot.zones()).isEqualTo(EventSnapshot.fromJson(created.getFirst().payload()).zones());
+		assertThat(openedSnapshot.name()).isEqualTo("Gala");
+		assertThat(openedSnapshot.venue()).isEqualTo("Hall");
+
+		assertThat(status(event, "ON_SALE")).hasStatus(200).bodyJson().extractingPath("$.status").isEqualTo("ON_SALE");
+		assertThat(snapshotsOf(event)).hasSize(2);
+
+		assertThat(status(event, "UPCOMING")).hasStatus(400);
+		assertThat(snapshotsOf(event)).hasSize(2);
+
+		assertThat(status(event, "CANCELLED")).hasStatus(200);
+		var cancelled = snapshotsOf(event);
+		assertThat(cancelled).hasSize(3);
+		assertThat(EventSnapshot.fromJson(cancelled.getLast().payload()).status())
+			.isEqualTo(EventSnapshot.Status.CANCELLED);
+
+		assertThat(status(Long.MAX_VALUE, "ON_SALE")).hasStatus(404);
+		assertThat(snapshotsOf(event)).hasSize(3);
+	}
+
+	@Test
+	void legacyEventWithoutCompleteBrowseMetadataKeepsWorkingWithoutASnapshot() {
+		long legacy = jdbc.sql("""
+				INSERT INTO events (name, status, starts_at, seat_cap, hold_minutes)
+				VALUES ('Legacy Gala', 'UPCOMING', now() + interval '1 day', 2, 10) RETURNING id
+				""").query(Long.class).single();
+		long partial = jdbc.sql("""
+				INSERT INTO events (name, status, starts_at, seat_cap, hold_minutes, venue)
+				VALUES ('Legacy Partial', 'UPCOMING', now() + interval '1 day', 2, 10, 'Old Hall') RETURNING id
+				""").query(Long.class).single();
+
+		var legacyBody = assertThat(status(legacy, "ON_SALE")).hasStatus(200).bodyJson();
+		legacyBody.extractingPath("$.status").isEqualTo("ON_SALE");
+		legacyBody.extractingPath("$.venue").isNull();
+		legacyBody.extractingPath("$.endsAt").isNull();
+		assertThat(snapshotsOf(legacy)).isEmpty();
+
+		var partialBody = assertThat(status(partial, "CANCELLED")).hasStatus(200).bodyJson();
+		partialBody.extractingPath("$.status").isEqualTo("CANCELLED");
+		partialBody.extractingPath("$.venue").isEqualTo("Old Hall");
+		partialBody.extractingPath("$.endsAt").isNull();
+		assertThat(snapshotsOf(partial)).isEmpty();
+	}
+
+	@Test
+	void failedSnapshotInsertRollsBackAnEventCreation() {
+		long eventsBefore = count("events");
+		long seatsBefore = count("seats");
+		try {
+			failSnapshotInserts();
+			assertThatThrownBy(() -> events.create(new Events.NewEvent("Rollback Gala", null, null, "Hall", null,
+					Instant.parse("2099-01-01T19:00:00Z"), Instant.parse("2099-01-01T22:00:00Z"), 2, 10, false, 2)))
+				.isInstanceOf(DataAccessException.class);
+		}
+		finally {
+			allowSnapshotInserts();
+		}
+
+		assertThat(count("events")).isEqualTo(eventsBefore);
+		assertThat(count("seats")).isEqualTo(seatsBefore);
+	}
+
+	@Test
+	void failedSnapshotInsertRollsBackAStatusChange() {
+		long event = create(2);
+		int snapshotsBefore = snapshotsOf(event).size();
+		try {
+			failSnapshotInserts();
+			assertThatThrownBy(() -> events.changeStatus(event, EventStatus.ON_SALE))
+				.isInstanceOf(DataAccessException.class);
+		}
+		finally {
+			allowSnapshotInserts();
+		}
+
+		assertThat(jdbc.sql("SELECT status FROM events WHERE id = :event").param("event", event).query(String.class)
+			.single()).isEqualTo("UPCOMING");
+		assertThat(snapshotsOf(event)).hasSize(snapshotsBefore);
+		assertThat(status(event, "ON_SALE")).hasStatus(200);
+		assertThat(snapshotsOf(event)).hasSize(snapshotsBefore + 1);
+	}
+
+	@Test
 	void cancellingTheEventCancelsItsPendingOrdersWithinOneSweeperPeriod() {
 		long event = create(2);
 		assertThat(status(event, "ON_SALE")).hasStatus(200);
@@ -65,8 +231,12 @@ class AdminEventTest {
 			assertThat(jdbc.sql("SELECT order_id FROM seats WHERE id = :s").param("s", seat)
 				.query((rs, n) -> rs.getObject(1, Long.class)).list()).containsOnlyNulls();
 		});
-		assertThat(jdbc.sql("SELECT payload FROM outbox WHERE event_id = :e ORDER BY id").param("e", event).query(String.class)
-			.list().stream().map(OrderStateChanged::fromJson).map(OrderStateChanged::status))
+		assertThat(jdbc.sql("""
+				SELECT payload FROM outbox
+				WHERE event_id = :e AND payload NOT LIKE '%event-snapshot%'
+				ORDER BY id
+				""").param("e", event).query(String.class).list().stream().map(OrderStateChanged::fromJson)
+			.map(OrderStateChanged::status))
 			.containsExactly(OrderStateChanged.Status.PENDING, OrderStateChanged.Status.CANCELLED);
 	}
 
@@ -74,16 +244,18 @@ class AdminEventTest {
 	void orderHoldsItsSeatsForTheHoldDurationOfItsEvent() {
 		var result = mvc.post().uri("/api/v1/admin/events").header("Authorization", "Bearer " + TestTokens.admin(9))
 			.contentType(MediaType.APPLICATION_JSON)
-			.content("{\"name\":\"Gala\",\"startsAt\":\"2099-01-01T19:00:00Z\",\"totalSeats\":1,\"holdDurationMinutes\":3}")
+			.content("""
+					{"name":"Gala","venue":"Hall","startsAt":"2099-01-01T19:00:00Z","endsAt":"2099-01-01T22:00:00Z",
+					 "totalSeats":1,"holdDurationMinutes":3}
+					""")
 			.exchange();
 		assertThat(result).hasStatus(201).bodyJson().extractingPath("$.holdDurationMinutes").isEqualTo(3);
-		long event = Long.parseLong(com.jayway.jsonpath.JsonPath.read(
-				new String(result.getResponse().getContentAsByteArray(), java.nio.charset.StandardCharsets.UTF_8), "$.id").toString());
+		long event = id(result);
 		assertThat(status(event, "ON_SALE")).hasStatus(200);
 		var placed = order(1, event, seatsOf(event).getFirst()).exchange();
-		var body = new String(placed.getResponse().getContentAsByteArray(), java.nio.charset.StandardCharsets.UTF_8);
-		var created = java.time.Instant.parse(com.jayway.jsonpath.JsonPath.read(body, "$.createdAt"));
-		var expires = java.time.Instant.parse(com.jayway.jsonpath.JsonPath.read(body, "$.expiresAt"));
+		var body = new String(placed.getResponse().getContentAsByteArray(), StandardCharsets.UTF_8);
+		var created = Instant.parse(com.jayway.jsonpath.JsonPath.read(body, "$.createdAt"));
+		var expires = Instant.parse(com.jayway.jsonpath.JsonPath.read(body, "$.expiresAt"));
 		assertThat(Duration.between(created, expires)).isEqualTo(Duration.ofMinutes(3));
 	}
 
@@ -105,14 +277,43 @@ class AdminEventTest {
 			.contentType(MediaType.APPLICATION_JSON).content(newEvent(0))).hasStatus(400);
 	}
 
+	@Test
+	void createRejectsMissingOrInvalidBrowseMetadata() {
+		assertThat(adminCreate("""
+				{"name":"No Venue","startsAt":"2099-01-01T19:00:00Z","endsAt":"2099-01-01T22:00:00Z","totalSeats":1}
+				""")).hasStatus(400);
+		assertThat(adminCreate("""
+				{"name":"Blank Venue","venue":" ","startsAt":"2099-01-01T19:00:00Z",
+				 "endsAt":"2099-01-01T22:00:00Z","totalSeats":1}
+				""")).hasStatus(400);
+		assertThat(adminCreate("""
+				{"name":"No End","venue":"Hall","startsAt":"2099-01-01T19:00:00Z","totalSeats":1}
+				""")).hasStatus(400);
+		assertThat(adminCreate("""
+				{"name":"Ends With Start","venue":"Hall","startsAt":"2099-01-01T19:00:00Z",
+				 "endsAt":"2099-01-01T19:00:00Z","totalSeats":1}
+				""")).hasStatus(400);
+	}
+
+	private MockMvcTester.MockMvcRequestBuilder adminCreate(String body) {
+		return mvc.post().uri("/api/v1/admin/events").header("Authorization", "Bearer " + TestTokens.admin(9))
+			.contentType(MediaType.APPLICATION_JSON).content(body);
+	}
+
 	private long create(int seats) {
 		var result = mvc.post().uri("/api/v1/admin/events").header("Authorization", "Bearer " + TestTokens.admin(9))
 			.contentType(MediaType.APPLICATION_JSON).content(newEvent(seats)).exchange();
 		var body = assertThat(result).hasStatus(201).bodyJson();
 		body.extractingPath("$.status").isEqualTo("UPCOMING");
+		body.extractingPath("$.venue").isEqualTo("Hall");
 		body.extractingPath("$.maxSeatsPerUser").isEqualTo(2);
 		body.extractingPath("$.holdDurationMinutes").isEqualTo(10);
-		return Long.parseLong(com.jayway.jsonpath.JsonPath.read(new String(result.getResponse().getContentAsByteArray(), java.nio.charset.StandardCharsets.UTF_8), "$.id").toString());
+		return id(result);
+	}
+
+	private static long id(MvcTestResult result) {
+		var body = new String(result.getResponse().getContentAsByteArray(), StandardCharsets.UTF_8);
+		return Long.parseLong(com.jayway.jsonpath.JsonPath.read(body, "$.id").toString());
 	}
 
 	private static String newEvent(int seats) {
@@ -134,5 +335,47 @@ class AdminEventTest {
 	/** The Seats the admin API generated; the Seat Map would show them through catalogue. */
 	private List<Long> seatsOf(long event) {
 		return jdbc.sql("SELECT id FROM seats WHERE event_id = :e ORDER BY id").param("e", event).query(Long.class).list();
+	}
+
+	private List<OutboxSnapshot> snapshotsOf(long event) {
+		return jdbc.sql("""
+				SELECT id, payload FROM outbox
+				WHERE event_id = :event AND payload LIKE '%event-snapshot%'
+				ORDER BY id
+				""")
+			.param("event", event)
+			.query((rs, n) -> new OutboxSnapshot(rs.getLong("id"), rs.getString("payload")))
+			.list();
+	}
+
+	private long count(String table) {
+		return jdbc.sql("SELECT count(*) FROM " + table).query(Long.class).single();
+	}
+
+	private void failSnapshotInserts() {
+		jdbc.sql("""
+				CREATE OR REPLACE FUNCTION outbox_fail_snapshot() RETURNS trigger LANGUAGE plpgsql AS $$
+				BEGIN
+				    IF NEW.payload LIKE '%event-snapshot%' THEN
+				        RAISE EXCEPTION 'snapshot insert failed';
+				    END IF;
+				    RETURN NEW;
+				END $$;
+				""").update();
+		jdbc.sql("""
+				CREATE TRIGGER outbox_fail_snapshot BEFORE INSERT ON outbox
+				FOR EACH ROW EXECUTE FUNCTION outbox_fail_snapshot()
+				""").update();
+	}
+
+	private void allowSnapshotInserts() {
+		jdbc.sql("DROP TRIGGER IF EXISTS outbox_fail_snapshot ON outbox").update();
+		jdbc.sql("DROP FUNCTION IF EXISTS outbox_fail_snapshot()").update();
+	}
+
+	private record StoredMetadata(String description, String category, String venue, String city, Instant endsAt) {
+	}
+
+	private record OutboxSnapshot(long id, String payload) {
 	}
 }

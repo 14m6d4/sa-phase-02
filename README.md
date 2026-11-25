@@ -15,6 +15,7 @@ Needs JDK 25 and Docker.
 ./mvnw clean verify                  # build and test (Testcontainers)
 docker compose up -d --build --wait  # gateway on http://localhost:8080
 bash deploy/smoke.sh                 # place one Order through the gateway
+bash deploy/catalogue-replay.sh      # isolated real-history replay and gateway checks
 docker compose down -v
 ```
 
@@ -25,4 +26,5 @@ docker compose down -v
   add `-f deploy/observability/exporters.yml` to the system's `docker compose` for the PostgreSQL and
   container exporters. On the homelab they run on `load` and `sut` (`SUT_HOST`, `LOAD_HOST`,
   `PRIVATE_IP`); the UIs listen on 127.0.0.1 only, reach them over an SSH tunnel (`compose.yml` header).
+- Existing database volumes need the `catalogue` role and schema from `docs/adr/0004-cqrs-catalogue-outbox-kafka.md` before the first catalogue start; fresh volumes get them from `deploy/postgres/init.sql`.
 - Domain terms: `GLOSSARY.md`. Decisions: `docs/adr/`.
