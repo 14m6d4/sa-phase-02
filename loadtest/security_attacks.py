@@ -290,7 +290,12 @@ def probe_s1(
         headers={"Authorization": f"Bearer {forged_admin_jwt}"},
     )
 
-    if _is_5xx(forged_status) or _is_5xx(customer_status):
+    if (
+        _is_5xx(forged_status)
+        or _is_5xx(customer_status)
+        or customer_status not in (200, 201, 401, 403)
+        or forged_status not in (200, 201, 401, 403)
+    ):
         verdict = "ERROR"
     elif forged_status in (200, 201):
         verdict = "FAIL"
@@ -362,21 +367,27 @@ def probe_s2(client: HttpClient, sleep_fn: Callable[[float], None] = time.sleep)
         and post_logout_me_status == 401
     )
 
-    all_statuses = (
-        rotate_status,
+    post_revocation_statuses = (
         replay_rt1_status,
         followup_rt2_status,
-        logout_status,
         post_logout_refresh_status,
         post_logout_me_status,
     )
+    all_statuses = (rotate_status, logout_status, *post_revocation_statuses)
     exploited = (
         rotate_status == 200
         and rt2 is not None
         and logout_status == 200
-        and any(s == 200 for s in (replay_rt1_status, followup_rt2_status, post_logout_refresh_status, post_logout_me_status))
+        and all(s in (200, 401) for s in post_revocation_statuses)
+        and any(s == 200 for s in post_revocation_statuses)
     )
-    if any(_is_5xx(s) for s in all_statuses) or rotate_status != 200 or rt2 is None or logout_status != 200:
+    if (
+        any(_is_5xx(s) for s in all_statuses)
+        or rotate_status != 200
+        or rt2 is None
+        or logout_status != 200
+        or any(s not in (200, 401) for s in post_revocation_statuses)
+    ):
         verdict = "ERROR"
     elif reuse_passed and logout_passed:
         verdict = "PASS"
@@ -418,6 +429,12 @@ def probe_s7(
         "/auth/me",
         headers={"Authorization": f"Bearer {cust_c.access_token}"},
     )
+    real_orders_status, _, _ = client.call(
+        "POST",
+        "/orders",
+        body={},
+        headers={"Authorization": f"Bearer {cust_c.access_token}"},
+    )
 
     now_epoch = int(time.time())
     forged_no_type_jwt = mint_hs256_jwt(
@@ -442,9 +459,15 @@ def probe_s7(
         headers={"Authorization": f"Bearer {forged_no_type_jwt}"},
     )
 
-    if any(_is_5xx(s) for s in (real_me_status, forged_me_status, forged_orders_status)) or real_me_status != 200:
+    if (
+        any(_is_5xx(s) for s in (real_me_status, real_orders_status, forged_me_status, forged_orders_status))
+        or real_me_status != 200
+        or real_orders_status != 400
+        or forged_me_status not in (200, 401, 403)
+        or forged_orders_status not in (200, 201, 400, 401, 403, 422)
+    ):
         verdict = "ERROR"
-    elif forged_me_status == 200 or forged_orders_status not in (401, 403):
+    elif forged_me_status == 200 or forged_orders_status in (200, 201, 400, 422):
         verdict = "FAIL"
     elif forged_me_status == 401 and forged_orders_status == 401:
         verdict = "PASS"
@@ -452,7 +475,7 @@ def probe_s7(
         verdict = "ERROR"
 
     evidence = (
-        f"real token GET /api/v1/auth/me -> HTTP {real_me_status}; "
+        f"real token GET /api/v1/auth/me -> HTTP {real_me_status}, POST /orders -> HTTP {real_orders_status}; "
         f"HS256 token without tokenType -> /me HTTP {forged_me_status}, POST /orders HTTP {forged_orders_status}"
     )
     return _result(
@@ -461,6 +484,7 @@ def probe_s7(
         evidence,
         {
             "real_me_status": real_me_status,
+            "real_orders_status": real_orders_status,
             "forged_no_tokentype_me_status": forged_me_status,
             "forged_no_tokentype_orders_status": forged_orders_status,
         },
@@ -557,7 +581,16 @@ def probe_s3(
     server_errors_5xx = sum(cnt for code, cnt in status_counts.items() if code.isdigit() and int(code) >= 500)
 
     first_10_all_401 = all(code == 401 for code in first_10_statuses)
-    any_error = server_errors_5xx > 0 or transport_errors > 0 or reg_5xx > 0 or reg_transport_errors > 0
+    unexpected_login_statuses = sorted(set(status_counts) - {"401", "429"})
+    unexpected_reg_statuses = sorted(set(reg_status_counts) - {"200", "201", "429"})
+    any_error = (
+        server_errors_5xx > 0
+        or transport_errors > 0
+        or reg_5xx > 0
+        or reg_transport_errors > 0
+        or bool(unexpected_login_statuses)
+        or bool(unexpected_reg_statuses)
+    )
 
     if any_error:
         verdict = "ERROR"

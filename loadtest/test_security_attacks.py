@@ -92,6 +92,7 @@ class MockBackendState:
         register_429_count: int = 0,
         lockout_blocks_other_endpoints: bool = False,
         accept_missing_tokentype_on_orders: bool = False,
+        orders_status_override: int | None = None,
     ) -> None:
         self.mode = mode
         # Real baseline masks 403 as 401 via protected /error; phase 2 returns 403.
@@ -107,6 +108,7 @@ class MockBackendState:
         self.register_429_remaining = register_429_count
         self.lockout_blocks_other_endpoints = lockout_blocks_other_endpoints
         self.accept_missing_tokentype_on_orders = accept_missing_tokentype_on_orders
+        self.orders_status_override = orders_status_override
 
         self.lock = threading.Lock()
         self.next_customer_id = 10
@@ -353,6 +355,9 @@ def _make_handler(state: MockBackendState):
                 )
 
         def _handle_orders(self) -> None:
+            if state.orders_status_override is not None:
+                self._send_json(state.orders_status_override, {"detail": "overridden"})
+                return
             token = self._bearer()
             if not token:
                 self._send_json(401, {"detail": "missing token"})
@@ -542,6 +547,15 @@ class SecurityAttacksTest(unittest.TestCase):
             finally:
                 client.close()
         self.assertEqual(res["verdict"], "FAIL")
+
+        unrouted_state = MockBackendState(mode="phase2", orders_status_override=404)
+        with MockServerContext(unrouted_state) as srv:
+            client = HttpClient(srv.base_url)
+            try:
+                res = probe_s7(client)
+            finally:
+                client.close()
+        self.assertEqual(res["verdict"], "ERROR")
 
     def test_s3_rejects_blind_429_from_attempt_1_and_below_99_pct_and_5xx(self) -> None:
         blind_state = MockBackendState(mode="phase2", rate_limit_after=0)
