@@ -26,6 +26,7 @@ services:
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/ticket
       SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
       SALES_OUTBOX_ENABLED: "true"
+      SALES_PAYMENT_URL: http://payment-stub:8080
       OTLP_TRACES_ENDPOINT: http://load:4318/v1/traces
       SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI: http://identity:8080/.well-known/jwks.json
     extra_hosts:
@@ -59,6 +60,18 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+
+  # Provider stand-in (#18), reached by sales only: no published port. Set its latency and failure
+  # rate per run; sales' timeout and circuit breaker bound what it costs.
+  payment-stub:
+    build:
+      context: .
+      args:
+        SERVICE: payment-stub
+    cpuset: ${PAYMENT_STUB_CPUS:-0}
+    environment:
+      STUB_LATENCY: ${PAYMENT_STUB_LATENCY:-100ms}
+      STUB_FAILURE_RATE: ${PAYMENT_STUB_FAILURE_RATE:-0}
 
   postgres:
     image: postgres:18

@@ -45,6 +45,15 @@ A Pending Order that ended without payment because the Customer gave it up or it
 **Paid**:
 An Order whose payment succeeded. Its Seats are sold and each has a Ticket.
 
+**Payment**:
+The charge of a Pending Order at the payment provider, one per Order. Once it has started the Customer can no longer cancel the Order; if the Order cannot become Paid, the charge is voided.
+
+**Grace**:
+The short time after a Hold lapses during which a Payment already under way can still make the Order Paid; its Seats stay claimed until it ends. It outlasts one call to the payment provider.
+
+**Orphan charge**:
+A charge whose Order is past its Grace and not Paid. It is voided in the background.
+
 **Ticket**:
 The proof that a Customer owns one sold Seat of an Event, issued when its Order is Paid. A Seat has at most one valid Ticket; a Ticket becomes Cancelled only with its Event.
 _Avoid_: Order item

@@ -20,4 +20,9 @@ public class TestcontainersConfiguration {
 	DynamicPropertyRegistrar jwks() {
 		return registry -> registry.add("spring.security.oauth2.resourceserver.jwt.jwk-set-uri", () -> TestTokens.jwksUri);
 	}
+
+	@Bean
+	DynamicPropertyRegistrar fakeProviderUrl() {
+		return registry -> registry.add("sales.payment.url", () -> FakeProvider.url);
+	}
 }

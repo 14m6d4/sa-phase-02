@@ -15,10 +15,16 @@ registered=$(curl -fsS --retry 30 --retry-all-errors --retry-delay 2 -X POST "$g
   -d "{\"email\":\"smoke-$RANDOM$RANDOM@example.com\",\"password\":\"smoke-password\",\"fullName\":\"Smoke\"}")
 token=$(sed -E 's/.*"accessToken":"([^"]+)".*/\1/' <<<"$registered")
 
-curl -fsS --retry 30 --retry-all-errors --retry-delay 2 -X POST "$gateway/api/v1/orders" \
+placed=$(curl -fsS --retry 30 --retry-all-errors --retry-delay 2 -X POST "$gateway/api/v1/orders" \
   -H 'Content-Type: application/json' -H "Authorization: Bearer $token" \
-  -d "{\"eventId\":$event,\"seatIds\":[$seat]}"
-echo
+  -d "{\"eventId\":$event,\"seatIds\":[$seat]}")
+echo "$placed"
+order=$(sed -E 's/^\{"id":([0-9]+).*/\1/' <<<"$placed")
+
+# pays through payment-stub; no retry: a pay is not repeated blindly
+paid=$(curl -fsS -X POST "$gateway/api/v1/orders/$order/pay" -H "Authorization: Bearer $token")
+echo "$paid"
+[[ "$paid" == *'"status":"PAID"'* ]] || { echo "pay did not answer PAID" >&2; exit 1; }
 
 # a Customer id header alone must not be enough
 status=$(curl -sS -o /dev/null -w '%{http_code}' -X POST "$gateway/api/v1/orders" \
