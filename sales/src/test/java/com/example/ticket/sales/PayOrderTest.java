@@ -13,12 +13,15 @@ import java.util.stream.IntStream;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
+import org.springframework.test.web.servlet.assertj.MvcTestResult;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import com.example.ticket.events.OrderStateChanged;
@@ -189,18 +192,25 @@ class PayOrderTest {
 		assertThat(paymentStatus(order)).isEqualTo("STARTED");
 	}
 
-	@Test
-	void breakerOpensAndSalesAnswersWithinOneSecondWhenTheStubFails() {
-		FakeProvider.delayMillis = 10_000;
+	/** A hanging stub times out; a slow one answers, but slowly enough to count against the breaker. */
+	@ParameterizedTest
+	@ValueSource(longs = { 10_000, 400 })
+	void breakerOpensAndSalesAnswersWithinOneSecondWhenTheStubFails(long delayMillis) {
+		FakeProvider.delayMillis = delayMillis;
 		List<Long> orderIds = IntStream.rangeClosed(1, 6)
 			.mapToObj(c -> orders.place(c, event, List.of(newSeat("B" + c))).id()).toList();
 		for (int c = 1; c <= 5; c++) {
-			assertThat(pay(c, orderIds.get(c - 1))).hasStatus(503);
+			assertWithinOneSecond(pay(c, orderIds.get(c - 1)));
 		}
 		assertThat(breaker.getState()).isEqualTo(CircuitBreaker.State.OPEN);
+		assertThat(assertWithinOneSecond(pay(6, orderIds.get(5)))).hasStatus(503);
+	}
+
+	private MvcTestResult assertWithinOneSecond(MockMvcTester.MockMvcRequestBuilder request) {
 		long start = System.nanoTime();
-		assertThat(pay(6, orderIds.get(5))).hasStatus(503);
+		var result = request.exchange();
 		assertThat(Duration.ofNanos(System.nanoTime() - start)).isLessThan(Duration.ofSeconds(1));
+		return result;
 	}
 
 	@Test

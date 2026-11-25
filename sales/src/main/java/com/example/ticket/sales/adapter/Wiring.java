@@ -45,13 +45,18 @@ class Wiring {
 		return new PayOrder(orders, provider);
 	}
 
-	/** Opens when half of the last 10 calls (at least 5) failed or timed out; probes again after 5 s. */
+	/**
+	 * Opens when half of the last 10 calls (at least 5) failed, timed out or took longer than {@code slowCall};
+	 * probes again after 5 s.
+	 */
 	@Bean
-	CircuitBreaker paymentBreaker() {
+	CircuitBreaker paymentBreaker(@Value("${sales.payment.slow-call}") Duration slowCall) {
 		return CircuitBreaker.of("payment", CircuitBreakerConfig.custom()
 			.slidingWindowSize(10)
 			.minimumNumberOfCalls(5)
 			.failureRateThreshold(50)
+			.slowCallDurationThreshold(slowCall)
+			.slowCallRateThreshold(50)
 			.waitDurationInOpenState(Duration.ofSeconds(5))
 			.build());
 	}
