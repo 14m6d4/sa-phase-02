@@ -72,6 +72,12 @@ services:
     environment:
       STUB_LATENCY: ${PAYMENT_STUB_LATENCY:-100ms}
       STUB_FAILURE_RATE: ${PAYMENT_STUB_FAILURE_RATE:-0}
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8080 && printf \"GET /health HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n\" >&3 && grep -q \"200\" <&3'"]
+      interval: 2s
+      timeout: 2s
+      retries: 30
+      start_period: 5s
 
   postgres:
     image: postgres:18

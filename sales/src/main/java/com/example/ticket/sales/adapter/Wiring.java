@@ -64,7 +64,8 @@ class Wiring {
 	@Bean
 	PaymentProvider paymentProvider(CircuitBreaker paymentBreaker, @Value("${sales.payment.url}") String url,
 			@Value("${sales.payment.timeout}") Duration timeout) {
-		var requests = new JdkClientHttpRequestFactory(HttpClient.newBuilder().connectTimeout(timeout).build());
+		var requests = new JdkClientHttpRequestFactory(
+				HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1).connectTimeout(timeout).build());
 		requests.setReadTimeout(timeout);
 		return new HttpPaymentProvider(RestClient.builder().baseUrl(url).requestFactory(requests).build(), paymentBreaker);
 	}

@@ -53,5 +53,12 @@ class PaymentStubTest {
 			assertThat(Duration.ofNanos(System.nanoTime() - start)).isGreaterThanOrEqualTo(Duration.ofMillis(300));
 			assertThat(stub.charges).isEmpty();
 		}
+
+		@Test
+		void healthAnswersImmediatelyWithoutFailureInjection() {
+			long start = System.nanoTime();
+			assertThat(mvc.get().uri("/health")).hasStatus(200).bodyJson().extractingPath("$.status").isEqualTo("UP");
+			assertThat(Duration.ofNanos(System.nanoTime() - start)).isLessThan(Duration.ofMillis(300));
+		}
 	}
 }
