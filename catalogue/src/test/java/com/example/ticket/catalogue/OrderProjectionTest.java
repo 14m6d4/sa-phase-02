@@ -230,10 +230,12 @@ class OrderProjectionTest {
 	@Test
 	void appliesTheProductionMigrationAsTheCatalogueRole() {
 		assertThat(jdbc.sql("SELECT count(*) FROM flyway_schema_history WHERE success").query(Long.class).single())
-			.isEqualTo(1);
+			.isEqualTo(2);
 		assertThat(jdbc.sql("""
 				SELECT tableowner FROM pg_tables
-				WHERE schemaname = 'catalogue' AND tablename IN ('order_projection', 'seat_projection')
+				WHERE schemaname = 'catalogue'
+				  AND tablename IN ('order_projection', 'seat_projection', 'event_definition', 'event_zone',
+				                    'event_seat')
 				""").query(String.class).list()).containsOnly("catalogue");
 	}
 
