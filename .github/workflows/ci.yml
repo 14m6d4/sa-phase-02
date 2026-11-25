@@ -10,6 +10,17 @@ jobs:
   build:
     # create a temporary Linux VM running Ubuntu
     runs-on: ubuntu-latest
+    # hosted runners have 2 CPUs; the compose defaults assume 4
+    env:
+      GATEWAY_CPUS: "0-1"
+      SALES_CPUS: "0-1"
+      IDENTITY_CPUS: "0-1"
+      PAYMENT_STUB_CPUS: "0-1"
+      CATALOGUE_CPUS: "0-1"
+      POSTGRES_CPUS: "0-1"
+      REDIS_CPUS: "0-1"
+      KAFKA_CPUS: "0-1"
+      KAFKA_INIT_CPUS: "0-1"
 
     steps:
       # checkout/clone the repository into the VM
@@ -44,17 +55,6 @@ jobs:
 
       # build every image and place one Order through the gateway
       - name: Smoke test on Docker Compose
-        # hosted runners have 2 CPUs; the compose defaults assume 4
-        env:
-          GATEWAY_CPUS: "0-1"
-          SALES_CPUS: "0-1"
-          IDENTITY_CPUS: "0-1"
-          PAYMENT_STUB_CPUS: "0-1"
-          CATALOGUE_CPUS: "0-1"
-          POSTGRES_CPUS: "0-1"
-          REDIS_CPUS: "0-1"
-          KAFKA_CPUS: "0-1"
-          KAFKA_INIT_CPUS: "0-1"
         run: |
           docker compose up -d --build --wait
           bash deploy/smoke.sh
@@ -73,28 +73,8 @@ jobs:
 
       # real Sales history, empty-schema replay, gateway gzip/cache/304 on an isolated 1,000-Seat Event
       - name: Catalogue replay acceptance
-        env:
-          GATEWAY_CPUS: "0-1"
-          SALES_CPUS: "0-1"
-          IDENTITY_CPUS: "0-1"
-          PAYMENT_STUB_CPUS: "0-1"
-          CATALOGUE_CPUS: "0-1"
-          POSTGRES_CPUS: "0-1"
-          REDIS_CPUS: "0-1"
-          KAFKA_CPUS: "0-1"
-          KAFKA_INIT_CPUS: "0-1"
         run: bash deploy/catalogue-replay.sh
 
       # security attack probes S1, S2, S3 and S7: expected PASS on phase 2 and FAIL on phase-01-baseline
       - name: Security attack tests (S1, S2, S3, S7)
-        env:
-          GATEWAY_CPUS: "0-1"
-          SALES_CPUS: "0-1"
-          IDENTITY_CPUS: "0-1"
-          PAYMENT_STUB_CPUS: "0-1"
-          CATALOGUE_CPUS: "0-1"
-          POSTGRES_CPUS: "0-1"
-          REDIS_CPUS: "0-1"
-          KAFKA_CPUS: "0-1"
-          KAFKA_INIT_CPUS: "0-1"
         run: bash deploy/security-tests.sh

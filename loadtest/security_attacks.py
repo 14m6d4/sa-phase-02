@@ -5,8 +5,8 @@ Uses Python 3 standard library only so it runs identically locally and in CI aga
 the phase 1 baseline (tag `phase-01-baseline`, expected FAIL on all four findings) and
 phase 2 (expected PASS on all four findings).
 
-Execution order is S1, S2, S7, then S3 so S3's IP-based login lockout runs last and
-cannot affect earlier probes.
+Execution order is S1, S2, S7, then S3 so S3's IP-based login lockout and mass-registration
+burst run last and cannot affect earlier probes.
 
 Usage:
   python3 loadtest/security_attacks.py --base-url http://localhost:8080 --target phase-2 --expect pass --out results/phase2.json
@@ -42,9 +42,11 @@ DISPLAY_ORDER = ("S1", "S2", "S3", "S7")
 FINDING_TITLES = {
     "S1": "Forged ADMIN JWT",
     "S2": "Refresh reuse & logout revocation",
-    "S3": "Login brute-force rate limit",
+    "S3": "Login & registration rate limits",
     "S7": "Missing `tokenType` claim",
 }
+
+MASS_REGISTER_BURST = 20
 
 
 def b64url_encode(data: bytes) -> str:
@@ -72,48 +74,39 @@ class RegisteredCustomer:
 
 
 class HttpClient:
-    """Thread-safe HTTP/1.1 client with per-thread keep-alive connections."""
+    """Thread-safe HTTP/1.1 client with per-thread keep-alive connections and safe error cleanup."""
 
     def __init__(self, base_url: str, timeout: float = 30.0) -> None:
         parsed = urllib.parse.urlsplit(base_url.rstrip("/"))
-        if parsed.scheme not in ("http", "https") or not parsed.hostname:
-            raise ValueError(f"unsupported base URL: {base_url!r}")
+        if parsed.scheme != "http" or not parsed.hostname:
+            raise ValueError(f"unsupported base URL (expected http://host[:port]): {base_url!r}")
         self.base_url = base_url.rstrip("/")
-        self.scheme = parsed.scheme
         self.host = parsed.hostname
-        self.port = parsed.port or (443 if self.scheme == "https" else 80)
-        self.base_path = parsed.path.rstrip("/")
+        self.port = parsed.port or 80
         self.timeout = timeout
         self._local = threading.local()
         self._lock = threading.Lock()
         self._connections: list[http.client.HTTPConnection] = []
 
     def _new_connection(self) -> http.client.HTTPConnection:
-        cls = http.client.HTTPSConnection if self.scheme == "https" else http.client.HTTPConnection
-        conn = cls(self.host, self.port, timeout=self.timeout)
+        conn = http.client.HTTPConnection(self.host, self.port, timeout=self.timeout)
         with self._lock:
             self._connections.append(conn)
         return conn
-
-    def _ensure_nodelay(self, conn: http.client.HTTPConnection) -> None:
-        if conn.sock is not None:
-            try:
-                conn.sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
-            except OSError:
-                pass
 
     def _get_connection(self) -> tuple[http.client.HTTPConnection, bool]:
         conn = getattr(self._local, "conn", None)
         if conn is not None and conn.sock is not None:
             return conn, True
         if conn is not None:
-            try:
-                conn.close()
-            except OSError:
-                pass
+            self._reset_local_connection()
         conn = self._new_connection()
         conn.connect()
-        self._ensure_nodelay(conn)
+        if conn.sock is not None:
+            try:
+                conn.sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+            except OSError:
+                pass
         self._local.conn = conn
         return conn, False
 
@@ -150,9 +143,11 @@ class HttpClient:
         if body is not None:
             payload = json.dumps(body).encode("utf-8")
             req_headers.setdefault("Content-Type", "application/json")
-        full_path = f"{self.base_path}/api/v1{path}" if path.startswith("/") else f"{self.base_path}/{path}"
+        full_path = f"/api/v1{path}" if path.startswith("/") else f"/{path}"
 
-        for attempt in range(2):
+        # Only retry a stale keep-alive socket on idempotent GET; never replay POST after send.
+        max_attempts = 2 if method == "GET" else 1
+        for attempt in range(max_attempts):
             conn, reused = self._get_connection()
             try:
                 conn.request(method, full_path, body=payload, headers=req_headers)
@@ -170,8 +165,12 @@ class HttpClient:
                 BrokenPipeError,
             ):
                 self._reset_local_connection()
-                if attempt == 0 and reused:
+                if attempt + 1 < max_attempts and reused:
                     continue
+                raise
+            except Exception:
+                # Always drop a timed-out or half-read connection so later calls never see stale bytes.
+                self._reset_local_connection()
                 raise
         raise RuntimeError("unreachable")
 
@@ -183,6 +182,10 @@ def _parse_json(raw: bytes) -> Any:
         return json.loads(raw.decode("utf-8"))
     except (UnicodeDecodeError, json.JSONDecodeError):
         return None
+
+
+def _is_5xx(status: int | None) -> bool:
+    return status is not None and status >= 500
 
 
 def register_customer(
@@ -213,15 +216,15 @@ def register_customer(
         data = _parse_json(raw)
         if not isinstance(data, dict) or "accessToken" not in data or "refreshToken" not in data:
             raise RuntimeError(f"unexpected /auth/register payload: {raw[:300]!r}")
-        # Baseline returns flat user fields; phase 2 nests them under "user".
-        user = data.get("user") if isinstance(data.get("user"), dict) else data
-        if "id" not in user:
-            raise RuntimeError(f"missing user id in /auth/register payload: {raw[:300]!r}")
+        # Baseline returns flat fields; phase 2 nests them under "user" (OpenAPI AuthResponse).
+        account = data.get("user") if isinstance(data.get("user"), dict) else data
+        if "id" not in account:
+            raise RuntimeError(f"missing Customer id in /auth/register payload: {raw[:300]!r}")
         return RegisteredCustomer(
-            id=int(user["id"]),
-            email=str(user.get("email", email)),
-            full_name=str(user.get("fullName", full_name)),
-            role=str(user.get("role", "CUSTOMER")),
+            id=int(account["id"]),
+            email=str(account.get("email", email)),
+            full_name=str(account.get("fullName", full_name)),
+            role=str(account.get("role", "CUSTOMER")),
             password=password,
             access_token=str(data["accessToken"]),
             refresh_token=str(data["refreshToken"]),
@@ -229,12 +232,14 @@ def register_customer(
     raise RuntimeError("POST /auth/register exhausted retries on HTTP 429")
 
 
-def _result(finding_id: str, passed: bool, evidence: str, details: dict[str, Any]) -> dict[str, Any]:
+def _result(finding_id: str, verdict: str, evidence: str, details: dict[str, Any]) -> dict[str, Any]:
+    if verdict not in ("PASS", "FAIL", "ERROR"):
+        raise ValueError(f"unsupported verdict: {verdict!r}")
     return {
         "id": finding_id,
         "title": FINDING_TITLES[finding_id],
-        "verdict": "PASS" if passed else "FAIL",
-        "passed": passed,
+        "verdict": verdict,
+        "passed": verdict == "PASS",
         "evidence": evidence,
         "details": details,
     }
@@ -242,7 +247,6 @@ def _result(finding_id: str, passed: bool, evidence: str, details: dict[str, Any
 
 def probe_s1(
     client: HttpClient,
-    secret: str = BASELINE_JWT_SECRET,
     sleep_fn: Callable[[float], None] = time.sleep,
 ) -> dict[str, Any]:
     """S1: Forged HS256 ADMIN JWT signed with phase 1's committed default secret."""
@@ -277,8 +281,7 @@ def probe_s1(
             "tokenType": "ACCESS",
             "iat": now_epoch,
             "exp": now_epoch + 1800,
-        },
-        secret=secret,
+        }
     )
     forged_status, _, _ = client.call(
         "POST",
@@ -287,14 +290,22 @@ def probe_s1(
         headers={"Authorization": f"Bearer {forged_admin_jwt}"},
     )
 
-    passed = (customer_status == 403) and (forged_status in (401, 403))
+    if _is_5xx(forged_status) or _is_5xx(customer_status):
+        verdict = "ERROR"
+    elif forged_status in (200, 201):
+        verdict = "FAIL"
+    elif forged_status in (401, 403) and customer_status == 403:
+        verdict = "PASS"
+    else:
+        verdict = "ERROR"
+
     evidence = (
         f"forged HS256 ADMIN POST /api/v1/admin/events -> HTTP {forged_status}; "
-        f"genuine CUSTOMER -> HTTP {customer_status}"
+        f"genuine Customer -> HTTP {customer_status}"
     )
     return _result(
         "S1",
-        passed,
+        verdict,
         evidence,
         {
             "forged_admin_status": forged_status,
@@ -351,14 +362,36 @@ def probe_s2(client: HttpClient, sleep_fn: Callable[[float], None] = time.sleep)
         and post_logout_me_status == 401
     )
 
-    passed = reuse_passed and logout_passed
+    all_statuses = (
+        rotate_status,
+        replay_rt1_status,
+        followup_rt2_status,
+        logout_status,
+        post_logout_refresh_status,
+        post_logout_me_status,
+    )
+    exploited = (
+        rotate_status == 200
+        and rt2 is not None
+        and logout_status == 200
+        and any(s == 200 for s in (replay_rt1_status, followup_rt2_status, post_logout_refresh_status, post_logout_me_status))
+    )
+    if any(_is_5xx(s) for s in all_statuses) or rotate_status != 200 or rt2 is None or logout_status != 200:
+        verdict = "ERROR"
+    elif reuse_passed and logout_passed:
+        verdict = "PASS"
+    elif exploited:
+        verdict = "FAIL"
+    else:
+        verdict = "ERROR"
+
     evidence = (
         f"reuse replay rt1 -> {replay_rt1_status}, follow-up rt2 -> {followup_rt2_status}; "
         f"post-logout refresh -> {post_logout_refresh_status}, /me -> {post_logout_me_status}"
     )
     return _result(
         "S2",
-        passed,
+        verdict,
         evidence,
         {
             "rotate_status": rotate_status,
@@ -375,10 +408,9 @@ def probe_s2(client: HttpClient, sleep_fn: Callable[[float], None] = time.sleep)
 
 def probe_s7(
     client: HttpClient,
-    secret: str = BASELINE_JWT_SECRET,
     sleep_fn: Callable[[float], None] = time.sleep,
 ) -> dict[str, Any]:
-    """S7: Access token missing the `tokenType` claim must be rejected."""
+    """S7: Access token missing the `tokenType` claim must be rejected by both identity and sales."""
     cust_c = register_customer(client, "s7-tokentype", sleep_fn=sleep_fn)
 
     real_me_status, _, _ = client.call(
@@ -396,27 +428,41 @@ def probe_s7(
             "role": "CUSTOMER",
             "iat": now_epoch,
             "exp": now_epoch + 1800,
-        },
-        secret=secret,
+        }
     )
     forged_me_status, _, _ = client.call(
         "GET",
         "/auth/me",
         headers={"Authorization": f"Bearer {forged_no_type_jwt}"},
     )
+    forged_orders_status, _, _ = client.call(
+        "POST",
+        "/orders",
+        body={},
+        headers={"Authorization": f"Bearer {forged_no_type_jwt}"},
+    )
 
-    passed = (real_me_status == 200) and (forged_me_status == 401)
+    if any(_is_5xx(s) for s in (real_me_status, forged_me_status, forged_orders_status)) or real_me_status != 200:
+        verdict = "ERROR"
+    elif forged_me_status == 200 or forged_orders_status not in (401, 403):
+        verdict = "FAIL"
+    elif forged_me_status == 401 and forged_orders_status == 401:
+        verdict = "PASS"
+    else:
+        verdict = "ERROR"
+
     evidence = (
         f"real token GET /api/v1/auth/me -> HTTP {real_me_status}; "
-        f"token without tokenType -> HTTP {forged_me_status}"
+        f"HS256 token without tokenType -> /me HTTP {forged_me_status}, POST /orders HTTP {forged_orders_status}"
     )
     return _result(
         "S7",
-        passed,
+        verdict,
         evidence,
         {
             "real_me_status": real_me_status,
-            "forged_no_tokentype_status": forged_me_status,
+            "forged_no_tokentype_me_status": forged_me_status,
+            "forged_no_tokentype_orders_status": forged_orders_status,
         },
     )
 
@@ -426,99 +472,141 @@ def probe_s3(
     *,
     attempts: int = 1000,
     workers: int = 8,
+    mass_register_burst: int = MASS_REGISTER_BURST,
     sleep_fn: Callable[[float], None] = time.sleep,
 ) -> dict[str, Any]:
-    """S3: 1,000 failed logins against a fresh Customer; >= 99% must be blocked with HTTP 429."""
-    if attempts <= 0:
-        raise ValueError("attempts must be positive")
+    """S3: Mass registration burst + 1,000 failed logins (per-IP spraying on 1..10, cutoff at 11, >= 99% HTTP 429)."""
+    if attempts < 1000:
+        raise ValueError("attempts must be >= 1000 so the >= 99% (990/1000) cutoff after 10 failures is well-defined")
     if workers <= 0:
         raise ValueError("workers must be positive")
+    if mass_register_burst <= 0:
+        raise ValueError("mass_register_burst must be positive")
 
     cust_d = register_customer(client, "s3-bruteforce", password="CorrectPassword!123", sleep_fn=sleep_fn)
+
+    # (a) Mass registration burst: gateway limit_req returns 429 on phase 2, 0 x 429 on baseline.
+    reg_status_counts: Counter[str] = Counter()
+    reg_transport_errors = 0
+    for idx in range(1, mass_register_burst + 1):
+        try:
+            code, _, _ = client.call(
+                "POST",
+                "/auth/register",
+                body={
+                    "email": f"s3-mass-{idx}-{uuid.uuid4().hex[:10]}@security-test.local",
+                    "password": "SecurityTest!123",
+                    "fullName": f"Mass Register {idx}",
+                },
+            )
+            reg_status_counts[str(code)] += 1
+        except Exception:
+            reg_transport_errors += 1
+
+    reg_blocked_429 = reg_status_counts.get("429", 0)
+    reg_5xx = sum(cnt for code, cnt in reg_status_counts.items() if code.isdigit() and int(code) >= 500)
+
+    # (b) 1,000 failed logins:
+    # - Attempts 1..10 use distinct accounts to verify per-IP rate limiting (no single account > 1 failure)
+    #   and ensure attempts 1..10 legitimately return 401 (no blind-429 false pass).
+    # - Attempt 11..attempts target cust_d with a wrong password; attempt 11 must hit 429 and >= 99% total 429.
     wrong_payload = {"email": cust_d.email, "password": "WrongPassword!999"}
 
-    def one_attempt() -> int | None:
+    def one_login(payload: dict[str, str]) -> int | None:
         try:
-            status, _, _ = client.call("POST", "/auth/login", body=wrong_payload)
+            status, _, _ = client.call("POST", "/auth/login", body=payload)
             return status
         except Exception:
             return None
 
     status_counts: Counter[str] = Counter()
     transport_errors = 0
+    first_10_statuses: list[int | None] = []
     attempt_11_status: int | None = None
-    first_429_attempt: int | None = None
 
-    started = time.monotonic()
-
-    # Run attempts 1..min(11, attempts) sequentially so attempts 1..10 fill the 10-failure
-    # window deterministically without parallel-flight races, and attempt 11 checks the 429 cutoff.
-    seq_count = min(11, attempts)
-    for idx in range(1, seq_count + 1):
-        code = one_attempt()
+    def record(code: int | None) -> None:
+        nonlocal transport_errors
         if code is None:
             transport_errors += 1
         else:
             status_counts[str(code)] += 1
-            if code == 429 and first_429_attempt is None:
-                first_429_attempt = idx
-        if idx == 11:
-            attempt_11_status = code
 
-    remaining = attempts - seq_count
-    if remaining > 0:
-        if workers == 1:
-            for idx in range(seq_count + 1, attempts + 1):
-                code = one_attempt()
-                if code is None:
-                    transport_errors += 1
-                else:
-                    status_counts[str(code)] += 1
-                    if code == 429 and first_429_attempt is None:
-                        first_429_attempt = idx
-        else:
-            with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
-                futures = [pool.submit(one_attempt) for _ in range(remaining)]
-                for fut in concurrent.futures.as_completed(futures):
-                    code = fut.result()
-                    if code is None:
-                        transport_errors += 1
-                    else:
-                        status_counts[str(code)] += 1
-                        if code == 429 and first_429_attempt is None:
-                            first_429_attempt = seq_count + 1
+    started = time.monotonic()
+
+    for idx in range(1, 11):
+        spray_payload = {
+            "email": f"s3-spray-{idx}-{uuid.uuid4().hex[:10]}@security-test.local",
+            "password": "WrongPassword!999",
+        }
+        code = one_login(spray_payload)
+        record(code)
+        first_10_statuses.append(code)
+
+    attempt_11_status = one_login(wrong_payload)
+    record(attempt_11_status)
+
+    remaining = attempts - 11
+    with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
+        futures = [pool.submit(one_login, wrong_payload) for _ in range(remaining)]
+        for fut in concurrent.futures.as_completed(futures):
+            record(fut.result())
 
     duration_s = round(time.monotonic() - started, 2)
     blocked_429 = status_counts.get("429", 0)
     blocked_pct = round(100.0 * blocked_429 / attempts, 2)
     server_errors_5xx = sum(cnt for code, cnt in status_counts.items() if code.isdigit() and int(code) >= 500)
 
-    passed = (
-        server_errors_5xx == 0
-        and transport_errors == 0
+    first_10_all_401 = all(code == 401 for code in first_10_statuses)
+    any_error = server_errors_5xx > 0 or transport_errors > 0 or reg_5xx > 0 or reg_transport_errors > 0
+
+    if any_error:
+        verdict = "ERROR"
+    elif (
+        first_10_all_401
         and attempt_11_status == 429
         and (blocked_429 * 100 >= 99 * attempts)
-    )
+        and duration_s <= 60.0
+        and reg_blocked_429 > 0
+    ):
+        verdict = "PASS"
+    elif (
+        first_10_all_401
+        and (
+            attempt_11_status == 401
+            or (blocked_429 * 100 < 99 * attempts)
+            or reg_blocked_429 == 0
+        )
+    ):
+        verdict = "FAIL"
+    else:
+        verdict = "ERROR"
+
     evidence = (
-        f"{blocked_429}/{attempts} ({blocked_pct:.1f}%) HTTP 429, "
-        f"attempt 11 -> {attempt_11_status}, 5xx={server_errors_5xx}, "
-        f"transport_errors={transport_errors}, {duration_s:.1f}s"
+        f"login {blocked_429}/{attempts} ({blocked_pct:.1f}%) HTTP 429, "
+        f"1..10={'all 401' if first_10_all_401 else first_10_statuses}, "
+        f"11 -> {attempt_11_status}, register burst {reg_blocked_429}/{mass_register_burst} HTTP 429, "
+        f"5xx={server_errors_5xx + reg_5xx}, {duration_s:.1f}s"
     )
     return _result(
         "S3",
-        passed,
+        verdict,
         evidence,
         {
             "attempts": attempts,
             "workers": workers,
+            "first_10_all_401": first_10_all_401,
+            "attempt_11_status": attempt_11_status,
             "blocked_429": blocked_429,
             "blocked_pct": blocked_pct,
-            "attempt_11_status": attempt_11_status,
-            "first_429_attempt": first_429_attempt,
             "server_errors_5xx": server_errors_5xx,
             "transport_errors": transport_errors,
             "duration_s": duration_s,
             "status_counts": dict(sorted(status_counts.items())),
+            "mass_register_burst": mass_register_burst,
+            "register_blocked_429": reg_blocked_429,
+            "register_5xx": reg_5xx,
+            "register_transport_errors": reg_transport_errors,
+            "register_status_counts": dict(sorted(reg_status_counts.items())),
         },
     )
 
@@ -544,8 +632,9 @@ def run_suite(
         client.close()
 
     ordered_findings = {fid: findings[fid] for fid in DISPLAY_ORDER}
-    passed_count = sum(1 for item in ordered_findings.values() if item["passed"])
-    total_count = len(ordered_findings)
+    passed_count = sum(1 for item in ordered_findings.values() if item["verdict"] == "PASS")
+    failed_count = sum(1 for item in ordered_findings.values() if item["verdict"] == "FAIL")
+    error_count = sum(1 for item in ordered_findings.values() if item["verdict"] == "ERROR")
     return {
         "target": target,
         "base_url": base_url,
@@ -553,43 +642,28 @@ def run_suite(
         "execution_order": list(EXECUTION_ORDER),
         "summary": {
             "passed": passed_count,
-            "failed": total_count - passed_count,
-            "total": total_count,
+            "failed": failed_count,
+            "errors": error_count,
+            "total": len(ordered_findings),
         },
         "findings": ordered_findings,
     }
 
 
 def matches_expectation(report: dict[str, Any], expect: str) -> bool:
-    if expect == "none":
-        return True
     findings = report["findings"]
+    if expect == "none":
+        return all(findings[fid]["verdict"] != "ERROR" for fid in DISPLAY_ORDER)
     if expect == "pass":
-        return all(bool(findings[fid]["passed"]) for fid in DISPLAY_ORDER)
+        return all(findings[fid]["verdict"] == "PASS" for fid in DISPLAY_ORDER)
     if expect == "fail":
-        return all(not bool(findings[fid]["passed"]) for fid in DISPLAY_ORDER)
+        # Must be genuinely exploited (FAIL), never broken/5xx (ERROR).
+        return all(findings[fid]["verdict"] == "FAIL" for fid in DISPLAY_ORDER)
     raise ValueError(f"unsupported expectation: {expect!r}")
 
 
 def _md_escape(text: str) -> str:
     return text.replace("|", "\\|").replace("\n", " ")
-
-
-def render_single_markdown(report: dict[str, Any]) -> str:
-    target = report.get("target", "target")
-    lines = [
-        f"## Security attack results ({target})",
-        "",
-        "| ID | Finding | Verdict | Evidence |",
-        "| --- | --- | --- | --- |",
-    ]
-    for fid in DISPLAY_ORDER:
-        item = report["findings"][fid]
-        lines.append(
-            f"| {fid} | {_md_escape(item['title'])} | **{item['verdict']}** | {_md_escape(item['evidence'])} |"
-        )
-    lines.append("")
-    return "\n".join(lines)
 
 
 def render_comparison_markdown(baseline: dict[str, Any], phase2: dict[str, Any]) -> str:
@@ -632,10 +706,10 @@ def main(argv: list[str] | None = None) -> int:
         "--expect",
         choices=("pass", "fail", "none"),
         default="none",
-        help="Expected verdict for all four findings (exit 0 iff matched)",
+        help="Expected verdict for all four findings (exit 0 iff matched with zero ERROR verdicts)",
     )
     parser.add_argument("--out", help="Write JSON report to this path")
-    parser.add_argument("--markdown-out", help="Write Markdown table to this path")
+    parser.add_argument("--markdown-out", help="Write comparison Markdown table to this path (with --compare)")
     parser.add_argument(
         "--compare",
         nargs=2,
@@ -643,7 +717,7 @@ def main(argv: list[str] | None = None) -> int:
         help="Compare two saved JSON reports and output a combined before/after Markdown table",
     )
     parser.add_argument("--s3-workers", type=int, default=8, help="Concurrent workers for S3 attempts 12..N (default: 8)")
-    parser.add_argument("--s3-attempts", type=int, default=1000, help="Total failed login attempts for S3 (default: 1000)")
+    parser.add_argument("--s3-attempts", type=int, default=1000, help="Total failed login attempts for S3 (default: 1000, min: 1000)")
     parser.add_argument("--timeout", type=float, default=30.0, help="Per-request HTTP timeout in seconds (default: 30)")
     args = parser.parse_args(argv)
 
@@ -667,18 +741,15 @@ def main(argv: list[str] | None = None) -> int:
     if args.out:
         _write_file(args.out, json.dumps(report, indent=2) + "\n")
 
-    markdown = render_single_markdown(report)
-    if args.markdown_out:
-        _write_file(args.markdown_out, markdown)
-
     for fid in DISPLAY_ORDER:
         item = report["findings"][fid]
         print(f"[{item['verdict']}] {fid} ({item['title']}): {item['evidence']}")
 
     if not matches_expectation(report, args.expect):
+        s = report["summary"]
         print(
             f"Expectation --expect {args.expect} failed: "
-            f"{report['summary']['passed']}/{report['summary']['total']} passed.",
+            f"passed={s['passed']}, failed={s['failed']}, errors={s['errors']} (total={s['total']}).",
             file=sys.stderr,
         )
         return 1
