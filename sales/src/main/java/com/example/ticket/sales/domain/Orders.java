@@ -28,4 +28,44 @@ public interface Orders {
 	 * status changes only after grace. Reads never write.
 	 */
 	Optional<Order> find(long customerId, long orderId);
+
+	/**
+	 * Commits the Order's payment row unless it exists, while the Order is Pending within its Hold and its Event
+	 * is On Sale and not started.
+	 *
+	 * @return true when the charge may go ahead (a payment row of this Pending Order is not voided), false when the
+	 *         Order is already Paid
+	 * @throws NotFoundException when the Customer has no such Order
+	 * @throws OrderNotPendingException when the Order cannot be paid
+	 */
+	boolean startPayment(long customerId, long orderId);
+
+	/**
+	 * After the capture, in one transaction, every step conditional: the Order becomes Paid (Pending, within grace,
+	 * Event On Sale), its Seats sold, its Tickets issued, its payment Captured.
+	 *
+	 * @return true when the Order is Paid, by this call or by a parallel one with the same charge; false when it
+	 *         cannot become Paid and the charge must be voided
+	 */
+	boolean completePayment(long orderId);
+
+	/** Records that the provider voided the Order's charge. */
+	void paymentVoided(long orderId);
+
+	/**
+	 * The orphan-charge voider of #23, one pass: voids, through {@code provider}, the unvoided payments whose Order
+	 * is not Paid and is past its Hold and grace, skipping those another instance holds.
+	 *
+	 * @return how many it voided
+	 */
+	int voidOrphanCharges(PaymentProvider provider);
+
+	/**
+	 * The Customer gives up their Pending Order within its Hold; its Seats are free again.
+	 *
+	 * @throws NotFoundException when the Customer has no such Order
+	 * @throws OrderRejectedException when a payment row exists
+	 * @throws OrderNotPendingException when the Order is not Pending or its Hold has lapsed
+	 */
+	void cancel(long customerId, long orderId);
 }

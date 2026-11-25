@@ -19,9 +19,12 @@ import org.springframework.transaction.support.TransactionTemplate;
 import com.example.ticket.events.OrderStateChanged;
 import com.example.ticket.sales.domain.NotFoundException;
 import com.example.ticket.sales.domain.Order;
+import com.example.ticket.sales.domain.OrderNotPendingException;
 import com.example.ticket.sales.domain.OrderRejectedException;
 import com.example.ticket.sales.domain.OrderStatus;
 import com.example.ticket.sales.domain.Orders;
+import com.example.ticket.sales.domain.PaymentProvider;
+import com.example.ticket.sales.domain.PaymentUnavailableException;
 import com.example.ticket.sales.domain.PendingOrderExistsException;
 
 @Repository
@@ -121,7 +124,7 @@ class JdbcOrders implements Orders {
 		publish(change(eventId, created.id(), customerId, OrderStateChanged.Status.PENDING, locked,
 				created.createdAt(), claimedUntil));
 		return new Order(created.id(), customerId, eventId, event.name(), OrderStatus.PENDING, seatIds, created.expiresAt(),
-				created.createdAt());
+				created.createdAt(), null);
 	}
 
 	/**
@@ -167,15 +170,164 @@ class JdbcOrders implements Orders {
 		return jdbc.sql("""
 				SELECT o.id, o.event_id, e.name, o.expires_at, o.created_at,
 				       CASE WHEN o.status = 'PENDING' AND o.expires_at <= now() THEN 'EXPIRED' ELSE o.status END AS status,
-				       ARRAY(SELECT s.id FROM seats s WHERE s.order_id = o.id ORDER BY s.id) AS seat_ids
+				       ARRAY(SELECT s.id FROM seats s WHERE s.order_id = o.id ORDER BY s.id) AS seat_ids,
+				       p.updated_at AS paid_at
 				FROM orders o JOIN events e ON e.id = o.event_id
+				LEFT JOIN payments p ON p.order_id = o.id AND o.status = 'PAID'
 				WHERE o.id = :order AND o.customer_id = :customer""")
 			.param("order", orderId)
 			.param("customer", customerId)
 			.query((rs, n) -> new Order(rs.getLong("id"), customerId, rs.getLong("event_id"), rs.getString("name"),
 					OrderStatus.valueOf(rs.getString("status")), List.of((Long[]) rs.getArray("seat_ids").getArray()),
-					instant(rs, "expires_at"), instant(rs, "created_at")))
+					instant(rs, "expires_at"), instant(rs, "created_at"),
+					rs.getObject("paid_at", OffsetDateTime.class) == null ? null : instant(rs, "paid_at")))
 			.optional();
+	}
+
+	@Override
+	public boolean startPayment(long customerId, long orderId) {
+		return tx.execute(s -> {
+			jdbc.sql("SET LOCAL lock_timeout = '200ms'").update();
+			jdbc.sql("""
+					INSERT INTO payments (order_id, status)
+					SELECT o.id, 'STARTED' FROM orders o JOIN events e ON e.id = o.event_id
+					WHERE o.id = :order AND o.customer_id = :customer AND o.status = 'PENDING' AND now() < o.expires_at
+					  AND e.status = 'ON_SALE' AND now() < e.starts_at
+					ON CONFLICT DO NOTHING""")
+				.param("order", orderId)
+				.param("customer", customerId)
+				.update();
+			var state = jdbc.sql("""
+					SELECT o.status, p.status AS payment FROM orders o LEFT JOIN payments p ON p.order_id = o.id
+					WHERE o.id = :order AND o.customer_id = :customer""")
+				.param("order", orderId)
+				.param("customer", customerId)
+				.query((rs, n) -> new PaymentState(rs.getString("status"), rs.getString("payment")))
+				.optional()
+				.orElseThrow(() -> new NotFoundException("no such order"));
+			if (state.order().equals("PAID")) {
+				return false;
+			}
+			if (state.order().equals("PENDING") && state.payment() != null && !state.payment().equals("VOIDED")) {
+				return true; // this call's row, or a parallel or earlier pay's: the same key charges once
+			}
+			throw new OrderNotPendingException("the order is not pending or its hold has lapsed");
+		});
+	}
+
+	@Override
+	public boolean completePayment(long orderId) {
+		return tx.execute(s -> {
+			jdbc.sql("SET LOCAL lock_timeout = '200ms'").update();
+			var paid = jdbc.sql("""
+					UPDATE orders o SET status = 'PAID' FROM events e
+					WHERE o.id = :order AND e.id = o.event_id AND o.status = 'PENDING'
+					  AND now() < o.expires_at + make_interval(secs => :grace) AND e.status = 'ON_SALE'
+					RETURNING o.event_id, o.customer_id, o.seat_count, now() AS at""")
+				.param("order", orderId)
+				.param("grace", grace.toSeconds())
+				.query((rs, n) -> new Paid(rs.getLong("event_id"), rs.getLong("customer_id"), rs.getInt("seat_count"),
+						instant(rs, "at")))
+				.optional();
+			if (paid.isEmpty()) {
+				// a parallel pay of the same key made it Paid: nothing to void
+				return jdbc.sql("SELECT status = 'PAID' FROM orders WHERE id = :order").param("order", orderId)
+					.query(Boolean.class).single();
+			}
+			List<Long> sold = jdbc.sql("""
+					UPDATE seats SET claimed_until = 'infinity'
+					WHERE order_id = :order AND claimed_until > now() RETURNING id""")
+				.param("order", orderId)
+				.query(Long.class)
+				.list();
+			int issued = sold.size() < paid.get().seatCount() ? 0 : jdbc.sql("""
+					INSERT INTO tickets (order_id, seat_id) SELECT :order, unnest(:seats)
+					ON CONFLICT (seat_id) WHERE status = 'VALID' DO NOTHING""")
+				.param("order", orderId)
+				.param("seats", sold.toArray(Long[]::new))
+				.update();
+			int captured = issued < paid.get().seatCount() ? 0 : jdbc.sql("""
+					UPDATE payments SET status = 'CAPTURED', updated_at = now()
+					WHERE order_id = :order AND status IN ('STARTED', 'CAPTURED')""")
+				.param("order", orderId)
+				.update();
+			if (captured == 0) {
+				s.setRollbackOnly();
+				return false;
+			}
+			publish(change(paid.get().eventId(), orderId, paid.get().customerId(), OrderStateChanged.Status.PAID,
+					sold.stream().sorted().toList(), paid.get().at(), null));
+			return true;
+		});
+	}
+
+	@Override
+	public void paymentVoided(long orderId) {
+		jdbc.sql("UPDATE payments SET status = 'VOIDED', updated_at = now() WHERE order_id = :order AND status <> 'VOIDED'")
+			.param("order", orderId)
+			.update();
+	}
+
+	/**
+	 * Locks the Order with its payment, so a Paid transaction committed after this scan is seen (the Order is
+	 * re-checked) and one under way is skipped. The provider is called with the rows locked: a failure stops the
+	 * pass, and the next one retries what is left.
+	 */
+	@Override
+	public int voidOrphanCharges(PaymentProvider provider) {
+		return tx.execute(s -> {
+			jdbc.sql("SET LOCAL lock_timeout = '200ms'").update();
+			List<Long> orphans = jdbc.sql("""
+					SELECT p.order_id FROM payments p JOIN orders o ON o.id = p.order_id
+					WHERE p.status IN ('STARTED', 'CAPTURED') AND o.status <> 'PAID'
+					  AND o.expires_at + make_interval(secs => :grace) <= now()
+					ORDER BY p.order_id LIMIT 100 FOR UPDATE OF p, o SKIP LOCKED""")
+				.param("grace", grace.toSeconds())
+				.query(Long.class)
+				.list();
+			List<Long> voided = new java.util.ArrayList<>();
+			try {
+				for (long order : orphans) {
+					provider.voidCharge(order);
+					voided.add(order);
+				}
+			}
+			catch (PaymentUnavailableException e) {
+				// the rest stay unvoided for the next pass
+			}
+			jdbc.sql("UPDATE payments SET status = 'VOIDED', updated_at = now() WHERE order_id = ANY(:ids)")
+				.param("ids", voided.toArray(Long[]::new))
+				.update();
+			return voided.size();
+		});
+	}
+
+	@Override
+	public void cancel(long customerId, long orderId) {
+		tx.executeWithoutResult(s -> {
+			jdbc.sql("SET LOCAL lock_timeout = '200ms'").update();
+			int cancelled = end(OrderStatus.CANCELLED, """
+					id = :order AND customer_id = :customer AND now() < expires_at
+					AND NOT EXISTS (SELECT 1 FROM payments WHERE order_id = :order)""",
+					Map.of("order", orderId, "customer", customerId));
+			if (cancelled == 0) {
+				throw rejectCancel(customerId, orderId);
+			}
+		});
+	}
+
+	/** Nothing cancelled: no such Order (404), a payment row exists (409), or not Pending within its Hold. */
+	private RuntimeException rejectCancel(long customerId, long orderId) {
+		return jdbc.sql("""
+				SELECT EXISTS (SELECT 1 FROM payments WHERE order_id = :order) FROM orders
+				WHERE id = :order AND customer_id = :customer""")
+			.param("order", orderId)
+			.param("customer", customerId)
+			.query(Boolean.class)
+			.optional()
+			.<RuntimeException>map(paying -> paying ? new OrderRejectedException("payment already started")
+					: new OrderNotPendingException("the order is not pending or its hold has lapsed"))
+			.orElseGet(() -> new NotFoundException("no such order"));
 	}
 
 	/**
@@ -250,6 +402,12 @@ class JdbcOrders implements Orders {
 
 	private static Instant instant(java.sql.ResultSet rs, String column) throws java.sql.SQLException {
 		return rs.getObject(column, OffsetDateTime.class).toInstant();
+	}
+
+	private record PaymentState(String order, String payment) {
+	}
+
+	private record Paid(long eventId, long customerId, int seatCount, Instant at) {
 	}
 
 	private record EventRow(String name, boolean withinCap) {

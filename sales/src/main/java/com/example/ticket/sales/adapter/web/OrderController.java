@@ -12,6 +12,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -23,9 +24,12 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.example.ticket.sales.domain.NotFoundException;
 import com.example.ticket.sales.domain.Order;
+import com.example.ticket.sales.domain.OrderNotPendingException;
 import com.example.ticket.sales.domain.OrderRejectedException;
 import com.example.ticket.sales.domain.OrderStatus;
 import com.example.ticket.sales.domain.Orders;
+import com.example.ticket.sales.domain.PayOrder;
+import com.example.ticket.sales.domain.PaymentUnavailableException;
 import com.example.ticket.sales.domain.PendingOrderExistsException;
 import com.example.ticket.sales.domain.PlaceOrder;
 
@@ -38,10 +42,12 @@ import jakarta.validation.constraints.NotNull;
 class OrderController {
 
 	private final PlaceOrder placeOrder;
+	private final PayOrder payOrder;
 	private final Orders orders;
 
-	OrderController(PlaceOrder placeOrder, Orders orders) {
+	OrderController(PlaceOrder placeOrder, PayOrder payOrder, Orders orders) {
 		this.placeOrder = placeOrder;
+		this.payOrder = payOrder;
 		this.orders = orders;
 	}
 
@@ -56,6 +62,28 @@ class OrderController {
 	OrderResponse read(@AuthenticationPrincipal Jwt token, @PathVariable long orderId) {
 		return orders.find(Long.parseLong(token.getSubject()), orderId).map(OrderResponse::from)
 			.orElseThrow(() -> new NotFoundException("no such order"));
+	}
+
+	/** Idempotent: parallel and repeated calls charge once and all answer the Paid Order. */
+	@PostMapping("/{orderId}/pay")
+	OrderResponse pay(@AuthenticationPrincipal Jwt token, @PathVariable long orderId) {
+		return OrderResponse.from(payOrder.pay(Long.parseLong(token.getSubject()), orderId));
+	}
+
+	@DeleteMapping("/{orderId}")
+	@ResponseStatus(HttpStatus.NO_CONTENT)
+	void cancel(@AuthenticationPrincipal Jwt token, @PathVariable long orderId) {
+		orders.cancel(Long.parseLong(token.getSubject()), orderId);
+	}
+
+	@ExceptionHandler(OrderNotPendingException.class)
+	ProblemDetail notPending(OrderNotPendingException e) {
+		return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, e.getMessage());
+	}
+
+	@ExceptionHandler(PaymentUnavailableException.class)
+	ProblemDetail paymentUnavailable(PaymentUnavailableException e) {
+		return ProblemDetail.forStatusAndDetail(HttpStatus.SERVICE_UNAVAILABLE, e.getMessage());
 	}
 
 	@ExceptionHandler(OrderRejectedException.class)
@@ -92,15 +120,15 @@ class OrderController {
 	record CreateOrderRequest(@NotNull Long eventId, @NotEmpty List<@NotNull Long> seatIds) {
 	}
 
-	// ponytail: totalAmount, paidAt and the items' id, zoneName, rowLabel, seatNumber and unitPrice are
-	// left out until Seat zones and prices exist ("expire orders with sweeper and add event admin api",
-	// #29) and Paid exists ("pay orders via payment-stub", #28); the contract marks no field required.
+	// ponytail: totalAmount and the items' id, zoneName, rowLabel, seatNumber and unitPrice are left out
+	// until Seat zones and prices exist ("expire orders with sweeper and add event admin api", #29); the
+	// contract marks no field required.
 	record OrderResponse(long id, String orderCode, long eventId, String eventName, OrderStatus status, Instant expiresAt,
-			Instant createdAt, List<Item> items) {
+			Instant createdAt, Instant paidAt, List<Item> items) {
 
 		static OrderResponse from(Order o) {
 			return new OrderResponse(o.id(), orderCode(o), o.eventId(), o.eventName(), o.status(), o.expiresAt(),
-					o.createdAt(), o.seatIds().stream().map(Item::new).toList());
+					o.createdAt(), o.paidAt(), o.seatIds().stream().map(Item::new).toList());
 		}
 
 		/** The baseline's TKR-yyyyMMdd-XXXXXX shape, derived from the id so it needs no column. */
