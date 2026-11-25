@@ -78,7 +78,7 @@ class JdbcOrders implements Orders {
 			.param("event", eventId)
 			.param("grace", grace.toSeconds())
 			.query((rs, n) -> change(eventId, rs.getLong("id"), customerId, OrderStateChanged.Status.EXPIRED,
-					List.of((Long[]) rs.getArray("seat_ids").getArray()), rs.getObject("at", OffsetDateTime.class).toInstant()))
+					List.of((Long[]) rs.getArray("seat_ids").getArray()), rs.getObject("at", OffsetDateTime.class).toInstant(), null))
 			.list()
 			.forEach(this::publish);
 
@@ -122,13 +122,14 @@ class JdbcOrders implements Orders {
 		if (locked.size() < seatIds.size()) {
 			throw rejectClaim(eventId, seatIds);
 		}
+		Instant claimedUntil = created.expiresAt().plus(grace);
 		jdbc.sql("UPDATE seats SET order_id = :order, claimed_until = :until WHERE id = ANY(:ids)")
 			.param("order", created.id())
-			.param("until", created.expiresAt().plus(grace).atOffset(ZoneOffset.UTC))
+			.param("until", claimedUntil.atOffset(ZoneOffset.UTC))
 			.param("ids", locked.toArray(Long[]::new))
 			.update();
 		publish(change(eventId, created.id(), customerId, OrderStateChanged.Status.PENDING, locked,
-				created.createdAt()));
+				created.createdAt(), claimedUntil));
 		return new Order(created.id(), customerId, eventId, event.name(), OrderStatus.PENDING, seatIds, created.expiresAt(),
 				created.createdAt());
 	}
@@ -170,9 +171,9 @@ class JdbcOrders implements Orders {
 	}
 
 	private OrderStateChanged change(long eventId, long orderId, long customerId, OrderStateChanged.Status status,
-			List<Long> seatIds, Instant at) {
+			List<Long> seatIds, Instant at, Instant claimedUntil) {
 		long version = jdbc.sql("SELECT nextval(pg_get_serial_sequence('outbox', 'id'))").query(Long.class).single();
-		return new OrderStateChanged(eventId, version, orderId, customerId, status, seatIds, at);
+		return new OrderStateChanged(eventId, version, orderId, customerId, status, seatIds, at, claimedUntil);
 	}
 
 	private static Instant instant(java.sql.ResultSet rs, String column) throws java.sql.SQLException {

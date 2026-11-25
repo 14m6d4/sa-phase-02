@@ -154,6 +154,7 @@ class PlaceOrderTest {
 			assertThat(change.customerId()).isEqualTo(1);
 			assertThat(change.status()).isEqualTo(OrderStateChanged.Status.PENDING);
 			assertThat(change.seatIds()).containsExactlyInAnyOrder(seatA, seatB);
+			assertThat(change.claimedUntil()).isEqualTo(claimedUntil(seatA));
 		});
 	}
 
@@ -167,6 +168,7 @@ class PlaceOrderTest {
 				org.assertj.core.groups.Tuple.tuple(first, OrderStateChanged.Status.PENDING, java.util.List.of(seatA)),
 				org.assertj.core.groups.Tuple.tuple(first, OrderStateChanged.Status.EXPIRED, java.util.List.of(seatA)),
 				org.assertj.core.groups.Tuple.tuple(second, OrderStateChanged.Status.PENDING, java.util.List.of(seatB)));
+		assertThat(outbox().get(1).claimedUntil()).isNull();
 	}
 
 	@Test
@@ -211,6 +213,11 @@ class PlaceOrderTest {
 		jdbc.sql("""
 				UPDATE seats SET claimed_until = (SELECT expires_at FROM orders WHERE id = :o) + interval '30 seconds'
 				WHERE order_id = :o""").param("o", orderId).update();
+	}
+
+	private java.time.Instant claimedUntil(long seatId) {
+		return jdbc.sql("SELECT claimed_until FROM seats WHERE id = :s").param("s", seatId)
+			.query(java.time.OffsetDateTime.class).single().toInstant();
 	}
 
 	private String statusOf(long orderId) {
