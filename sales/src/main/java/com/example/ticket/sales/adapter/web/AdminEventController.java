@@ -39,7 +39,7 @@ class AdminEventController {
 	@PostMapping
 	@ResponseStatus(HttpStatus.CREATED)
 	EventResponse create(@Valid @RequestBody CreateEventRequest r) {
-		return EventResponse.from(events.create(r.name(), r.startsAt(), r.maxSeatsPerUser() == null ? 4 : r.maxSeatsPerUser(),
+		return EventResponse.from(events.create(r.name(), r.startsAt(), r.maxSeatsPerUser() == null ? 2 : r.maxSeatsPerUser(),
 				r.holdDurationMinutes() == null ? 10 : r.holdDurationMinutes(), Boolean.TRUE.equals(r.gated()), r.totalSeats()));
 	}
 

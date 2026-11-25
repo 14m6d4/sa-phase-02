@@ -110,7 +110,7 @@ class AdminEventTest {
 			.contentType(MediaType.APPLICATION_JSON).content(newEvent(seats)).exchange();
 		var body = assertThat(result).hasStatus(201).bodyJson();
 		body.extractingPath("$.status").isEqualTo("UPCOMING");
-		body.extractingPath("$.maxSeatsPerUser").isEqualTo(4);
+		body.extractingPath("$.maxSeatsPerUser").isEqualTo(2);
 		body.extractingPath("$.holdDurationMinutes").isEqualTo(10);
 		return Long.parseLong(com.jayway.jsonpath.JsonPath.read(new String(result.getResponse().getContentAsByteArray(), java.nio.charset.StandardCharsets.UTF_8), "$.id").toString());
 	}

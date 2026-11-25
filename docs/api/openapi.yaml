@@ -531,7 +531,7 @@ components:
         startsAt: { type: string, format: date-time }
         endsAt: { type: string, format: date-time }
         totalSeats: { type: integer }
-        maxSeatsPerUser: { type: integer, default: 4 }
+        maxSeatsPerUser: { type: integer, default: 2, description: The Seat Cap }
         holdDurationMinutes: { type: integer, default: 10 }
         gated: { type: boolean, default: false }
 
