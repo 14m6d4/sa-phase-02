@@ -45,8 +45,8 @@ class SigningKeysTest {
 		RSAKey key2 = new RSAKeyGenerator(2048).keyID("k2").generate();
 		String jwksJson = new JWKSet(List.of(key1, key2)).toString(false);
 
-		SigningKeys loadedA = SigningKeys.load(jwksJson, "", "k2", "");
-		SigningKeys loadedB = SigningKeys.load(jwksJson, "", "k2", "");
+		SigningKeys loadedA = SigningKeys.load(SigningKeys.Config.inline(jwksJson, "k2"));
+		SigningKeys loadedB = SigningKeys.load(SigningKeys.Config.inline(jwksJson, "k2"));
 
 		assertThat(loadedA.activeKey().getKeyID()).isEqualTo("k2");
 		assertThat(loadedB.activeKey().getKeyID()).isEqualTo("k2");
@@ -63,12 +63,12 @@ class SigningKeysTest {
 	void createsKeyFileOnceAndPersistsAcrossRestartsAndReadOnlyMounts() throws Exception {
 		Path keyFile = tempDir.resolve("nested/jwks.json");
 
-		SigningKeys first = SigningKeys.load("", keyFile.toString(), "", "");
+		SigningKeys first = SigningKeys.load(SigningKeys.Config.file(keyFile));
 		assertThat(keyFile).exists();
 		assertThat(Files.getPosixFilePermissions(keyFile))
 			.containsExactlyInAnyOrder(PosixFilePermission.OWNER_READ, PosixFilePermission.OWNER_WRITE);
 
-		SigningKeys restarted = SigningKeys.load("", keyFile.toString(), "", "");
+		SigningKeys restarted = SigningKeys.load(SigningKeys.Config.file(keyFile));
 		assertThat(restarted.activeKey().getKeyID()).isEqualTo(first.activeKey().getKeyID());
 		assertThat(restarted.activeKey().getModulus()).isEqualTo(first.activeKey().getModulus());
 
@@ -80,8 +80,14 @@ class SigningKeysTest {
 		Files.writeString(roFile, new JWKSet(secretKey).toString(false), StandardCharsets.UTF_8);
 		Files.setPosixFilePermissions(roDir, Set.of(PosixFilePermission.OWNER_READ, PosixFilePermission.OWNER_EXECUTE));
 		try {
-			SigningKeys fromRo = SigningKeys.load("", roFile.toString(), "", "");
+			SigningKeys fromRo = SigningKeys.load(SigningKeys.Config.file(roFile));
 			assertThat(fromRo.activeKey().getKeyID()).isEqualTo(secretKey.getKeyID());
+
+			// Missing key file inside a read-only mount fails clearly without trying to create a .lock file
+			Path missingInRo = roDir.resolve("missing.json");
+			assertThatThrownBy(() -> SigningKeys.load(SigningKeys.Config.file(missingInRo)))
+				.isInstanceOf(IllegalStateException.class)
+				.hasMessageContaining("not writable");
 		}
 		finally {
 			Files.setPosixFilePermissions(roDir,
@@ -95,7 +101,8 @@ class SigningKeysTest {
 		RSAKey inlineKey = new RSAKeyGenerator(2048).keyID("inline-1").generate();
 		Path unusedFile = tempDir.resolve("unused/jwks.json");
 
-		SigningKeys loaded = SigningKeys.load(new JWKSet(inlineKey).toString(false), unusedFile.toString(), "", "");
+		SigningKeys loaded = SigningKeys.load(
+				new SigningKeys.Config(new JWKSet(inlineKey).toString(false), unusedFile.toString(), ""));
 
 		assertThat(loaded.activeKey().getKeyID()).isEqualTo("inline-1");
 		assertThat(unusedFile).doesNotExist();
@@ -114,7 +121,7 @@ class SigningKeysTest {
 				futures.add(pool.submit(() -> {
 					ready.countDown();
 					start.await();
-					return SigningKeys.load("", sharedFile.toString(), "", "");
+					return SigningKeys.load(SigningKeys.Config.file(sharedFile));
 				}));
 			}
 			ready.await();
@@ -146,15 +153,14 @@ class SigningKeysTest {
 	}
 
 	@Test
-	void mergesPreviousPublicJwksAndStripsPrivateMaterialAndDeduplicatesIdempotently() throws Exception {
+	void rotatedKeySetWithOnePrivateAndOnePreviousPublicKeyNeedsNoActiveKeyId() throws Exception {
 		RSAKey active = new RSAKeyGenerator(2048).keyID("active-1").generate();
 		RSAKey previous = new RSAKeyGenerator(2048).keyID("prev-1").generate();
 
-		// Even if previous-public-jwks contains private parameters or repeats active's public key, only public keys
-		// are published and duplicates with matching public material are deduplicated cleanly.
-		String previousJson = new JWKSet(List.of(previous, active.toPublicJWK())).toString(false);
-		SigningKeys loaded = SigningKeys.load(new JWKSet(active).toString(false), "", "", previousJson);
+		String rotatedJson = new JWKSet(List.of(active, previous.toPublicJWK())).toString(false);
+		SigningKeys loaded = SigningKeys.load(SigningKeys.Config.inline(rotatedJson, ""));
 
+		assertThat(loaded.activeKey().getKeyID()).isEqualTo("active-1");
 		assertThat(loaded.publicKeySet().getKeys()).extracting(JWK::getKeyID).containsExactly("active-1", "prev-1");
 		assertThat(loaded.publicKeySet().getKeys()).allSatisfy(k -> assertThat(k.isPrivate()).isFalse());
 		assertThat(loaded.verifiers()).containsOnlyKeys("active-1", "prev-1");
@@ -169,41 +175,44 @@ class SigningKeysTest {
 		OctetSequenceKey symmetric = new OctetSequenceKeyGenerator(256).keyID("sym-1").generate();
 		RSAKey k1 = new RSAKeyGenerator(2048).keyID("dup").generate();
 		RSAKey k1Conflict = new RSAKeyGenerator(2048).keyID("dup").generate();
+		RSAKey k2 = new RSAKeyGenerator(2048).keyID("k2").generate();
 
-		assertThatThrownBy(() -> SigningKeys.load("{not json", "", "", ""))
+		assertThatThrownBy(() -> SigningKeys.load(SigningKeys.Config.inline("{not json", "")))
 			.isInstanceOf(IllegalArgumentException.class);
-		assertThatThrownBy(() -> SigningKeys.load(new JWKSet(publicOnly).toString(), "", "", ""))
+		assertThatThrownBy(() -> SigningKeys.load(SigningKeys.Config.inline(new JWKSet(publicOnly).toString(), "")))
 			.isInstanceOf(IllegalArgumentException.class)
 			.hasMessageContaining("private RSA key");
-		assertThatThrownBy(() -> SigningKeys.load(new JWKSet(missingKid).toString(false), "", "", ""))
+		assertThatThrownBy(() -> SigningKeys.load(SigningKeys.Config.inline(new JWKSet(missingKid).toString(false), "")))
 			.isInstanceOf(IllegalArgumentException.class)
 			.hasMessageContaining("kid");
-		assertThatThrownBy(() -> SigningKeys.load(new JWKSet(encKey).toString(false), "", "", ""))
+		assertThatThrownBy(() -> SigningKeys.load(SigningKeys.Config.inline(new JWKSet(encKey).toString(false), "")))
 			.isInstanceOf(IllegalArgumentException.class)
 			.hasMessageContaining("key use");
-		assertThatThrownBy(() -> SigningKeys.load(new JWKSet(wrongAlg).toString(false), "", "", ""))
+		assertThatThrownBy(() -> SigningKeys.load(SigningKeys.Config.inline(new JWKSet(wrongAlg).toString(false), "")))
 			.isInstanceOf(IllegalArgumentException.class)
 			.hasMessageContaining("algorithm");
-		assertThatThrownBy(() -> SigningKeys.load(new JWKSet(symmetric).toString(false), "", "", ""))
+		assertThatThrownBy(() -> SigningKeys.load(SigningKeys.Config.inline(new JWKSet(symmetric).toString(false), "")))
 			.isInstanceOf(IllegalArgumentException.class)
 			.hasMessageContaining("Only RSA keys");
-		assertThatThrownBy(() -> SigningKeys.load(new JWKSet(k1).toString(false), "", "missing", ""))
+		assertThatThrownBy(() -> SigningKeys.load(SigningKeys.Config.inline(new JWKSet(k1).toString(false), "missing")))
 			.isInstanceOf(IllegalArgumentException.class)
 			.hasMessageContaining("Active signing key id not found");
-		assertThatThrownBy(() -> SigningKeys.load(new JWKSet(List.of(k1, publicOnly)).toString(false), "", "pub-1", ""))
+		assertThatThrownBy(() -> SigningKeys.load(
+				SigningKeys.Config.inline(new JWKSet(List.of(k1, publicOnly)).toString(false), "pub-1")))
 			.isInstanceOf(IllegalArgumentException.class)
 			.hasMessageContaining("private key material");
-		assertThatThrownBy(() -> SigningKeys.load(new JWKSet(List.of(k1, k1Conflict)).toString(false), "", "", ""))
+		assertThatThrownBy(() -> SigningKeys.load(
+				SigningKeys.Config.inline(new JWKSet(List.of(k1, k1Conflict)).toString(false), "")))
 			.isInstanceOf(IllegalArgumentException.class)
 			.hasMessageContaining("Duplicate key id");
 		assertThatThrownBy(() -> SigningKeys.load(
-				new JWKSet(k1).toString(false), "", "", new JWKSet(k1Conflict.toPublicJWK()).toString()))
+				SigningKeys.Config.inline(new JWKSet(List.of(k1, k2)).toString(false), "")))
 			.isInstanceOf(IllegalArgumentException.class)
-			.hasMessageContaining("Conflicting key material");
-		assertThatThrownBy(() -> SigningKeys.load("", "", "orphan-kid", ""))
+			.hasMessageContaining("multiple private RSA keys");
+		assertThatThrownBy(() -> SigningKeys.load(new SigningKeys.Config("", "", "orphan-kid")))
 			.isInstanceOf(IllegalArgumentException.class)
 			.hasMessageContaining("active-key-id");
-		assertThatThrownBy(() -> SigningKeys.load("", tempDir.toString(), "", ""))
+		assertThatThrownBy(() -> SigningKeys.load(SigningKeys.Config.file(tempDir)))
 			.isInstanceOf(IllegalArgumentException.class)
 			.hasMessageContaining("directory");
 	}

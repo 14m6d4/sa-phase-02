@@ -5,9 +5,7 @@ import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
 import java.nio.channels.FileLock;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.FileAlreadyExistsException;
-import java.nio.file.FileSystemException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
@@ -40,15 +38,13 @@ import com.nimbusds.jose.jwk.gen.RSAKeyGenerator;
  *
  * <p>Supports three modes:
  * <ol>
- *   <li>Explicit inline JWK Set JSON ({@code identity.signing.jwks}, highest precedence), which may hold the active
- *       private RSA key plus previous public or private keys for zero-downtime rotation.</li>
+ *   <li>Explicit inline JWK Set JSON ({@code identity.signing.jwks}, highest precedence), holding the active private
+ *       RSA key and any previous public or private keys for zero-downtime key rotation.</li>
  *   <li>Shared JWK Set file ({@code identity.signing.key-file}), read directly when present (compatible with read-only
- *       secret mounts) or initialized once with cross-process locking and atomic link/move on a fresh shared volume so
- *       scaled instances booting concurrently share the exact same key.</li>
+ *       secret mounts) or initialized once with cross-process locking and atomic hard-link publication on a fresh
+ *       shared volume so scaled instances booting concurrently share the exact same key.</li>
  *   <li>Ephemeral 2048-bit RSA key when neither is configured (for local tests).</li>
  * </ol>
- *
- * <p>Additional previous public keys may also be supplied via {@code identity.signing.previous-public-jwks}.
  */
 final class SigningKeys {
 
@@ -59,6 +55,17 @@ final class SigningKeys {
 	private final RSAKey activeKey;
 	private final JWKSet publicKeySet;
 	private final Map<String, RSASSAVerifier> verifiers;
+
+	record Config(String jwks, String keyFile, String activeKeyId) {
+
+		static Config inline(String jwks, String activeKeyId) {
+			return new Config(jwks, "", activeKeyId);
+		}
+
+		static Config file(Path keyFile) {
+			return new Config("", keyFile.toString(), "");
+		}
+	}
 
 	private SigningKeys(RSAKey activeKey, JWKSet publicKeySet, Map<String, RSASSAVerifier> verifiers) {
 		this.activeKey = activeKey;
@@ -71,30 +78,26 @@ final class SigningKeys {
 	}
 
 	static SigningKeys fromKeys(RSAKey activeKey, List<RSAKey> previousKeys) throws JOSEException {
-		List<JWK> primary = new ArrayList<>();
-		primary.add(activeKey);
-		primary.addAll(previousKeys);
-		return build(new JWKSet(primary), activeKey.getKeyID(), null);
+		List<JWK> keys = new ArrayList<>();
+		keys.add(activeKey);
+		keys.addAll(previousKeys);
+		return build(new JWKSet(keys), activeKey.getKeyID());
 	}
 
-	static SigningKeys load(String jwksJson, String keyFile, String activeKeyId, String previousPublicJwksJson)
-			throws JOSEException, IOException {
-		boolean hasJwks = isPresent(jwksJson);
-		boolean hasKeyFile = isPresent(keyFile);
-		boolean hasActiveKeyId = isPresent(activeKeyId);
-		JWKSet previousSet = isPresent(previousPublicJwksJson)
-				? parseJwkSet(previousPublicJwksJson, "identity.signing.previous-public-jwks")
-				: null;
+	static SigningKeys load(Config config) throws JOSEException, IOException {
+		boolean hasJwks = isPresent(config.jwks());
+		boolean hasKeyFile = isPresent(config.keyFile());
+		boolean hasActiveKeyId = isPresent(config.activeKeyId());
 
-		JWKSet primarySet;
+		JWKSet keySet;
 		String sourceDescription;
 		if (hasJwks) {
-			primarySet = parseJwkSet(jwksJson, "identity.signing.jwks");
+			keySet = parseJwkSet(config.jwks(), "identity.signing.jwks");
 			sourceDescription = "inline JWK Set";
 		}
 		else if (hasKeyFile) {
-			Path path = Path.of(keyFile.trim());
-			primarySet = loadOrCreateKeyFile(path);
+			Path path = Path.of(config.keyFile().trim());
+			keySet = loadOrCreateKeyFile(path);
 			sourceDescription = "key file " + path.toAbsolutePath().normalize();
 		}
 		else {
@@ -102,11 +105,11 @@ final class SigningKeys {
 				throw new IllegalArgumentException(
 						"identity.signing.active-key-id requires identity.signing.jwks or identity.signing.key-file");
 			}
-			primarySet = new JWKSet(generateRsaKey());
+			keySet = new JWKSet(generateRsaKey());
 			sourceDescription = "ephemeral key";
 		}
 
-		SigningKeys loaded = build(primarySet, hasActiveKeyId ? activeKeyId.trim() : null, previousSet);
+		SigningKeys loaded = build(keySet, hasActiveKeyId ? config.activeKeyId().trim() : null);
 		log.info("Loaded signing key ring from {} (active kid={}, published keys={})",
 				sourceDescription, loaded.activeKey.getKeyID(), loaded.publicKeySet.getKeys().size());
 		return loaded;
@@ -132,66 +135,36 @@ final class SigningKeys {
 			.generate();
 	}
 
-	private static SigningKeys build(JWKSet primarySet, String activeKeyId, JWKSet previousSet) throws JOSEException {
-		List<RSAKey> primaryKeys = extractValidatedRsaKeys(primarySet, "signing JWK set");
-		if (primaryKeys.isEmpty()) {
+	private static SigningKeys build(JWKSet jwkSet, String activeKeyId) throws JOSEException {
+		Map<String, RSAKey> keysByKid = extractValidatedRsaKeys(jwkSet, "signing JWK set");
+		if (keysByKid.isEmpty()) {
 			throw new IllegalArgumentException("Signing JWK set must contain at least one private RSA key");
 		}
 
-		RSAKey active = selectActiveKey(primaryKeys, activeKeyId);
+		RSAKey active = selectActiveKey(keysByKid, activeKeyId);
 
-		// Preserve active key first in the published JWKS, then remaining primary keys, then previous-public-jwks.
-		Map<String, RSAKey> publicByKid = new LinkedHashMap<>();
-		publicByKid.put(active.getKeyID(), active.toPublicJWK());
-
-		for (RSAKey candidate : primaryKeys) {
-			if (candidate == active) {
-				continue;
-			}
-			String kid = candidate.getKeyID();
-			if (publicByKid.containsKey(kid)) {
-				throw new IllegalArgumentException("Duplicate key id in signing JWK set: " + kid);
-			}
-			publicByKid.put(kid, candidate.toPublicJWK());
-		}
-
-		if (previousSet != null) {
-			for (RSAKey candidate : extractValidatedRsaKeys(previousSet, "identity.signing.previous-public-jwks")) {
-				RSAKey publicCandidate = candidate.toPublicJWK();
-				String kid = publicCandidate.getKeyID();
-				RSAKey existing = publicByKid.get(kid);
-				if (existing != null) {
-					if (!samePublicMaterial(existing, publicCandidate)) {
-						throw new IllegalArgumentException("Conflicting key material for duplicate key id: " + kid);
-					}
-					continue;
-				}
-				publicByKid.put(kid, publicCandidate);
-			}
-		}
-
+		// Publish active key first in the JWKS, followed by any previous verification keys (public material only).
 		Map<String, RSASSAVerifier> verifierMap = new LinkedHashMap<>();
-		List<JWK> published = new ArrayList<>(publicByKid.size());
-		for (Map.Entry<String, RSAKey> entry : publicByKid.entrySet()) {
-			RSAKey publicKey = entry.getValue();
-			published.add(publicKey);
-			verifierMap.put(entry.getKey(), new RSASSAVerifier(publicKey.toRSAPublicKey()));
+		List<JWK> published = new ArrayList<>(keysByKid.size());
+		addPublicVerifier(active.toPublicJWK(), published, verifierMap);
+		for (RSAKey candidate : keysByKid.values()) {
+			if (candidate != active) {
+				addPublicVerifier(candidate.toPublicJWK(), published, verifierMap);
+			}
 		}
 
 		return new SigningKeys(active, new JWKSet(published), Map.copyOf(verifierMap));
 	}
 
-	private static RSAKey selectActiveKey(List<RSAKey> keys, String activeKeyId) {
+	private static void addPublicVerifier(RSAKey publicKey, List<JWK> published,
+			Map<String, RSASSAVerifier> verifierMap) throws JOSEException {
+		published.add(publicKey);
+		verifierMap.put(publicKey.getKeyID(), new RSASSAVerifier(publicKey.toRSAPublicKey()));
+	}
+
+	private static RSAKey selectActiveKey(Map<String, RSAKey> keysByKid, String activeKeyId) {
 		if (activeKeyId != null) {
-			RSAKey matched = null;
-			for (RSAKey key : keys) {
-				if (activeKeyId.equals(key.getKeyID())) {
-					if (matched != null) {
-						throw new IllegalArgumentException("Duplicate key id in signing JWK set: " + activeKeyId);
-					}
-					matched = key;
-				}
-			}
+			RSAKey matched = keysByKid.get(activeKeyId);
 			if (matched == null) {
 				throw new IllegalArgumentException("Active signing key id not found in JWK set: " + activeKeyId);
 			}
@@ -201,16 +174,19 @@ final class SigningKeys {
 			}
 			return matched;
 		}
-		for (RSAKey key : keys) {
-			if (key.isPrivate()) {
-				return key;
-			}
+		List<RSAKey> privateKeys = keysByKid.values().stream().filter(RSAKey::isPrivate).toList();
+		if (privateKeys.isEmpty()) {
+			throw new IllegalArgumentException("Signing JWK set must contain at least one private RSA key");
 		}
-		throw new IllegalArgumentException("Signing JWK set must contain at least one private RSA key");
+		if (privateKeys.size() > 1) {
+			throw new IllegalArgumentException(
+					"Signing JWK set contains multiple private RSA keys; set identity.signing.active-key-id");
+		}
+		return privateKeys.getFirst();
 	}
 
-	private static List<RSAKey> extractValidatedRsaKeys(JWKSet jwkSet, String source) {
-		List<RSAKey> result = new ArrayList<>();
+	private static Map<String, RSAKey> extractValidatedRsaKeys(JWKSet jwkSet, String source) {
+		Map<String, RSAKey> keysByKid = new LinkedHashMap<>();
 		for (JWK jwk : jwkSet.getKeys()) {
 			if (!(jwk instanceof RSAKey rsaKey)) {
 				throw new IllegalArgumentException("Only RSA keys are supported in " + source + ", got: "
@@ -232,13 +208,11 @@ final class SigningKeys {
 				throw new IllegalArgumentException("RSA key in " + source + " for kid " + kid + " must be at least "
 						+ MIN_RSA_KEY_BITS + " bits, got " + rsaKey.size());
 			}
-			result.add(rsaKey);
+			if (keysByKid.putIfAbsent(kid, rsaKey) != null) {
+				throw new IllegalArgumentException("Duplicate key id in " + source + ": " + kid);
+			}
 		}
-		return result;
-	}
-
-	private static boolean samePublicMaterial(RSAKey a, RSAKey b) {
-		return a.getModulus().equals(b.getModulus()) && a.getPublicExponent().equals(b.getPublicExponent());
+		return keysByKid;
 	}
 
 	private static JWKSet loadOrCreateKeyFile(Path path) throws IOException, JOSEException {
@@ -246,13 +220,17 @@ final class SigningKeys {
 		if (Files.isDirectory(normalized)) {
 			throw new IllegalArgumentException("Signing key file path is a directory: " + normalized);
 		}
-		// Fast path: read directly when present so read-only secret mounts need no write access to the directory.
+		// Fast path: read directly when present so read-only secret mounts need no write access.
 		if (Files.exists(normalized)) {
 			return parseJwkSet(Files.readString(normalized, StandardCharsets.UTF_8), "signing key file " + normalized);
 		}
 
 		Path parent = normalized.getParent();
 		if (parent != null) {
+			if (Files.exists(parent) && !Files.isWritable(parent)) {
+				throw new IllegalStateException(
+						"Signing key file does not exist and parent directory is not writable: " + normalized);
+			}
 			Files.createDirectories(parent);
 		}
 
@@ -293,22 +271,16 @@ final class SigningKeys {
 				out.force(true);
 			}
 			try {
+				// Hard link publishes the complete file atomically and never overwrites an existing target.
 				Files.createLink(target, temp);
 			}
 			catch (FileAlreadyExistsException ignored) {
 				// Another instance won the race; caller re-reads target.
 			}
-			catch (UnsupportedOperationException | FileSystemException e) {
-				try {
+			catch (UnsupportedOperationException e) {
+				// Only used on filesystems without hard links, while holding the exclusive FileLock.
+				if (!Files.exists(target)) {
 					Files.move(temp, target, StandardCopyOption.ATOMIC_MOVE);
-				}
-				catch (AtomicMoveNotSupportedException fallback) {
-					try {
-						Files.move(temp, target);
-					}
-					catch (FileAlreadyExistsException ignored) {
-						// Another instance won the race; caller re-reads target.
-					}
 				}
 			}
 		}

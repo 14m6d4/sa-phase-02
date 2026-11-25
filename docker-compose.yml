@@ -54,12 +54,13 @@ services:
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/ticket
       REDIS_HOST: redis
       OTLP_TRACES_ENDPOINT: http://load:4318/v1/traces
-      # Shared signing key across scaled instances and restarts; override with IDENTITY_SIGNING_JWKS
-      # to inject a secret JWK Set (including previous keys for zero-downtime key rotation).
+      # Shared signing key across scaled instances (--scale identity=N) and restarts (#51).
+      # To rotate keys without rejecting live tokens, put [newPrivate, previousPublic] in the JWK Set file
+      # (or pass the full JWK Set via IDENTITY_SIGNING_JWKS, which replaces the file source). For rolling
+      # restarts across scaled replicas, publish the new public key on all replicas before activating it.
       IDENTITY_SIGNING_KEY_FILE: ${IDENTITY_SIGNING_KEY_FILE:-/var/lib/identity/keys/jwks.json}
       IDENTITY_SIGNING_JWKS: ${IDENTITY_SIGNING_JWKS:-}
       IDENTITY_SIGNING_ACTIVE_KEY_ID: ${IDENTITY_SIGNING_ACTIVE_KEY_ID:-}
-      IDENTITY_SIGNING_PREVIOUS_PUBLIC_JWKS: ${IDENTITY_SIGNING_PREVIOUS_PUBLIC_JWKS:-}
     extra_hosts:
       - "load:${LOAD_HOST:-host-gateway}"
     ports:

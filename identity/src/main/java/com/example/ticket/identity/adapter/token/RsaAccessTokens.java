@@ -52,10 +52,9 @@ public class RsaAccessTokens implements TokenIssuer, TokenVerifier {
 			@Value("${identity.issuer}") String issuer,
 			@Value("${identity.signing.jwks:}") String jwksJson,
 			@Value("${identity.signing.key-file:}") String keyFile,
-			@Value("${identity.signing.active-key-id:}") String activeKeyId,
-			@Value("${identity.signing.previous-public-jwks:}") String previousPublicJwksJson)
+			@Value("${identity.signing.active-key-id:}") String activeKeyId)
 			throws JOSEException, IOException {
-		this(SigningKeys.load(jwksJson, keyFile, activeKeyId, previousPublicJwksJson), ttl, issuer);
+		this(SigningKeys.load(new SigningKeys.Config(jwksJson, keyFile, activeKeyId)), ttl, issuer);
 	}
 
 	RsaAccessTokens(Duration ttl, String issuer) throws JOSEException {

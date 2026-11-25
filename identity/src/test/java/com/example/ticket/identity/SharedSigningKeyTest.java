@@ -100,8 +100,11 @@ class SharedSigningKeyTest {
 		CompletableFuture<ConfigurableApplicationContext> startB = CompletableFuture
 			.supplyAsync(() -> startIdentity(keyProps));
 
-		try (ConfigurableApplicationContext instanceA = startA.join();
-				ConfigurableApplicationContext instanceB = startB.join()) {
+		ConfigurableApplicationContext instanceA = null;
+		ConfigurableApplicationContext instanceB = null;
+		try {
+			instanceA = startA.join();
+			instanceB = startB.join();
 			int portA = apiPort(instanceA);
 			int portB = apiPort(instanceB);
 
@@ -119,11 +122,11 @@ class SharedSigningKeyTest {
 			ResponseEntity<String> registered = register(portA, email, "secret1");
 			assertThat(registered.getStatusCode().value()).isEqualTo(201);
 			String tokenFromA = jsonString(registered, "$.accessToken");
-			String userId = jsonString(registered, "$.user.id");
+			String customerId = jsonString(registered, "$.user.id");
 
 			// Token minted by instance A is verified via instance B's JWKS and accepted by instance B's /me
 			Jwt decodedByB = decoderFromB.decode(tokenFromA);
-			assertThat(decodedByB.getSubject()).isEqualTo(userId);
+			assertThat(decodedByB.getSubject()).isEqualTo(customerId);
 			ResponseEntity<String> meOnB = me(portB, tokenFromA);
 			assertThat(meOnB.getStatusCode().value()).isEqualTo(200);
 			assertThat(jsonString(meOnB, "$.email")).isEqualTo(email);
@@ -135,10 +138,14 @@ class SharedSigningKeyTest {
 			String refreshFromB = jsonString(loggedInOnB, "$.refreshToken");
 
 			Jwt decodedByA = decoderFromA.decode(tokenFromB);
-			assertThat(decodedByA.getSubject()).isEqualTo(userId);
+			assertThat(decodedByA.getSubject()).isEqualTo(customerId);
 			assertThat(me(portA, tokenFromB).getStatusCode().value()).isEqualTo(200);
 			assertThat(logout(portA, tokenFromB).getStatusCode().value()).isEqualTo(200);
 			assertThat(refresh(portB, refreshFromB).getStatusCode().value()).isEqualTo(401);
+		}
+		finally {
+			closeQuietly(instanceA, startA);
+			closeQuietly(instanceB, startB);
 		}
 	}
 
@@ -149,7 +156,7 @@ class SharedSigningKeyTest {
 
 		String email = AuthTestClient.uniqueEmail("restart");
 		String tokenBeforeRestart;
-		String userId;
+		String customerId;
 		String kidBeforeRestart;
 
 		try (ConfigurableApplicationContext beforeRestart = startIdentity(keyProps)) {
@@ -158,7 +165,7 @@ class SharedSigningKeyTest {
 			ResponseEntity<String> registered = register(port, email, "secret1");
 			assertThat(registered.getStatusCode().value()).isEqualTo(201);
 			tokenBeforeRestart = jsonString(registered, "$.accessToken");
-			userId = jsonString(registered, "$.user.id");
+			customerId = jsonString(registered, "$.user.id");
 		}
 
 		try (ConfigurableApplicationContext afterRestart = startIdentity(keyProps)) {
@@ -169,7 +176,7 @@ class SharedSigningKeyTest {
 
 			JwtDecoder decoderAfterRestart = resourceServerDecoder(
 					"http://localhost:" + port + "/.well-known/jwks.json");
-			assertThat(decoderAfterRestart.decode(tokenBeforeRestart).getSubject()).isEqualTo(userId);
+			assertThat(decoderAfterRestart.decode(tokenBeforeRestart).getSubject()).isEqualTo(customerId);
 
 			ResponseEntity<String> me = me(port, tokenBeforeRestart);
 			assertThat(me.getStatusCode().value()).isEqualTo(200);
@@ -193,7 +200,7 @@ class SharedSigningKeyTest {
 
 			String email = AuthTestClient.uniqueEmail("rotate");
 			String tokenFromKey1;
-			String userId;
+			String customerId;
 
 			try (ConfigurableApplicationContext v1 = startIdentity(
 					Map.of("identity.signing.jwks", new JWKSet(key1).toString(false)))) {
@@ -203,8 +210,8 @@ class SharedSigningKeyTest {
 				ResponseEntity<String> registered = register(port1, email, "secret1");
 				assertThat(registered.getStatusCode().value()).isEqualTo(201);
 				tokenFromKey1 = jsonString(registered, "$.accessToken");
-				userId = jsonString(registered, "$.user.id");
-				assertThat(resourceServerDecoder.decode(tokenFromKey1).getSubject()).isEqualTo(userId);
+				customerId = jsonString(registered, "$.user.id");
+				assertThat(resourceServerDecoder.decode(tokenFromKey1).getSubject()).isEqualTo(customerId);
 			}
 
 			// Rotate to key2 active while publishing key1 public key as previous
@@ -224,9 +231,9 @@ class SharedSigningKeyTest {
 				String tokenFromKey2 = jsonString(loggedIn, "$.accessToken");
 
 				// Resource server's cached decoder verifies old key, refetches for new key, and still accepts old key
-				assertThat(resourceServerDecoder.decode(tokenFromKey1).getSubject()).isEqualTo(userId);
-				assertThat(resourceServerDecoder.decode(tokenFromKey2).getSubject()).isEqualTo(userId);
-				assertThat(resourceServerDecoder.decode(tokenFromKey1).getSubject()).isEqualTo(userId);
+				assertThat(resourceServerDecoder.decode(tokenFromKey1).getSubject()).isEqualTo(customerId);
+				assertThat(resourceServerDecoder.decode(tokenFromKey2).getSubject()).isEqualTo(customerId);
+				assertThat(resourceServerDecoder.decode(tokenFromKey1).getSubject()).isEqualTo(customerId);
 
 				// Identity itself accepts both previous-key and active-key tokens on /me and /logout
 				assertThat(me(port2, tokenFromKey1).getStatusCode().value()).isEqualTo(200);
@@ -236,6 +243,22 @@ class SharedSigningKeyTest {
 		}
 		finally {
 			jwksProxy.stop(0);
+		}
+	}
+
+	private static void closeQuietly(ConfigurableApplicationContext context,
+			CompletableFuture<ConfigurableApplicationContext> future) {
+		ConfigurableApplicationContext target = context;
+		if (target == null) {
+			try {
+				target = future.join();
+			}
+			catch (Exception ignored) {
+				return;
+			}
+		}
+		if (target != null) {
+			target.close();
 		}
 	}
 
@@ -284,7 +307,10 @@ class SharedSigningKeyTest {
 			.doesNotContain("\"qi\"");
 	}
 
-	/** Mirrors common-security's AccessTokenSecurity JwtDecoder setup so sales-side verification is tested directly. */
+	/**
+	 * Mirrors common-security's AccessTokenSecurity JwtDecoder setup. identity intentionally does not depend on
+	 * common-security (which auto-configures a resource-server filter chain for every endpoint).
+	 */
 	private static JwtDecoder resourceServerDecoder(String jwkSetUri) throws Exception {
 		JWKSource<SecurityContext> remote = JWKSourceBuilder.create(URI.create(jwkSetUri).toURL()).build();
 		JWKSource<SecurityContext> keys = (selector, context) -> {
@@ -320,7 +346,7 @@ class SharedSigningKeyTest {
 		return http.post()
 			.uri("http://localhost:" + port + "/api/v1/auth/register")
 			.contentType(MediaType.APPLICATION_JSON)
-			.body("{\"email\":\"%s\",\"password\":\"%s\",\"fullName\":\"Test User\"}".formatted(email, password))
+			.body("{\"email\":\"%s\",\"password\":\"%s\",\"fullName\":\"Test Customer\"}".formatted(email, password))
 			.retrieve()
 			.toEntity(String.class);
 	}
