@@ -54,12 +54,16 @@ class JdbcOrders implements Orders {
 			return tx.execute(s -> placeOnce(customerId, eventId, seatIds));
 		}
 		catch (DataAccessException e) {
-			if (!(NestedExceptionUtils.getMostSpecificCause(e) instanceof java.sql.SQLException sql
-					&& "55P03".equals(sql.getSQLState()))) {
+			if (!lockTimeout(e)) {
 				throw e;
 			}
 			return tx.execute(s -> placeOnce(customerId, eventId, seatIds));
 		}
+	}
+
+	private static boolean lockTimeout(DataAccessException e) {
+		return NestedExceptionUtils.getMostSpecificCause(e) instanceof java.sql.SQLException sql
+				&& "55P03".equals(sql.getSQLState());
 	}
 
 	/** Statement for statement the Order creation of #23, in READ COMMITTED; any rejection rolls all of it back. */
@@ -140,10 +144,18 @@ class JdbcOrders implements Orders {
 		int drained = 0;
 		int batch;
 		do {
-			batch = tx.execute(s -> {
-				jdbc.sql("SET LOCAL lock_timeout = '200ms'").update();
-				return end(status, where, Map.of());
-			});
+			try {
+				batch = tx.execute(s -> {
+					jdbc.sql("SET LOCAL lock_timeout = '200ms'").update();
+					return end(status, where, Map.of());
+				});
+			}
+			catch (DataAccessException e) {
+				if (!lockTimeout(e)) {
+					throw e;
+				}
+				return drained; // a Seat held past lock_timeout: the next second retries this batch
+			}
 			drained += batch;
 		}
 		while (batch == BATCH);
