@@ -42,6 +42,7 @@ jobs:
           GATEWAY_CPUS: "0"
           SALES_CPUS: "1"
           IDENTITY_CPUS: "0"
+          CATALOGUE_CPUS: "0"
           POSTGRES_CPUS: "0"
           KAFKA_CPUS: "0"
           KAFKA_INIT_CPUS: "0"
@@ -60,3 +61,15 @@ jobs:
             -e RESULTS_DIR=/loadtest/results/login /loadtest/k6/login.js
           jq -e '.metrics.checks.values.fails == 0 and .metrics.checks.values.passes > 0' loadtest/results/login/summary.json
           docker compose down -v
+
+      # real Sales history, empty-schema replay, gateway gzip/cache/304 on an isolated 1,000-Seat Event
+      - name: Catalogue replay acceptance
+        env:
+          GATEWAY_CPUS: "0"
+          SALES_CPUS: "1"
+          IDENTITY_CPUS: "0"
+          CATALOGUE_CPUS: "0"
+          POSTGRES_CPUS: "0"
+          KAFKA_CPUS: "0"
+          KAFKA_INIT_CPUS: "0"
+        run: bash deploy/catalogue-replay.sh

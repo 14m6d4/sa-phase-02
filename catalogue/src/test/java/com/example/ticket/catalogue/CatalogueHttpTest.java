@@ -201,6 +201,24 @@ class CatalogueHttpTest {
 	}
 
 	@Test
+	void servesALegacyPendingClaimWithoutADeadlineAsHeldUntilANewerChange() throws Exception {
+		events.apply(event(70, 1, "Legacy", "Ha Noi", FIRST, Status.ON_SALE,
+				List.of(zone(1, "Floor", 10.0, seat(71, 1, 1)))));
+		jdbc.sql("""
+				INSERT INTO seat_projection (event_id, seat_id, state, order_id, claimed_until, version)
+				VALUES (70, 71, 'PENDING', 900, NULL, 10)
+				""").update();
+
+		assertThat(statuses(JSON.readTree(get("/api/v1/events/70/seats").body()).get(0).get("seats")))
+			.containsExactly("HELD");
+
+		orders.apply(new OrderChange(70, 11, 900, OrderChange.Status.EXPIRED, List.of(71L), null));
+
+		assertThat(statuses(JSON.readTree(get("/api/v1/events/70/seats").body()).get(0).get("seats")))
+			.containsExactly("AVAILABLE");
+	}
+
+	@Test
 	void servesAnEmptySeatMapForAKnownEventWithoutZones() throws Exception {
 		events.apply(event(60, 1, "No zones", "Ha Noi", FIRST, Status.UPCOMING, List.of()));
 

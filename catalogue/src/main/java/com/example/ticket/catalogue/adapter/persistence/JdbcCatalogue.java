@@ -5,8 +5,10 @@ import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import org.springframework.jdbc.core.RowMapper;
@@ -47,10 +49,7 @@ public class JdbcCatalogue implements EventProjection, CatalogueReader {
 			INSERT INTO event_zone (event_id, zone_id, name, price) VALUES (:event, :zone, :name, :price)
 			""";
 
-	private static final String INSERT_SEAT = """
-			INSERT INTO event_seat (event_id, seat_id, zone_id, row_index, seat_number)
-			VALUES (:event, :seat, :zone, :row, :number)
-			""";
+	private static final int SEAT_BATCH = 500;
 
 	private static final String EVENT_COLUMNS = """
 			e.event_id, e.name, e.description, e.category, e.venue, e.city, e.starts_at, e.ends_at, e.status,
@@ -79,7 +78,9 @@ public class JdbcCatalogue implements EventProjection, CatalogueReader {
 	private static final String SELECT_SEATS = """
 			SELECT s.zone_id, s.seat_id, s.row_index, s.seat_number,
 			       CASE WHEN sp.state = 'SOLD' THEN 'SOLD'
-			            WHEN sp.state = 'PENDING' AND sp.claimed_until > statement_timestamp() THEN 'HELD'
+			            WHEN sp.state = 'PENDING'
+			                 AND (sp.claimed_until IS NULL OR sp.claimed_until > statement_timestamp())
+			                THEN 'HELD'
 			            ELSE 'AVAILABLE'
 			       END AS status
 			FROM event_seat s
@@ -138,17 +139,32 @@ public class JdbcCatalogue implements EventProjection, CatalogueReader {
 					.param("name", zone.name())
 					.param("price", zone.price())
 					.update();
-				for (var seat : zone.seats()) {
-					jdbc.sql(INSERT_SEAT)
-						.param("event", definition.eventId())
-						.param("seat", seat.id())
-						.param("zone", zone.id())
-						.param("row", seat.rowIndex())
-						.param("number", seat.seatNumber())
-						.update();
-				}
+				insertSeats(definition.eventId(), zone.id(), zone.seats());
 			}
 		});
+	}
+
+	private void insertSeats(long eventId, long zoneId, List<EventDefinition.Seat> seats) {
+		for (int start = 0; start < seats.size(); start += SEAT_BATCH) {
+			int end = Math.min(start + SEAT_BATCH, seats.size());
+			var sql = new StringBuilder(
+					"INSERT INTO event_seat (event_id, seat_id, zone_id, row_index, seat_number) VALUES ");
+			Map<String, Object> params = new HashMap<>();
+			for (int i = start; i < end; i++) {
+				if (i > start) {
+					sql.append(',');
+				}
+				sql.append("(:e").append(i).append(",:s").append(i).append(",:z").append(i).append(",:r").append(i)
+					.append(",:n").append(i).append(')');
+				var seat = seats.get(i);
+				params.put("e" + i, eventId);
+				params.put("s" + i, seat.id());
+				params.put("z" + i, zoneId);
+				params.put("r" + i, seat.rowIndex());
+				params.put("n" + i, seat.seatNumber());
+			}
+			jdbc.sql(sql.toString()).params(params).update();
+		}
 	}
 
 	@Override

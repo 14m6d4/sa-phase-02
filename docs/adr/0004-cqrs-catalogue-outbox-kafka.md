@@ -53,6 +53,43 @@ A snapshot is capped at 12 MiB of UTF-8 before its outbox row is inserted. The S
 `max.request.size`, the broker `message.max.bytes` and the topic `max.message.bytes` are 16 MiB so
 an allowed snapshot can be published; the topic keeps its retention settings.
 
+## Catalogue consumer and replay
+
+Catalogue subscribes to `ticket.sales.events.v1` as the consumer group `catalogue` with auto-commit
+off, `AckMode.RECORD`, and `auto.offset.reset=earliest`. A record is applied to its projection
+transaction and acknowledged only after that transaction commits. A record that cannot be parsed,
+validated or applied is retried every second forever: no dead-letter topic and no automatic skip, so
+the failing partition stalls until an operator fixes the input or the service. The listener uses one
+consumer per partition, so a stalled record does not stop the other partitions. The consumer and the
+producer both use 16 MiB maximum messages and fetches, enough for a 12 MiB snapshot.
+
+The v1 Order format has no `claimedUntil`. Its Pending Seat is stored with a null deadline and shown
+Held until a newer Order change or Seat definition replaces it; a present-but-null deadline in v2 is
+invalid. Known v2 deadlines use the database clock, so a Seat becomes Available at its deadline
+without waiting for the sweeper event.
+
+Fresh Compose creates the `catalogue` role and schema in `deploy/postgres/init.sql`; the service has
+no published port, so reads go through the gateway's cache, gzip and ETag. `CATALOGUE_CPUS` gives it
+its own cpuset. An existing database volume gets the role and schema additively before the first
+catalogue start:
+
+```sh
+docker compose exec -T postgres psql -U postgres -d ticket -v ON_ERROR_STOP=1 <<'SQL'
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'catalogue') THEN
+    CREATE ROLE catalogue LOGIN PASSWORD 'catalogue';
+  END IF;
+END $$;
+CREATE SCHEMA IF NOT EXISTS catalogue AUTHORIZATION catalogue;
+SQL
+```
+
+A rebuild never resets the live group. Create a separate empty schema and role, then start one more
+catalogue with that datasource schema and a fresh group; the topic keeps every record, so the new
+group starts at earliest. `deploy/catalogue-replay.sh` runs the full Sales history, the empty-schema
+replay and the gateway checks on a disposable Compose project. The replay instance reads only its own
+schema; no catalogue process reads the Sales schema.
+
 ## Considered Options
 
 - **Read the Seat Map from sales' tables**: rejected. The heaviest read (64 KB, 3 SQL

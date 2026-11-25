@@ -84,6 +84,14 @@ class OrderProjectionTest {
 	}
 
 	@Test
+	void storesALegacyPendingClaimWithoutADeadline() {
+		projection.apply(new OrderChange(7, 10, 100, Status.PENDING, List.of(1L), null));
+
+		assertThat(orderRow(7, 100)).isEqualTo(new OrderRow("PENDING", null, 10));
+		assertThat(seatRow(7, 1)).isEqualTo(new SeatRow("PENDING", 100L, null, 10));
+	}
+
+	@Test
 	void appliesDuplicateChangeIdempotently() {
 		var change = new OrderChange(7, 10, 100, Status.PENDING, List.of(1L), DEADLINE);
 
@@ -230,7 +238,7 @@ class OrderProjectionTest {
 	@Test
 	void appliesTheProductionMigrationAsTheCatalogueRole() {
 		assertThat(jdbc.sql("SELECT count(*) FROM flyway_schema_history WHERE success").query(Long.class).single())
-			.isEqualTo(2);
+			.isEqualTo(3);
 		assertThat(jdbc.sql("""
 				SELECT tableowner FROM pg_tables
 				WHERE schemaname = 'catalogue'
