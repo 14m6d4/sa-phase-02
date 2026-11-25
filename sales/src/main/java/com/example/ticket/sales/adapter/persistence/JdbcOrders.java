@@ -24,6 +24,7 @@ import com.example.ticket.sales.domain.OrderRejectedException;
 import com.example.ticket.sales.domain.OrderStatus;
 import com.example.ticket.sales.domain.Orders;
 import com.example.ticket.sales.domain.PaymentProvider;
+import com.example.ticket.sales.domain.PaymentStartedException;
 import com.example.ticket.sales.domain.PaymentUnavailableException;
 import com.example.ticket.sales.domain.PendingOrderExistsException;
 
@@ -38,6 +39,8 @@ class JdbcOrders implements Orders {
 	private static final String LAPSED = "status = 'PENDING' AND expires_at + make_interval(secs => :grace) <= now()";
 
 	private static final int BATCH = 500;
+
+	private static final String NO_SUCH_ORDER = "no such order";
 
 	JdbcOrders(JdbcClient jdbc, PlatformTransactionManager transactions, @Value("${sales.grace}") Duration grace) {
 		this.jdbc = jdbc;
@@ -64,6 +67,11 @@ class JdbcOrders implements Orders {
 		}
 	}
 
+	/** #23: every write transaction gives up on a lock after 200 ms. */
+	private void lockTimeout() {
+		jdbc.sql("SET LOCAL lock_timeout = '200ms'").update();
+	}
+
 	private static boolean lockTimeout(DataAccessException e) {
 		return NestedExceptionUtils.getMostSpecificCause(e) instanceof java.sql.SQLException sql
 				&& "55P03".equals(sql.getSQLState());
@@ -71,7 +79,7 @@ class JdbcOrders implements Orders {
 
 	/** Statement for statement the Order creation of #23, in READ COMMITTED; any rejection rolls all of it back. */
 	private Order placeOnce(long customerId, long eventId, List<Long> seatIds) {
-		jdbc.sql("SET LOCAL lock_timeout = '200ms'").update();
+		lockTimeout();
 
 		end(OrderStatus.EXPIRED, "customer_id = :customer AND event_id = :event AND " + LAPSED,
 				Map.of("customer", customerId, "event", eventId));
@@ -149,7 +157,7 @@ class JdbcOrders implements Orders {
 		do {
 			try {
 				batch = tx.execute(s -> {
-					jdbc.sql("SET LOCAL lock_timeout = '200ms'").update();
+					lockTimeout();
 					return end(status, where, Map.of());
 				});
 			}
@@ -187,12 +195,13 @@ class JdbcOrders implements Orders {
 	@Override
 	public boolean startPayment(long customerId, long orderId) {
 		return tx.execute(s -> {
-			jdbc.sql("SET LOCAL lock_timeout = '200ms'").update();
+			lockTimeout();
 			jdbc.sql("""
 					INSERT INTO payments (order_id, status)
 					SELECT o.id, 'STARTED' FROM orders o JOIN events e ON e.id = o.event_id
 					WHERE o.id = :order AND o.customer_id = :customer AND o.status = 'PENDING' AND now() < o.expires_at
 					  AND e.status = 'ON_SALE' AND now() < e.starts_at
+					FOR SHARE OF o
 					ON CONFLICT DO NOTHING""")
 				.param("order", orderId)
 				.param("customer", customerId)
@@ -204,21 +213,21 @@ class JdbcOrders implements Orders {
 				.param("customer", customerId)
 				.query((rs, n) -> new PaymentState(rs.getString("status"), rs.getString("payment")))
 				.optional()
-				.orElseThrow(() -> new NotFoundException("no such order"));
+				.orElseThrow(() -> new NotFoundException(NO_SUCH_ORDER));
 			if (state.order().equals("PAID")) {
 				return false;
 			}
 			if (state.order().equals("PENDING") && state.payment() != null && !state.payment().equals("VOIDED")) {
 				return true; // this call's row, or a parallel or earlier pay's: the same key charges once
 			}
-			throw new OrderNotPendingException("the order is not pending or its hold has lapsed");
+			throw new OrderNotPendingException();
 		});
 	}
 
 	@Override
 	public boolean completePayment(long orderId) {
 		return tx.execute(s -> {
-			jdbc.sql("SET LOCAL lock_timeout = '200ms'").update();
+			lockTimeout();
 			var paid = jdbc.sql("""
 					UPDATE orders o SET status = 'PAID' FROM events e
 					WHERE o.id = :order AND e.id = o.event_id AND o.status = 'PENDING'
@@ -276,7 +285,7 @@ class JdbcOrders implements Orders {
 	@Override
 	public int voidOrphanCharges(PaymentProvider provider) {
 		return tx.execute(s -> {
-			jdbc.sql("SET LOCAL lock_timeout = '200ms'").update();
+			lockTimeout();
 			List<Long> orphans = jdbc.sql("""
 					SELECT p.order_id FROM payments p JOIN orders o ON o.id = p.order_id
 					WHERE p.status IN ('STARTED', 'CAPTURED') AND o.status <> 'PAID'
@@ -302,32 +311,29 @@ class JdbcOrders implements Orders {
 		});
 	}
 
+	/**
+	 * Locks the Order first, then looks for its payment in a later statement: a payment start holds the Order
+	 * FOR SHARE until it commits, so the payments row it wrote is visible to that later statement (READ COMMITTED
+	 * takes a new snapshot per statement).
+	 */
 	@Override
 	public void cancel(long customerId, long orderId) {
 		tx.executeWithoutResult(s -> {
-			jdbc.sql("SET LOCAL lock_timeout = '200ms'").update();
-			int cancelled = end(OrderStatus.CANCELLED, """
-					id = :order AND customer_id = :customer AND now() < expires_at
-					AND NOT EXISTS (SELECT 1 FROM payments WHERE order_id = :order)""",
-					Map.of("order", orderId, "customer", customerId));
-			if (cancelled == 0) {
-				throw rejectCancel(customerId, orderId);
+			lockTimeout();
+			jdbc.sql("SELECT id FROM orders WHERE id = :order AND customer_id = :customer FOR UPDATE")
+				.param("order", orderId)
+				.param("customer", customerId)
+				.query(Long.class)
+				.optional()
+				.orElseThrow(() -> new NotFoundException(NO_SUCH_ORDER));
+			if (jdbc.sql("SELECT EXISTS (SELECT 1 FROM payments WHERE order_id = :order)").param("order", orderId)
+				.query(Boolean.class).single()) {
+				throw new PaymentStartedException();
+			}
+			if (end(OrderStatus.CANCELLED, "id = :order AND now() < expires_at", Map.of("order", orderId)) == 0) {
+				throw new OrderNotPendingException();
 			}
 		});
-	}
-
-	/** Nothing cancelled: no such Order (404), a payment row exists (409), or not Pending within its Hold. */
-	private RuntimeException rejectCancel(long customerId, long orderId) {
-		return jdbc.sql("""
-				SELECT EXISTS (SELECT 1 FROM payments WHERE order_id = :order) FROM orders
-				WHERE id = :order AND customer_id = :customer""")
-			.param("order", orderId)
-			.param("customer", customerId)
-			.query(Boolean.class)
-			.optional()
-			.<RuntimeException>map(paying -> paying ? new OrderRejectedException("payment already started")
-					: new OrderNotPendingException("the order is not pending or its hold has lapsed"))
-			.orElseGet(() -> new NotFoundException("no such order"));
 	}
 
 	/**

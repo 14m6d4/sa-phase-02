@@ -64,7 +64,7 @@ public interface Orders {
 	 * The Customer gives up their Pending Order within its Hold; its Seats are free again.
 	 *
 	 * @throws NotFoundException when the Customer has no such Order
-	 * @throws OrderRejectedException when a payment row exists
+	 * @throws PaymentStartedException when a payment row exists
 	 * @throws OrderNotPendingException when the Order is not Pending or its Hold has lapsed
 	 */
 	void cancel(long customerId, long orderId);

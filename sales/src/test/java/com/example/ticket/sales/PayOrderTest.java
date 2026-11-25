@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.function.Supplier;
 import java.util.stream.IntStream;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -191,6 +193,34 @@ class PayOrderTest {
 		assertThat(cancel(1, order)).hasStatus(409);
 		assertThat(jdbc.sql("SELECT status FROM orders WHERE id = :o").param("o", order).query(String.class).single())
 			.isEqualTo("PENDING");
+	}
+
+	/** #23: cancel is refused once a payments row exists, so a cancel that wins leaves no payment behind. */
+	@Test
+	void cancelAndPaymentStartNeverBothWin() {
+		for (int c = 1; c <= 60; c++) {
+			long customer = c;
+			long order = orders.place(customer, event, List.of(newSeat("R" + c))).id();
+			var start = new CountDownLatch(1);
+			var pay = CompletableFuture.supplyAsync(() -> await(start, () -> pay(customer, order).exchange()));
+			var cancel = CompletableFuture.supplyAsync(() -> await(start, () -> cancel(customer, order).exchange()));
+			start.countDown();
+			pay.join();
+			if (cancel.join().getResponse().getStatus() == 204) {
+				assertThat(jdbc.sql("SELECT count(*) FROM payments WHERE order_id = :o").param("o", order)
+					.query(Integer.class).single()).as("payments row of cancelled order %d", order).isZero();
+			}
+		}
+	}
+
+	private static <T> T await(CountDownLatch start, Supplier<T> call) {
+		try {
+			start.await();
+		}
+		catch (InterruptedException e) {
+			throw new IllegalStateException(e);
+		}
+		return call.get();
 	}
 
 	private MockMvcTester.MockMvcRequestBuilder pay(long customer, long orderId) {
