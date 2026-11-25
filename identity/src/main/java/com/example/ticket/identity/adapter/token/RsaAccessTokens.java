@@ -1,9 +1,12 @@
 package com.example.ticket.identity.adapter.token;
 
+import java.io.IOException;
 import java.text.ParseException;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Date;
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -22,11 +25,13 @@ import com.nimbusds.jose.crypto.RSASSASigner;
 import com.nimbusds.jose.crypto.RSASSAVerifier;
 import com.nimbusds.jose.jwk.JWKSet;
 import com.nimbusds.jose.jwk.RSAKey;
-import com.nimbusds.jose.jwk.gen.RSAKeyGenerator;
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
 
-/** Signs access tokens with RS256, verifies them locally for identity endpoints and publishes the public JWKS. */
+/**
+ * Signs access tokens with the active RS256 key, verifies them locally against the active and previous keys for
+ * identity endpoints, and publishes the public JWKS.
+ */
 @Component
 public class RsaAccessTokens implements TokenIssuer, TokenVerifier {
 
@@ -34,24 +39,37 @@ public class RsaAccessTokens implements TokenIssuer, TokenVerifier {
 	private static final String ACCESS_TOKEN_TYPE = "ACCESS";
 	private static final String SESSION_ID_CLAIM = "sid";
 
-	// ponytail: a key per process, so a restart logs everyone out (5 min tokens) and identity
-	// runs as one instance; "identity scale-out" (#51) loads a shared key from a secret.
-	private final RSAKey key;
+	private final RSAKey activeKey;
+	private final JWKSet publicKeySet;
 	private final RSASSASigner signer;
-	private final RSASSAVerifier verifier;
+	private final Map<String, RSASSAVerifier> verifiers;
 	private final Duration ttl;
 	private final String issuer;
 
 	@Autowired
-	RsaAccessTokens(@Value("${identity.access-token-ttl}") Duration ttl, @Value("${identity.issuer}") String issuer)
-			throws JOSEException {
-		this(new RSAKeyGenerator(2048).keyID(UUID.randomUUID().toString()).generate(), ttl, issuer);
+	RsaAccessTokens(
+			@Value("${identity.access-token-ttl}") Duration ttl,
+			@Value("${identity.issuer}") String issuer,
+			@Value("${identity.signing.jwks:}") String jwksJson,
+			@Value("${identity.signing.key-file:}") String keyFile,
+			@Value("${identity.signing.active-key-id:}") String activeKeyId)
+			throws JOSEException, IOException {
+		this(SigningKeys.load(new SigningKeys.Config(jwksJson, keyFile, activeKeyId)), ttl, issuer);
+	}
+
+	RsaAccessTokens(Duration ttl, String issuer) throws JOSEException {
+		this(SigningKeys.ephemeral(), ttl, issuer);
 	}
 
 	RsaAccessTokens(RSAKey key, Duration ttl, String issuer) throws JOSEException {
-		this.key = key;
-		this.signer = new RSASSASigner(key);
-		this.verifier = new RSASSAVerifier(key.toRSAPublicKey());
+		this(SigningKeys.fromKeys(key, List.of()), ttl, issuer);
+	}
+
+	RsaAccessTokens(SigningKeys keys, Duration ttl, String issuer) throws JOSEException {
+		this.activeKey = keys.activeKey();
+		this.publicKeySet = keys.publicKeySet();
+		this.signer = new RSASSASigner(activeKey);
+		this.verifiers = keys.verifiers();
 		this.ttl = ttl;
 		this.issuer = issuer;
 	}
@@ -59,7 +77,7 @@ public class RsaAccessTokens implements TokenIssuer, TokenVerifier {
 	@Override
 	public String accessToken(Customer customer, UUID familyId) {
 		Instant now = Instant.now();
-		var jwt = new SignedJWT(new JWSHeader.Builder(JWSAlgorithm.RS256).keyID(key.getKeyID()).build(),
+		var jwt = new SignedJWT(new JWSHeader.Builder(JWSAlgorithm.RS256).keyID(activeKey.getKeyID()).build(),
 				new JWTClaimsSet.Builder()
 					.issuer(issuer)
 					.subject(Long.toString(customer.id()))
@@ -91,8 +109,10 @@ public class RsaAccessTokens implements TokenIssuer, TokenVerifier {
 	private Optional<AuthenticatedSession> parseVerified(String accessToken, boolean checkExpiry) {
 		try {
 			SignedJWT jwt = SignedJWT.parse(accessToken);
+			String keyId = jwt.getHeader().getKeyID();
+			RSASSAVerifier verifier = keyId == null ? null : verifiers.get(keyId);
 			if (!JWSAlgorithm.RS256.equals(jwt.getHeader().getAlgorithm())
-					|| !key.getKeyID().equals(jwt.getHeader().getKeyID())
+					|| verifier == null
 					|| !jwt.verify(verifier)) {
 				return Optional.empty();
 			}
@@ -119,8 +139,8 @@ public class RsaAccessTokens implements TokenIssuer, TokenVerifier {
 		}
 	}
 
-	/** Public keys only. */
+	/** Public keys only: the active signing key first, followed by any previous verification keys. */
 	public JWKSet publicKeys() {
-		return new JWKSet(key.toPublicJWK());
+		return publicKeySet;
 	}
 }

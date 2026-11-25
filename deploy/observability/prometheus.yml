@@ -12,7 +12,8 @@ scrape_configs:
   - job_name: identity
     metrics_path: /actuator/prometheus
     static_configs:
-      - targets: ["sut:9103"]
+      - targets: ["sut:9103", "sut:9104", "sut:9105", "sut:9106",
+                  "sut:9107", "sut:9108", "sut:9109"]
   - job_name: catalogue
     metrics_path: /actuator/prometheus
     static_configs:

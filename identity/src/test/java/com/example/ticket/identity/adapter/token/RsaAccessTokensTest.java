@@ -6,6 +6,8 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Date;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
@@ -15,6 +17,8 @@ import com.nimbusds.jose.JWSAlgorithm;
 import com.nimbusds.jose.JWSHeader;
 import com.nimbusds.jose.crypto.MACSigner;
 import com.nimbusds.jose.crypto.RSASSASigner;
+import com.nimbusds.jose.jwk.JWK;
+import com.nimbusds.jose.jwk.JWKSet;
 import com.nimbusds.jose.jwk.RSAKey;
 import com.nimbusds.jose.jwk.gen.RSAKeyGenerator;
 import com.nimbusds.jwt.JWTClaimsSet;
@@ -113,5 +117,65 @@ class RsaAccessTokensTest {
 					.build());
 		refreshType.sign(new RSASSASigner(sharedKey));
 		assertThat(sameKeyTokens.verify(refreshType.serialize())).isEmpty();
+	}
+
+	@Test
+	void verifiesTokensSignedWithActiveOrPreviousKeyAndPublishesPublicKeysOnly() throws Exception {
+		RSAKey previousKey = new RSAKeyGenerator(2048).keyID("key-1").generate();
+		RSAKey activeKey = new RSAKeyGenerator(2048).keyID("key-2").generate();
+		var beforeRotation = new RsaAccessTokens(previousKey, Duration.ofMinutes(5), ISSUER);
+		var afterRotation = new RsaAccessTokens(SigningKeys.fromKeys(activeKey, List.of(previousKey.toPublicJWK())),
+				Duration.ofMinutes(5), ISSUER);
+
+		UUID oldFamily = UUID.randomUUID();
+		UUID newFamily = UUID.randomUUID();
+		String oldToken = beforeRotation.accessToken(CUSTOMER, oldFamily);
+		String newToken = afterRotation.accessToken(CUSTOMER, newFamily);
+
+		assertThat(SignedJWT.parse(newToken).getHeader().getKeyID()).isEqualTo("key-2");
+		assertThat(afterRotation.verify(oldToken))
+			.isPresent()
+			.get()
+			.satisfies(s -> {
+				assertThat(s.customerId()).isEqualTo(42L);
+				assertThat(s.familyId()).isEqualTo(oldFamily);
+			});
+		assertThat(afterRotation.verify(newToken))
+			.isPresent()
+			.get()
+			.satisfies(s -> {
+				assertThat(s.customerId()).isEqualTo(42L);
+				assertThat(s.familyId()).isEqualTo(newFamily);
+			});
+
+		// Expired token from previous key is rejected by verify() but accepted by verifyIgnoringExpiry() (logout)
+		var expiredPrevious = new RsaAccessTokens(previousKey, Duration.ofSeconds(-5), ISSUER);
+		String expiredOldToken = expiredPrevious.accessToken(CUSTOMER, oldFamily);
+		assertThat(afterRotation.verify(expiredOldToken)).isEmpty();
+		assertThat(afterRotation.verifyIgnoringExpiry(expiredOldToken))
+			.isPresent()
+			.get()
+			.satisfies(s -> assertThat(s.familyId()).isEqualTo(oldFamily));
+
+		// Unknown kid or missing kid is rejected cleanly
+		RSAKey unknownKey = new RSAKeyGenerator(2048).keyID("key-unknown").generate();
+		String unknownToken = new RsaAccessTokens(unknownKey, Duration.ofMinutes(5), ISSUER).accessToken(CUSTOMER,
+				UUID.randomUUID());
+		assertThat(afterRotation.verify(unknownToken)).isEmpty();
+		assertThat(afterRotation.verifyIgnoringExpiry(unknownToken)).isEmpty();
+
+		// Forged token claiming previous kid with a different private key is rejected
+		RSAKey forgedPrevKey = new RSAKeyGenerator(2048).keyID("key-1").generate();
+		String forgedPrevToken = new RsaAccessTokens(forgedPrevKey, Duration.ofMinutes(5), ISSUER).accessToken(CUSTOMER,
+				UUID.randomUUID());
+		assertThat(afterRotation.verify(forgedPrevToken)).isEmpty();
+
+		// Published JWKS exposes active key first, then previous key, with public material only
+		JWKSet published = afterRotation.publicKeys();
+		assertThat(published.getKeys()).extracting(JWK::getKeyID).containsExactly("key-2", "key-1");
+		assertThat(published.getKeys()).allSatisfy(jwk -> assertThat(jwk.isPrivate()).isFalse());
+		@SuppressWarnings("unchecked")
+		List<Map<String, Object>> rawKeys = (List<Map<String, Object>>) published.toJSONObject().get("keys");
+		assertThat(rawKeys).allSatisfy(raw -> assertThat(raw).doesNotContainKeys("d", "p", "q", "dp", "dq", "qi"));
 	}
 }
