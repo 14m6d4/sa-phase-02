@@ -39,12 +39,13 @@ jobs:
       - name: Smoke test on Docker Compose
         # hosted runners have 2 CPUs; the compose defaults assume 4
         env:
-          GATEWAY_CPUS: "0"
-          SALES_CPUS: "1"
-          IDENTITY_CPUS: "0"
-          POSTGRES_CPUS: "0"
-          KAFKA_CPUS: "0"
-          KAFKA_INIT_CPUS: "0"
+          GATEWAY_CPUS: "0-1"
+          SALES_CPUS: "0-1"
+          IDENTITY_CPUS: "0-1"
+          PAYMENT_STUB_CPUS: "0-1"
+          POSTGRES_CPUS: "0-1"
+          KAFKA_CPUS: "0-1"
+          KAFKA_INIT_CPUS: "0-1"
         run: |
           docker compose up -d --build --wait
           bash deploy/smoke.sh
