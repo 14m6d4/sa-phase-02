@@ -1,5 +1,6 @@
 package com.example.ticket.catalogue.adapter;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -20,13 +21,15 @@ import tools.jackson.databind.json.JsonMapper;
 class Wiring {
 
 	@Bean
-	JdbcCatalogue jdbcCatalogue(JdbcClient jdbc, PlatformTransactionManager transactions) {
-		return new JdbcCatalogue(jdbc, transactions);
+	JdbcCatalogue jdbcCatalogue(JdbcClient jdbc, PlatformTransactionManager transactions,
+			@Value("${catalogue.freshness.enabled:false}") boolean freshnessEnabled) {
+		return new JdbcCatalogue(jdbc, transactions, freshnessEnabled);
 	}
 
 	@Bean
-	OrderProjection orderProjection(JdbcClient jdbc, PlatformTransactionManager transactions) {
-		return new JdbcOrderProjection(jdbc, transactions);
+	OrderProjection orderProjection(JdbcClient jdbc, PlatformTransactionManager transactions,
+			@Value("${catalogue.freshness.enabled:false}") boolean freshnessEnabled) {
+		return new JdbcOrderProjection(jdbc, transactions, freshnessEnabled);
 	}
 
 	@Bean

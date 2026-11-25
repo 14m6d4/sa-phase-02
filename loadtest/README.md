@@ -18,6 +18,7 @@ Measured runs happen on Kaggle (`kaggle.ipynb`); a local run checks that the scr
 | `k6/race.js` | `RACE=I1..I5`: the data-integrity findings of `docs/phase-1-findings.md`, 100 rounds of concurrent requests each |
 | `sql/invariants.sql` | what PostgreSQL kept for the events matching `-v events=<LIKE pattern>`: seats sold twice, orphan orders or holds, Seat Caps, holds on events not on sale |
 | `sql/hot-sale.sql` | a hot-sale event's seats sold, unsold, holds left active and stale PENDING orders (`-v event_id=<id>`) |
+| `seat_map_freshness.py` | measures hot-sale lag from sales commit to catalogue Seat Map and sold-out visibility (`test_seat_map_freshness.py` checks it) |
 | `footprint.py` | at no load: seat-map bytes on the wire, SQL statements per request |
 | `report.py` | judges results (`test_report.py` checks it) |
 
@@ -113,7 +114,30 @@ $PSQL -v event_id=<eventId from loadtest/results/hot-sale/hot-sale.json> < loadt
 
 PSQL="$PSQL" python3 loadtest/footprint.py
 python3 loadtest/test_report.py
+python3 -m unittest discover -s loadtest -p 'test_*.py'
 ```
+
+## Seat Map freshness (#37)
+
+Attribution stays off on ordinary and baseline runs (`sales.freshness.enabled=false`,
+`catalogue.freshness.enabled=false`). On dedicated freshness runs, enable `track_commit_timestamp`
+and provenance headers via `loadtest/freshness.yml`, create the read-only evaluator role, and run
+`loadtest/seat_map_freshness.py` alongside `k6/hot-sale.js` against the ordinary gateway URL:
+
+```sh
+docker compose -f docker-compose.yml -f loadtest/freshness.yml up -d --build --wait
+docker compose exec -T postgres psql -U postgres -d ticket -v ON_ERROR_STOP=1 < loadtest/sql/freshness-evaluator.sql
+EVAL_PSQL="PGPASSWORD=freshness_eval psql -h 127.0.0.1 -p 5432 -U freshness_eval -d ticket" \
+  python3 loadtest/seat_map_freshness.py --event-id <eventId> --base-url http://localhost:8080 \
+  --mode homelab --min-samples 100 \
+  --workload-cmd "k6 run -e API=v2 -e RATE=50 -e RUN=1 -e TOKENS_FILE=$PWD/loadtest/results/tokens-hot.json -e RESULTS_DIR=loadtest/results/hot-sale loadtest/k6/hot-sale.js" \
+  --out loadtest/results/seat-map-freshness.json
+```
+
+The probe rejects superuser or service roles, verifies `track_commit_timestamp = on` and NTP clock
+alignment against `clock_timestamp()`, keeps polling for `--post-sellout-window-s` (default `6 s`)
+after k6 exits, and records nearest-rank `p99LagMs` (upper bound at the poll cadence) and
+`soldOutVisibilityMs` in `seat-map-freshness.json`.
 
 `docker compose -p loadtest -f ../baseline/docker-compose.yml down -v` removes the stack and its
 data, so the next `seed.sql` starts fresh.

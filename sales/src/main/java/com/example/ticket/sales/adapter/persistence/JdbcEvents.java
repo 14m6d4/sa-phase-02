@@ -9,6 +9,7 @@ import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -31,9 +32,13 @@ class JdbcEvents implements Events {
 
 	private final TransactionTemplate tx;
 
-	JdbcEvents(JdbcClient jdbc, PlatformTransactionManager transactions) {
+	private final boolean freshnessEnabled;
+
+	JdbcEvents(JdbcClient jdbc, PlatformTransactionManager transactions,
+			@Value("${sales.freshness.enabled:false}") boolean freshnessEnabled) {
 		this.jdbc = jdbc;
 		this.tx = new TransactionTemplate(transactions);
+		this.freshnessEnabled = freshnessEnabled;
 	}
 
 	@Override
@@ -136,7 +141,10 @@ class JdbcEvents implements Events {
 	private void publish(EventSnapshot snapshot) {
 		String payload = EventSnapshot.toJson(snapshot);
 		requireWithinLimit(payload);
-		jdbc.sql("INSERT INTO outbox (id, event_id, payload) VALUES (:id, :event, :payload)")
+		String sql = freshnessEnabled
+				? "INSERT INTO outbox (id, event_id, payload, source_xid) VALUES (:id, :event, :payload, pg_current_xact_id())"
+				: "INSERT INTO outbox (id, event_id, payload) VALUES (:id, :event, :payload)";
+		jdbc.sql(sql)
 			.param("id", snapshot.eventVersion())
 			.param("event", snapshot.eventId())
 			.param("payload", payload)

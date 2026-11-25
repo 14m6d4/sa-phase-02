@@ -32,13 +32,26 @@ public class JdbcOrderProjection implements OrderProjection {
 			WHERE seat_projection.version < EXCLUDED.version
 			""";
 
+	private static final String RECORD_REVISION = """
+			INSERT INTO projection_revision (event_id, event_version)
+			VALUES (:event, :version)
+			ON CONFLICT (event_id, event_version) DO NOTHING
+			""";
+
 	private final JdbcClient jdbc;
 
 	private final TransactionTemplate tx;
 
+	private final boolean freshnessEnabled;
+
 	public JdbcOrderProjection(JdbcClient jdbc, PlatformTransactionManager transactions) {
+		this(jdbc, transactions, false);
+	}
+
+	public JdbcOrderProjection(JdbcClient jdbc, PlatformTransactionManager transactions, boolean freshnessEnabled) {
 		this.jdbc = jdbc;
 		this.tx = new TransactionTemplate(transactions);
+		this.freshnessEnabled = freshnessEnabled;
 	}
 
 	@Override
@@ -47,6 +60,12 @@ public class JdbcOrderProjection implements OrderProjection {
 			upsertOrder(change);
 			if (!change.seatIds().isEmpty()) {
 				upsertSeats(change);
+				if (freshnessEnabled) {
+					jdbc.sql(RECORD_REVISION)
+						.param("event", change.eventId())
+						.param("version", change.eventVersion())
+						.update();
+				}
 			}
 		});
 	}

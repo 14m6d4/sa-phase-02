@@ -91,6 +91,19 @@ group starts at earliest. `deploy/catalogue-replay.sh` runs the full Sales histo
 replay and the gateway checks on a disposable Compose project. The replay instance reads only its own
 schema; no catalogue process reads the Sales schema.
 
+## Freshness measurement
+
+To measure commit-to-Seat-Map lag and sold-out visibility (#37) without altering ordinary or
+baseline runs, provenance attribution is opt-in (`sales.freshness.enabled`,
+`catalogue.freshness.enabled`, both `false` by default; `loadtest/freshness.yml` turns them on
+alongside PostgreSQL `track_commit_timestamp=on`). When enabled, sales stores `pg_current_xact_id()`
+in `outbox.source_xid`, catalogue records one `(event_id, event_version)` identity `revision` in
+`catalogue.projection_revision` on first application, and `GET /api/v1/events/{eventId}/seats`
+emits `X-Seat-Map-Revision` read in the same `REPEATABLE READ` snapshot (cached alongside the body
+in Nginx). `loadtest/seat_map_freshness.py` polls the ordinary public gateway URL as a separate
+read-only evaluator role (`freshness_eval`) and joins `pg_xact_commit_timestamp(source_xid::xid)`
+with the first public response at or above each update's revision.
+
 ## Considered Options
 
 - **Read the Seat Map from sales' tables**: rejected. The heaviest read (64 KB, 3 SQL

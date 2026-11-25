@@ -1,0 +1,14 @@
+# Evaluation overlay for Seat Map freshness (#37). Keep off on ordinary and baseline runs.
+# Usage:
+#   docker compose -f docker-compose.yml -f loadtest/freshness.yml up -d --build --wait
+services:
+  postgres:
+    command: ["postgres", "-c", "shared_preload_libraries=pg_stat_statements", "-c", "track_commit_timestamp=on"]
+
+  sales:
+    environment:
+      SALES_FRESHNESS_ENABLED: "true"
+
+  catalogue:
+    environment:
+      CATALOGUE_FRESHNESS_ENABLED: "true"
