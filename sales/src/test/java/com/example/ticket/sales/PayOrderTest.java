@@ -74,7 +74,14 @@ class PayOrderTest {
 		long order = orders.place(1, event, List.of(seatA, seatB), false).id();
 		var body = assertThat(pay(1, order)).hasStatus(200).bodyJson();
 		body.extractingPath("$.status").isEqualTo("PAID");
+		body.extractingPath("$.totalAmount").isEqualTo(0.0);
 		body.extractingPath("$.paidAt").isNotNull();
+		body.extractingPath("$.items[*].id").asArray().containsExactly((int) seatA, (int) seatB);
+		body.extractingPath("$.items[*].seatId").asArray().containsExactly((int) seatA, (int) seatB);
+		body.extractingPath("$.items[*].zoneName").asArray().containsExactly("General Admission", "General Admission");
+		body.extractingPath("$.items[*].rowLabel").asArray().containsExactly("A", "A");
+		body.extractingPath("$.items[*].seatNumber").asArray().containsExactly(1, 2);
+		body.extractingPath("$.items[*].unitPrice").asArray().containsExactly(0.0, 0.0);
 		assertThat(FakeProvider.charges).containsEntry(order, "CAPTURED");
 		assertThat(ticketSeats(order)).containsExactlyInAnyOrder(seatA, seatB);
 		assertThat(paymentStatus(order)).isEqualTo("CAPTURED");

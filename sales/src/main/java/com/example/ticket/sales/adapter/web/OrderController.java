@@ -126,15 +126,12 @@ class OrderController {
 	record CreateOrderRequest(@NotNull Long eventId, @NotEmpty List<@NotNull Long> seatIds) {
 	}
 
-	// ponytail: totalAmount and the items' id, zoneName, rowLabel, seatNumber and unitPrice are left out
-	// until Seat zones and prices exist ("expire orders with sweeper and add event admin api", #29); the
-	// contract marks no field required.
-	record OrderResponse(long id, String orderCode, long eventId, String eventName, OrderStatus status, Instant expiresAt,
-			Instant createdAt, Instant paidAt, List<Item> items) {
+	record OrderResponse(long id, String orderCode, long eventId, String eventName, OrderStatus status,
+			double totalAmount, Instant expiresAt, Instant createdAt, Instant paidAt, List<Item> items) {
 
 		static OrderResponse from(Order o) {
-			return new OrderResponse(o.id(), orderCode(o), o.eventId(), o.eventName(), o.status(), o.expiresAt(),
-					o.createdAt(), o.paidAt(), o.seatIds().stream().map(Item::new).toList());
+			return new OrderResponse(o.id(), orderCode(o), o.eventId(), o.eventName(), o.status(), o.totalAmount(),
+					o.expiresAt(), o.createdAt(), o.paidAt(), o.items().stream().map(Item::from).toList());
 		}
 
 		/** The baseline's TKR-yyyyMMdd-XXXXXX shape, derived from the id so it needs no column. */
@@ -143,6 +140,11 @@ class OrderController {
 		}
 	}
 
-	record Item(long seatId) {
+	record Item(long id, long seatId, String zoneName, String rowLabel, int seatNumber, double unitPrice) {
+
+		static Item from(Order.Item item) {
+			return new Item(item.id(), item.seatId(), item.zoneName(), item.rowLabel(), item.seatNumber(),
+					item.unitPrice());
+		}
 	}
 }

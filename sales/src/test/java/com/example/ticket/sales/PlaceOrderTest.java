@@ -45,8 +45,14 @@ class PlaceOrderTest {
 		body.extractingPath("$.status").isEqualTo("PENDING");
 		body.extractingPath("$.eventName").isEqualTo("Test");
 		body.extractingPath("$.orderCode").asString().startsWith("TKR-");
+		body.extractingPath("$.totalAmount").isEqualTo(0.0);
 		body.extractingPath("$.createdAt").isNotNull();
-		body.extractingPath("$.items[*].seatId").asArray().containsExactlyInAnyOrder((int) seatA, (int) seatB);
+		body.extractingPath("$.items[*].id").asArray().containsExactly((int) seatA, (int) seatB);
+		body.extractingPath("$.items[*].seatId").asArray().containsExactly((int) seatA, (int) seatB);
+		body.extractingPath("$.items[*].zoneName").asArray().containsExactly("General Admission", "General Admission");
+		body.extractingPath("$.items[*].rowLabel").asArray().containsExactly("A", "A");
+		body.extractingPath("$.items[*].seatNumber").asArray().containsExactly(1, 2);
+		body.extractingPath("$.items[*].unitPrice").asArray().containsExactly(0.0, 0.0);
 		assertThat(claimedBy(seatA)).isNotNull().isEqualTo(claimedBy(seatB));
 	}
 
@@ -176,8 +182,35 @@ class PlaceOrderTest {
 		long placed = orderId(order(1, event, seatA));
 		var body = assertThat(read(1, placed)).hasStatus(200).bodyJson();
 		body.extractingPath("$.status").isEqualTo("PENDING");
+		body.extractingPath("$.totalAmount").isEqualTo(0.0);
+		body.extractingPath("$.items[*].id").asArray().containsExactly((int) seatA);
 		body.extractingPath("$.items[*].seatId").asArray().containsExactly((int) seatA);
+		body.extractingPath("$.items[*].zoneName").asArray().containsExactly("General Admission");
+		body.extractingPath("$.items[*].rowLabel").asArray().containsExactly("A");
+		body.extractingPath("$.items[*].seatNumber").asArray().containsExactly(1);
+		body.extractingPath("$.items[*].unitPrice").asArray().containsExactly(0.0);
 		assertThat(read(2, placed)).hasStatus(404);
+	}
+
+	@Test
+	void numericSeatLabelsMapToRowOneOnCreateAndRead() {
+		long numericSeat = newSeat(event, "5");
+		var createdResult = order(1, event, numericSeat).exchange();
+		var created = assertThat(createdResult).hasStatus(201).bodyJson();
+		created.extractingPath("$.totalAmount").isEqualTo(0.0);
+		created.extractingPath("$.items[0].id").isEqualTo((int) numericSeat);
+		created.extractingPath("$.items[0].seatId").isEqualTo((int) numericSeat);
+		created.extractingPath("$.items[0].zoneName").isEqualTo("General Admission");
+		created.extractingPath("$.items[0].rowLabel").isEqualTo("1");
+		created.extractingPath("$.items[0].seatNumber").isEqualTo(5);
+		created.extractingPath("$.items[0].unitPrice").isEqualTo(0.0);
+
+		long id = Long.parseLong(com.jayway.jsonpath.JsonPath.read(
+				new String(createdResult.getResponse().getContentAsByteArray(), java.nio.charset.StandardCharsets.UTF_8),
+				"$.id").toString());
+		var readBody = assertThat(read(1, id)).hasStatus(200).bodyJson();
+		readBody.extractingPath("$.items[0].rowLabel").isEqualTo("1");
+		readBody.extractingPath("$.items[0].seatNumber").isEqualTo(5);
 	}
 
 	@Test

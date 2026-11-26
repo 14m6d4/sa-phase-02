@@ -128,7 +128,7 @@ services:
     depends_on:
       redis:
         condition: service_healthy
-      kafka-init:
+      kafka:
         condition: service_healthy
 
   # Ephemeral shared state only (login rate-limit counters, Waiting Room); no published port, no business data.
@@ -241,37 +241,6 @@ services:
       timeout: 5s
       retries: 20
       start_period: 10s
-
-  # ponytail: kafka-init stays alive only because Compose --wait needs a running service; #36 can
-  # move topic provisioning into the catalogue consumer's startup contract.
-  kafka-init:
-    image: apache/kafka:4.2.2
-    cpuset: ${KAFKA_INIT_CPUS:-3}
-    depends_on:
-      kafka:
-        condition: service_healthy
-    entrypoint: ["/bin/sh", "-c"]
-    command:
-      - |
-        set -e
-        until /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --list >/dev/null 2>&1; do sleep 1; done
-        /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --create --if-not-exists \
-          --topic ticket.sales.events.v1 --partitions 6 --replication-factor 1 \
-          --config cleanup.policy=delete --config retention.ms=-1 --config retention.bytes=-1 \
-          --config max.message.bytes=16777216
-        # Existing stacks keep their topic and retention; only the record size limit is raised.
-        /opt/kafka/bin/kafka-configs.sh --bootstrap-server kafka:9092 --alter \
-          --entity-type topics --entity-name ticket.sales.events.v1 \
-          --add-config max.message.bytes=16777216
-        touch /tmp/kafka-init.done
-        exec sleep infinity
-    healthcheck:
-      test: ["CMD-SHELL", "test -f /tmp/kafka-init.done"]
-      interval: 1s
-      timeout: 2s
-      retries: 30
-      start_period: 5s
-    restart: "no"
 
 volumes:
   postgres-data:
