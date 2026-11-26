@@ -11,6 +11,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.transaction.TransactionException;
+import org.springframework.transaction.TransactionSystemException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
@@ -32,10 +33,16 @@ class DatabaseUnavailable {
 
 	/**
 	 * A failed or refused connection anywhere in the cause chain: SQLState class 08 (connection exception), 57P0x
-	 * (server shutting down or crashed), 53300 (too many connections), or a connection exception type.
+	 * (server shutting down or crashed), 53300 (too many connections), or a connection exception type. When the
+	 * rollback after such a failure fails too, the transaction reports the rollback ("Connection is closed", no
+	 * SQLState) and keeps the original failure as its application exception, which is checked instead.
 	 */
 	static boolean matches(Throwable e) {
 		for (Throwable t = e; t != null; t = t.getCause()) {
+			if (t instanceof TransactionSystemException rollback && rollback.getApplicationException() != null
+					&& matches(rollback.getApplicationException())) {
+				return true;
+			}
 			if (t instanceof DataAccessResourceFailureException || t instanceof SQLTransientConnectionException
 					|| t instanceof SQLNonTransientConnectionException) {
 				return true;

@@ -7,10 +7,12 @@ import java.sql.SQLException;
 import java.sql.SQLTransientConnectionException;
 
 import org.junit.jupiter.api.Test;
+import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.CannotGetJdbcConnectionException;
 import org.springframework.jdbc.UncategorizedSQLException;
 import org.springframework.transaction.CannotCreateTransactionException;
+import org.springframework.transaction.TransactionSystemException;
 
 /** #41: an unreachable database is 503 with Retry-After; any other database error keeps its handling. */
 class DatabaseUnavailableTest {
@@ -28,6 +30,18 @@ class DatabaseUnavailableTest {
 			assertThat(answer.getStatusCode().value()).isEqualTo(503);
 			assertThat(answer.getHeaders().getFirst("Retry-After")).isEqualTo("1");
 		}
+	}
+
+	@Test
+	void aFailedRollbackAfterALostConnectionIs503() {
+		var rollback = new TransactionSystemException("JDBC rollback failed", new SQLException("Connection is closed"));
+		rollback.initApplicationException(new DataAccessResourceFailureException("I/O error",
+				new SQLException("An I/O error occurred while sending to the backend.", "08006")));
+		assertThat(advice.unavailable(rollback).getStatusCode().value()).isEqualTo(503);
+
+		var unrelated = new TransactionSystemException("JDBC rollback failed", new SQLException("Connection is closed"));
+		unrelated.initApplicationException(new IllegalStateException("a bug"));
+		assertThatThrownBy(() -> advice.unavailable(unrelated)).isSameAs(unrelated);
 	}
 
 	@Test
