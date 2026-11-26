@@ -133,6 +133,16 @@ with the first public response at or above each update's revision.
 
 ## Results
 
-<!-- ponytail: pending until the owners hand in their numbers by 2026-12-10 (#36, #37, #43); replace this section with them. -->
+<!-- ponytail: pending final homelab run (#43); replace Pending rows once #43 completes (#43). -->
 
-**Pending.** `browse` ceiling against the baseline (target >= 5x), Seat Map lag p99 (<= 1 s) and sold-out visibility (<= 5 s) during the hot sale, Seat Map bytes on the wire (<= 16 KB compressed) and 304 on revalidation. Owner: PQMlmaoxd.
+Environment-independent functional and wire-efficiency targets verified locally and in Compose (`deploy/catalogue-replay.sh` and `gateway/test.sh`); hot-sale throughput, lag, and sell-out visibility metrics await the final homelab session (`#43`):
+
+| Metric / Check | Target (`#10`) | Phase 2 measured / status | Verification evidence |
+| --- | --- | --- | --- |
+| 1,000-Seat Map wire size (compressed & raw) | `<= 16 KB` (`16,384` B) compressed | **PASS** — `5,204` B gzip (`61,840` B uncompressed identity) | `bash deploy/catalogue-replay.sh` |
+| Conditional revalidation & 1 s micro-cache | `304 Not Modified` + gateway `HIT` | **PASS** — SHA-256 `ETag` returns `304`; gateway `X-Cache-Status: HIT` within `1 s`, expires after `1 s`, `proxy_cache_lock` & `use_stale` active | `bash deploy/catalogue-replay.sh`, `bash gateway/test.sh` |
+| Read isolation, Hold expiry clock & bounded search | Zero `sales` table reads; DB clock; bounded `size` | **PASS** — `REPEATABLE READ` `2`-query Seat Map on `catalogue` schema (`statement_timestamp()` Hold check; optional 3rd revision query only when `catalogue.freshness.enabled=true`); `1 <= size <= 100`, `ORDER BY starts_at, event_id` | `CatalogueHttpTest`, `JdbcCatalogue` |
+| Idempotent consumer & empty-schema replay parity | Rebuild from Kafka matches live views | **PASS** — per-Seat / per-Order version watermarks; fresh-group empty-schema replay matches live `catalogue` and `sales` across `Available`, `Held`, `Sold`, `Paid` | `bash deploy/catalogue-replay.sh`, `deploy/catalogue-replay-test.sh` (`6/6`), `EventFixtureCompatibilityTest` |
+| `browse` stepped ceiling vs. Phase 1 baseline | `>= 5x` baseline (`p95 <= 200 ms`) | **Pending (`#43`)** | Scheduled for `#43` final homelab session |
+| Hot-sale commit-to-Seat-Map lag `p99` (incl. micro-cache) | `<= 1 s` | **Pending (`#43`)** | Measurement harness ready (`loadtest/freshness.yml`, `loadtest/seat_map_freshness.py`) |
+| Hot-sale sold-out visibility delay | `<= 5 s` | **Pending (`#43`)** | Scheduled for `#43` final homelab session |
