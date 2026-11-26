@@ -19,6 +19,7 @@ Measured runs happen on Kaggle (`kaggle.ipynb`); a local run checks that the scr
 | `sql/invariants.sql` | what PostgreSQL kept for the events matching `-v events=<LIKE pattern>`: seats sold twice, orphan orders or holds, Seat Caps, holds on events not on sale |
 | `sql/hot-sale.sql` | a hot-sale event's seats sold, unsold, holds left active and stale PENDING orders (`-v event_id=<id>`) |
 | `k6/fault.js`, `faults.sh` | v2 only: a steady book load while one fault breaks a tier; `fault_report.py` gives the failed share, how fast failures came and the recovery time (`test_fault_report.py` checks it) |
+| `k6/bots.js`, `bots.sh` | v2 only: a hot sale of a Gated Event with 10% bot clients (many accounts per IP, early joins, fast polls); the share of sold Seats that bots got |
 | `sql/invariants-v2.sql` | the phase 2 invariants over the sales schema (`-v events=<LIKE pattern>`): Seats sold twice, Paid Orders without their Tickets, Seat Caps, two Pending Orders, lapsed Pending Orders, unvoided charges |
 | `seat_map_freshness.py` | measures hot-sale lag from sales commit to catalogue Seat Map and sold-out visibility (`test_seat_map_freshness.py` checks it) |
 | `security_attacks.py` | pass/fail attack probes for phase 1 findings S1, S2, S3 and S7 (`test_security_attacks.py` checks it; `deploy/security-tests.sh` runs it against phase 2 and `phase-01-baseline`) |
@@ -185,7 +186,8 @@ injects one fault, then keeps the load on for `COOLDOWN` seconds:
 
 "Recovered" means three consecutive seconds, each with requests, no failure (no response or 5xx) and
 p95 under 200 ms. Once the Orders of the fault window are past their 1-minute Hold and the grace
-(`SETTLE`, 100 s), `sql/invariants-v2.sql` runs over the Event. The script exits non-zero on a
+(`SETTLE`, 150 s, which also lets a failed void be retried after its 2-minute lease),
+`sql/invariants-v2.sql` runs over the Event. The script exits non-zero on a
 violation. Results go to `loadtest/results/<date>-phase2-fault-<fault>/` (`meta.json`,
 `requests.csv`, `report.json`, `invariants.txt`).
 
@@ -196,6 +198,31 @@ bash loadtest/faults.sh pause-postgres
 
 CI runs four of them at a light rate on every push to `main` (job `faults`, reports as an artifact).
 Those numbers are only indicative on a 2-CPU runner: the homelab session measures (#43).
+
+## Bot share (#42)
+
+`bots.sh` runs a hot sale on a running phase 2 stack. The Event is Gated and stays Upcoming for a
+pre-sale window of `PRE_S` seconds, then opens.
+
+- `HUMANS` people: 30% join at a random moment before the sale opens, the rest over `SPREAD_S`
+  seconds after. They poll as `Retry-After` says and buy 1-2 random Seats among the first 50 free.
+- `BOT_CLIENTS` scripted clients (10% of all clients), each running `ACCOUNTS_PER_BOT` accounts from
+  **one IP**. Bots join at once, retry refused joins and poll every 200 ms, and buy up to the Seat Cap.
+
+The gateway limits joins per client IP, so the clients cannot all share the load generator's address.
+Each role's k6 runs in a container on the compose network (`NET_ADMIN`) that adds alias addresses
+and binds every VU to one (`--local-ips`): one per human, one per bot client.
+
+The report (`loadtest/results/<date>-phase2-bots/report.json`) gives the share of sold Seats that
+went to bot accounts, against the 15% target of #10, and `sql/invariants-v2.sql` checks for Seat Cap
+overruns. Defaults: 450 humans, 50 × 10 bot accounts, 500 Seats. CI runs a scaled-down sale on
+`main` (job `fairness`); `docs/fairness-bot-share.md` holds the measured share and the decision on
+pre-registration.
+
+```sh
+docker compose up -d --build --wait
+bash loadtest/bots.sh
+```
 
 ## Without a local k6
 

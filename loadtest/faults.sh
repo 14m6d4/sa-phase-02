@@ -13,8 +13,9 @@
 #   pause-redis     Redis hangs for FAULT seconds (login rate limit and Waiting Room fail closed)
 #   pause-stub      the payment provider hangs for FAULT seconds
 # Env: RATE (iterations/s, default 20), WARMUP / FAULT / COOLDOWN seconds (20 / 20 / 40), SETTLE
-# seconds before the invariants (100: the Event's 1-minute Hold, grace and a sweeper/voider pass, so
-# the Orders and charges of the fault window are ended), GATEWAY_URL, K6, RESULTS_DIR.
+# seconds before the invariants (150: the Event's 1-minute Hold and grace end the Orders of the fault
+# window, and a void that failed is retried once its 2-minute voider lease ends), GATEWAY_URL, K6,
+# RESULTS_DIR.
 # Results: RESULTS_DIR (default loadtest/results/<date>-phase2-fault-<fault>/): meta.json,
 # requests.csv, k6.log, services.log, report.json, invariants.txt. Exits non-zero when an invariant is violated;
 # report.json's verdict says whether the targets were met.
@@ -30,7 +31,7 @@ RATE=${RATE:-20}
 WARMUP=${WARMUP:-20}
 FAULT=${FAULT:-20}
 COOLDOWN=${COOLDOWN:-40}
-SETTLE=${SETTLE:-100}
+SETTLE=${SETTLE:-150}
 GATEWAY_URL=${GATEWAY_URL:-http://localhost:8080}
 K6=${K6:-k6}
 FIRST_CUSTOMER=${FIRST_CUSTOMER:-20001}

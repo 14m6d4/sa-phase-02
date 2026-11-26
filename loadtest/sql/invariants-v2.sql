@@ -2,7 +2,7 @@
 -- pattern), read from the sales schema; invariants.sql is the baseline's. E.g. after a fault run:
 --   psql -U postgres -d ticket -v ON_ERROR_STOP=1 -v events='Loadtest Fault%' -f loadtest/sql/invariants-v2.sql
 -- :'grace' (default '35 seconds') is sales.grace plus one sweeper and one voider pass: an Order past
--- its Hold by more than that must have been ended, and its charge voided.
+-- its Hold by more than that must have been ended, and its charge voided (or be under a voider lease).
 -- Prints one row per invariant with its violation count, then fails (exit 3 with ON_ERROR_STOP) if
 -- any count is above zero.
 \if :{?grace}
@@ -58,11 +58,14 @@ FROM orders
 WHERE status = 'PENDING' AND expires_at + CAST(:'grace' AS interval) < now()
   AND event_id IN (SELECT id FROM checked_event)
 UNION ALL
--- Every provider charge whose Order did not become Paid is voided.
+-- Every provider charge whose Order did not become Paid is voided. The voider leases a charge for 2
+-- minutes before calling the provider and retries a failed void once the lease ends; a charge under a
+-- live lease (or one ended less than 10 s ago) is still being voided, not a violation.
 SELECT 'charge of an unpaid order not voided', count(*), true
 FROM payments p JOIN orders o ON o.id = p.order_id
 WHERE p.status IN ('STARTED', 'CAPTURED') AND o.status <> 'PAID'
-  AND o.expires_at + CAST(:'grace' AS interval) < now() AND o.event_id IN (SELECT id FROM checked_event);
+  AND o.expires_at + CAST(:'grace' AS interval) < now() AND o.event_id IN (SELECT id FROM checked_event)
+  AND (p.voiding_until IS NULL OR p.voiding_until + interval '10 seconds' < now());
 
 SELECT name, violations FROM invariant;
 
