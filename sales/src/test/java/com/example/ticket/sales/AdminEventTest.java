@@ -42,10 +42,70 @@ class AdminEventTest {
 
 	@Test
 	void customerCannotUseTheAdminApi() {
+		assertThat(mvc.get().uri("/api/v1/admin/events").header("Authorization", "Bearer " + TestTokens.valid(1)))
+			.hasStatus(403);
 		assertThat(mvc.post().uri("/api/v1/admin/events").header("Authorization", "Bearer " + TestTokens.valid(1))
 			.contentType(MediaType.APPLICATION_JSON).content(newEvent(2))).hasStatus(403);
 		assertThat(mvc.patch().uri("/api/v1/admin/events/1").header("Authorization", "Bearer " + TestTokens.valid(1))
 			.contentType(MediaType.APPLICATION_JSON).content("{\"status\":\"CANCELLED\"}")).hasStatus(403);
+	}
+
+	@Test
+	void adminEventListPagesWithBoundedSizeAndAllowsMissingSearch() {
+		long first = create(2);
+		long second = create(2);
+		assertThat(status(second, "ON_SALE")).hasStatus(200);
+
+		assertThat(mvc.get().uri("/api/v1/admin/events")).hasStatus(401);
+
+		var defaultPage = mvc.get().uri("/api/v1/admin/events").header("Authorization", "Bearer " + TestTokens.admin(9));
+		assertThat(defaultPage).hasStatus(200).bodyJson().satisfies(body -> {
+			assertThat(body).extractingPath("$.size").isEqualTo(12);
+			assertThat(body).extractingPath("$.number").isEqualTo(0);
+			assertThat(body).extractingPath("$.totalElements").asNumber().satisfies(n -> assertThat(n.longValue()).isGreaterThanOrEqualTo(2));
+		});
+
+		var filtered = mvc.get().uri("/api/v1/admin/events?search=gala&status=ON_SALE&page=0&size=1")
+			.header("Authorization", "Bearer " + TestTokens.admin(9));
+		assertThat(filtered).hasStatus(200).bodyJson().satisfies(body -> {
+			assertThat(body).extractingPath("$.size").isEqualTo(1);
+			assertThat(body).extractingPath("$.content.length()").isEqualTo(1);
+		});
+
+		var emptySearch = mvc.get().uri("/api/v1/admin/events?search=")
+			.header("Authorization", "Bearer " + TestTokens.admin(9));
+		assertThat(emptySearch).hasStatus(200).bodyJson().extractingPath("$.totalElements").asNumber()
+			.satisfies(n -> assertThat(n.longValue()).isGreaterThanOrEqualTo(2));
+
+		var endedFilter = mvc.get().uri("/api/v1/admin/events?status=ENDED")
+			.header("Authorization", "Bearer " + TestTokens.admin(9));
+		assertThat(endedFilter).hasStatus(200).bodyJson().satisfies(body -> {
+			assertThat(body).extractingPath("$.content").asArray().isEmpty();
+			assertThat(body).extractingPath("$.totalElements").isEqualTo(0);
+		});
+		assertThat(mvc.get().uri("/api/v1/admin/events?status=ENDED&size=101")
+			.header("Authorization", "Bearer " + TestTokens.admin(9))).hasStatus(400);
+		assertThat(mvc.get().uri("/api/v1/admin/events?status=BOGUS")
+			.header("Authorization", "Bearer " + TestTokens.admin(9))).hasStatus(400);
+
+		var maxPage = mvc.get().uri("/api/v1/admin/events?size=100")
+			.header("Authorization", "Bearer " + TestTokens.admin(9));
+		assertThat(maxPage).hasStatus(200).bodyJson().extractingPath("$.size").isEqualTo(100);
+
+		assertThat(mvc.get().uri("/api/v1/admin/events?page=-1")
+			.header("Authorization", "Bearer " + TestTokens.admin(9))).hasStatus(400);
+		assertThat(mvc.get().uri("/api/v1/admin/events?size=-1")
+			.header("Authorization", "Bearer " + TestTokens.admin(9))).hasStatus(400);
+		assertThat(mvc.get().uri("/api/v1/admin/events?size=0")
+			.header("Authorization", "Bearer " + TestTokens.admin(9))).hasStatus(400);
+		assertThat(mvc.get().uri("/api/v1/admin/events?size=101")
+			.header("Authorization", "Bearer " + TestTokens.admin(9))).hasStatus(400);
+		assertThat(mvc.get().uri("/api/v1/admin/events?size=10000")
+			.header("Authorization", "Bearer " + TestTokens.admin(9))).hasStatus(400);
+		assertThat(mvc.get().uri("/api/v1/admin/events?size=100000")
+			.header("Authorization", "Bearer " + TestTokens.admin(9))).hasStatus(400);
+
+		assertThat(first).isNotEqualTo(second);
 	}
 
 	@Test
@@ -268,7 +328,26 @@ class AdminEventTest {
 
 	@Test
 	void unknownEventIsNotFound() {
-		assertThat(status(Long.MAX_VALUE, "ON_SALE")).hasStatus(404);
+		var missing = status(Long.MAX_VALUE, "ON_SALE").exchange();
+		assertThat(missing).hasStatus(404).bodyJson().extractingPath("$.detail").isEqualTo("no such event");
+		assertThat(new String(missing.getResponse().getContentAsByteArray(), StandardCharsets.UTF_8))
+			.doesNotContain("Exception");
+	}
+
+	@Test
+	void malformedJsonAndUnknownStatusInPatchReturnSanitizedBadRequest() {
+		long event = create(1);
+
+		var malformed = mvc.post().uri("/api/v1/admin/events").header("Authorization", "Bearer " + TestTokens.admin(9))
+			.contentType(MediaType.APPLICATION_JSON).content("{not-json").exchange();
+		assertThat(malformed).hasStatus(400).bodyJson().extractingPath("$.detail").isEqualTo("invalid request");
+		assertThat(new String(malformed.getResponse().getContentAsByteArray(), StandardCharsets.UTF_8))
+			.doesNotContain("Exception");
+
+		var invalidStatus = status(event, "ENDED").exchange();
+		assertThat(invalidStatus).hasStatus(400).bodyJson().extractingPath("$.detail").isEqualTo("invalid request");
+		assertThat(new String(invalidStatus.getResponse().getContentAsByteArray(), StandardCharsets.UTF_8))
+			.doesNotContain("Exception");
 	}
 
 	@Test

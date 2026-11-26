@@ -147,9 +147,16 @@ class CatalogueHttpTest {
 		assertThat(ids(JSON.readTree(get("/api/v1/events?page=2&size=2").body()).get("content"))).isEmpty();
 
 		assertThat(get("/api/v1/events?page=-1").statusCode()).isEqualTo(400);
+		assertThat(get("/api/v1/events?size=-1").statusCode()).isEqualTo(400);
 		assertThat(get("/api/v1/events?size=0").statusCode()).isEqualTo(400);
 		assertThat(get("/api/v1/events?size=101").statusCode()).isEqualTo(400);
+		assertThat(get("/api/v1/events?size=10000").statusCode()).isEqualTo(400);
+		assertThat(get("/api/v1/events?size=100000").statusCode()).isEqualTo(400);
 		assertThat(get("/api/v1/events?startsAfter=not-a-date").statusCode()).isEqualTo(400);
+
+		var maxPage = get("/api/v1/events?size=100");
+		assertThat(maxPage.statusCode()).isEqualTo(200);
+		assertThat(JSON.readTree(maxPage.body()).get("size").asInt()).isEqualTo(100);
 	}
 
 	@Test
@@ -167,8 +174,19 @@ class CatalogueHttpTest {
 		assertThat(event.get("status").asString()).isEqualTo("CANCELLED");
 		assertThat(event.get("startsAt").asString()).isEqualTo("2026-05-03T10:00:00Z");
 
-		assertThat(get("/api/v1/events/999").statusCode()).isEqualTo(404);
-		assertThat(get("/api/v1/events/999/seats").statusCode()).isEqualTo(404);
+		var missingEvent = get("/api/v1/events/999");
+		assertThat(missingEvent.statusCode()).isEqualTo(404);
+		assertThat(JSON.readTree(missingEvent.body()).get("detail").asString()).isEqualTo("no such event");
+		assertThat(missingEvent.body()).doesNotContain("No event 999").doesNotContain("Exception");
+
+		var missingSeats = get("/api/v1/events/999/seats");
+		assertThat(missingSeats.statusCode()).isEqualTo(404);
+		assertThat(JSON.readTree(missingSeats.body()).get("detail").asString()).isEqualTo("no such event");
+		assertThat(missingSeats.body()).doesNotContain("No event 999").doesNotContain("Exception");
+
+		var badId = get("/api/v1/events/not-a-number");
+		assertThat(badId.statusCode()).isEqualTo(400);
+		assertThat(badId.body()).doesNotContain("NumberFormatException").doesNotContain("MethodArgumentTypeMismatch");
 	}
 
 	@Test

@@ -39,7 +39,7 @@ class LoginRateLimitTest {
 	@Test
 	void eleventhFailedLoginForOneAccountReturns429WithRetryAfterEvenAcrossDifferentIps() {
 		String email = AuthTestClient.uniqueEmail("rl");
-		assertThat(client.register(email, "secret1")).hasStatus(201);
+		assertThat(client.register(email, "secret-pass-1")).hasStatus(201);
 
 		for (int i = 1; i <= 10; i++) {
 			String variant = (i % 2 == 0) ? email.toUpperCase() : " " + email + " ";
@@ -68,7 +68,7 @@ class LoginRateLimitTest {
 	@Test
 	void concurrentBurstChargesBothAccountAndIpCountersAndBlocksAllAboveTen() throws Exception {
 		String email = AuthTestClient.uniqueEmail("rl");
-		assertThat(client.register(email, "secret1")).hasStatus(201);
+		assertThat(client.register(email, "secret-pass-1")).hasStatus(201);
 		String ip = "198.51.100.88";
 		int total = 25;
 
@@ -107,7 +107,7 @@ class LoginRateLimitTest {
 	@Test
 	void blocksAtLeast99PercentOfOneThousandFailedLogins() {
 		String email = AuthTestClient.uniqueEmail("s3");
-		assertThat(client.register(email, "secret1")).hasStatus(201);
+		assertThat(client.register(email, "secret-pass-1")).hasStatus(201);
 		String ip = "198.51.100.150";
 		int blocked = 0;
 		int unauthorized = 0;
@@ -129,11 +129,11 @@ class LoginRateLimitTest {
 	@Test
 	void successfulLoginsDoNotTriggerFailedLoginRateLimit() {
 		String email = AuthTestClient.uniqueEmail("rl");
-		assertThat(client.register(email, "secret1")).hasStatus(201);
+		assertThat(client.register(email, "secret-pass-1")).hasStatus(201);
 		String ip = "198.51.100.99";
 
 		for (int i = 0; i < 15; i++) {
-			assertThat(client.login(email, "secret1", ip)).hasStatus(200);
+			assertThat(client.login(email, "secret-pass-1", ip)).hasStatus(200);
 		}
 	}
 }

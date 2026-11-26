@@ -191,7 +191,18 @@ class PlaceOrderTest {
 
 	@Test
 	void unknownEventIsNotFound() {
-		assertThat(order(1, Long.MAX_VALUE, seatA)).hasStatus(404);
+		var result = order(1, Long.MAX_VALUE, seatA).exchange();
+		assertThat(result).hasStatus(404).bodyJson().extractingPath("$.detail").isEqualTo("no such event");
+		assertThat(new String(result.getResponse().getContentAsByteArray(), java.nio.charset.StandardCharsets.UTF_8))
+			.doesNotContain(Long.toString(Long.MAX_VALUE)).doesNotContain("Exception");
+	}
+
+	@Test
+	void unknownOrderErrorBodyDoesNotLeakInternalIdsOrStackTraces() {
+		var missing = read(1, 999999L).exchange();
+		assertThat(missing).hasStatus(404).bodyJson().extractingPath("$.detail").isEqualTo("no such order");
+		assertThat(new String(missing.getResponse().getContentAsByteArray(), java.nio.charset.StandardCharsets.UTF_8))
+			.doesNotContain("Order not found with id").doesNotContain("Exception");
 	}
 
 	@Test

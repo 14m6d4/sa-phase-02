@@ -1,22 +1,22 @@
 package com.example.ticket.sales.adapter.web;
 
 import java.time.Instant;
+import java.util.List;
 
 import org.springframework.http.HttpStatus;
-import org.springframework.http.ProblemDetail;
-import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.example.ticket.sales.domain.Event;
 import com.example.ticket.sales.domain.EventStatus;
 import com.example.ticket.sales.domain.Events;
-import com.example.ticket.sales.domain.NotFoundException;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Future;
@@ -36,6 +36,31 @@ class AdminEventController {
 		this.events = events;
 	}
 
+	@GetMapping
+	PageEventResponse list(@RequestParam(required = false) String search,
+			@RequestParam(required = false) String status, @RequestParam(defaultValue = "0") int page,
+			@RequestParam(defaultValue = "12") int size) {
+		if ("ENDED".equals(status)) {
+			// openapi.yaml includes ENDED in EventStatus, while sales uses starts_at <= now() instead (#15).
+			var query = new Events.EventQuery(search, null, page, size);
+			return PageEventResponse.from(new Events.EventPage(List.of(), 0, 0, query.size(), query.page()));
+		}
+		EventStatus parsedStatus = parseStatus(status);
+		return PageEventResponse.from(events.list(new Events.EventQuery(search, parsedStatus, page, size)));
+	}
+
+	private static EventStatus parseStatus(String status) {
+		if (status == null || status.isBlank()) {
+			return null;
+		}
+		try {
+			return EventStatus.valueOf(status);
+		}
+		catch (IllegalArgumentException e) {
+			throw new IllegalArgumentException("invalid status");
+		}
+	}
+
 	@PostMapping
 	@ResponseStatus(HttpStatus.CREATED)
 	EventResponse create(@Valid @RequestBody CreateEventRequest r) {
@@ -51,16 +76,6 @@ class AdminEventController {
 	@PatchMapping("/{eventId}")
 	EventResponse update(@PathVariable long eventId, @Valid @RequestBody UpdateEventRequest request) {
 		return EventResponse.from(events.changeStatus(eventId, request.status()));
-	}
-
-	@ExceptionHandler(NotFoundException.class)
-	ProblemDetail notFound(NotFoundException e) {
-		return ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, e.getMessage());
-	}
-
-	@ExceptionHandler(IllegalArgumentException.class)
-	ProblemDetail invalid(IllegalArgumentException e) {
-		return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, e.getMessage());
 	}
 
 	record CreateEventRequest(@NotBlank String name, String description, String category, @NotBlank String venue,
@@ -80,6 +95,14 @@ class AdminEventController {
 		static EventResponse from(Event e) {
 			return new EventResponse(e.id(), e.name(), e.description(), e.category(), e.venue(), e.city(), e.status(),
 					e.startsAt(), e.endsAt(), e.seatCap(), e.holdMinutes(), e.totalSeats(), e.gated());
+		}
+	}
+
+	record PageEventResponse(List<EventResponse> content, long totalElements, int totalPages, int size, int number) {
+
+		static PageEventResponse from(Events.EventPage page) {
+			return new PageEventResponse(page.content().stream().map(EventResponse::from).toList(),
+					page.totalElements(), page.totalPages(), page.size(), page.number());
 		}
 	}
 }

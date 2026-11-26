@@ -26,6 +26,7 @@ services:
     cpuset: ${SALES_CPUS:-1-2}
     environment:
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/ticket
+      SPRING_DATASOURCE_PASSWORD: ${SALES_DB_PASSWORD:-sales}
       SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
       SALES_OUTBOX_ENABLED: "true"
       SALES_PAYMENT_URL: http://payment-stub:8080
@@ -62,6 +63,7 @@ services:
     cpuset: ${IDENTITY_CPUS:-0}
     environment:
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/ticket
+      SPRING_DATASOURCE_PASSWORD: ${IDENTITY_DB_PASSWORD:-identity}
       REDIS_HOST: redis
       OTLP_TRACES_ENDPOINT: http://load:4318/v1/traces
       # Shared signing key across scaled instances (--scale identity=N) and restarts (#51).
@@ -139,8 +141,8 @@ services:
       timeout: 3s
       retries: 20
 
-  # Provider stand-in (#18), reached by sales only: no published port. Set its latency and failure
-  # rate per run; sales' timeout and circuit breaker bound what it costs.
+  # Provider stand-in (#18), reached by sales only: only the management port is published, for Prometheus.
+  # Set its latency and failure rate per run; sales' timeout and circuit breaker bound what it costs.
   payment-stub:
     build:
       context: .
@@ -150,6 +152,8 @@ services:
     environment:
       STUB_LATENCY: ${PAYMENT_STUB_LATENCY:-100ms}
       STUB_FAILURE_RATE: ${PAYMENT_STUB_FAILURE_RATE:-0}
+    ports:
+      - "${PRIVATE_IP:-127.0.0.1}:${PAYMENT_STUB_MANAGEMENT_PORT:-9140}:8081"
     healthcheck:
       test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8080 && printf \"GET /health HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n\" >&3 && grep -q \"200\" <&3'"]
       interval: 2s
@@ -164,7 +168,10 @@ services:
     environment:
       POSTGRES_DB: ticket
       POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      SALES_DB_PASSWORD: ${SALES_DB_PASSWORD:-sales}
+      IDENTITY_DB_PASSWORD: ${IDENTITY_DB_PASSWORD:-identity}
+      CATALOGUE_DB_PASSWORD: ${CATALOGUE_DB_PASSWORD:-catalogue}
     ports:
       - "${PRIVATE_IP:-127.0.0.1}:${POSTGRES_PORT:-5432}:5432"
     volumes:
@@ -185,6 +192,7 @@ services:
     cpuset: ${CATALOGUE_CPUS:-0}
     environment:
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/ticket
+      SPRING_DATASOURCE_PASSWORD: ${CATALOGUE_DB_PASSWORD:-catalogue}
       SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
       OTLP_TRACES_ENDPOINT: http://load:4318/v1/traces
     extra_hosts:

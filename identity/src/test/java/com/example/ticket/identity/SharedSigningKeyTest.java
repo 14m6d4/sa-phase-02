@@ -119,7 +119,7 @@ class SharedSigningKeyTest {
 			JwtDecoder decoderFromB = resourceServerDecoder("http://localhost:" + portB + "/.well-known/jwks.json");
 
 			String email = AuthTestClient.uniqueEmail("scaled");
-			ResponseEntity<String> registered = register(portA, email, "secret1");
+			ResponseEntity<String> registered = register(portA, email, "secret-pass-1");
 			assertThat(registered.getStatusCode().value()).isEqualTo(201);
 			String tokenFromA = jsonString(registered, "$.accessToken");
 			String customerId = jsonString(registered, "$.user.id");
@@ -132,7 +132,7 @@ class SharedSigningKeyTest {
 			assertThat(jsonString(meOnB, "$.email")).isEqualTo(email);
 
 			// Token minted by instance B is verified via instance A's JWKS and accepted by instance A's /me & /logout
-			ResponseEntity<String> loggedInOnB = login(portB, email, "secret1");
+			ResponseEntity<String> loggedInOnB = login(portB, email, "secret-pass-1");
 			assertThat(loggedInOnB.getStatusCode().value()).isEqualTo(200);
 			String tokenFromB = jsonString(loggedInOnB, "$.accessToken");
 			String refreshFromB = jsonString(loggedInOnB, "$.refreshToken");
@@ -162,7 +162,7 @@ class SharedSigningKeyTest {
 		try (ConfigurableApplicationContext beforeRestart = startIdentity(keyProps)) {
 			int port = apiPort(beforeRestart);
 			kidBeforeRestart = JWKSet.parse(fetchJwks(port)).getKeys().getFirst().getKeyID();
-			ResponseEntity<String> registered = register(port, email, "secret1");
+			ResponseEntity<String> registered = register(port, email, "secret-pass-1");
 			assertThat(registered.getStatusCode().value()).isEqualTo(201);
 			tokenBeforeRestart = jsonString(registered, "$.accessToken");
 			customerId = jsonString(registered, "$.user.id");
@@ -207,7 +207,7 @@ class SharedSigningKeyTest {
 				int port1 = apiPort(v1);
 				activePort.set(port1);
 
-				ResponseEntity<String> registered = register(port1, email, "secret1");
+				ResponseEntity<String> registered = register(port1, email, "secret-pass-1");
 				assertThat(registered.getStatusCode().value()).isEqualTo(201);
 				tokenFromKey1 = jsonString(registered, "$.accessToken");
 				customerId = jsonString(registered, "$.user.id");
@@ -226,7 +226,7 @@ class SharedSigningKeyTest {
 					.extracting(JWK::getKeyID)
 					.containsExactly("rot-key-2", "rot-key-1");
 
-				ResponseEntity<String> loggedIn = login(port2, email, "secret1");
+				ResponseEntity<String> loggedIn = login(port2, email, "secret-pass-1");
 				assertThat(loggedIn.getStatusCode().value()).isEqualTo(200);
 				String tokenFromKey2 = jsonString(loggedIn, "$.accessToken");
 

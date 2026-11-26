@@ -138,14 +138,15 @@ paths:
         - { name: city, in: query, schema: { type: string } }
         - { name: startsAfter, in: query, schema: { type: string, format: date-time } }
         - { name: startsBefore, in: query, schema: { type: string, format: date-time } }
-        - { name: page, in: query, schema: { type: integer, default: 0 } }
-        - { name: size, in: query, schema: { type: integer, default: 12 } }
+        - { name: page, in: query, schema: { type: integer, minimum: 0, default: 0 } }
+        - { name: size, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 12 } }
       responses:
         '200':
           description: One page of Events
           content:
             application/json:
               schema: { $ref: '#/components/schemas/PageEventResponse' }
+        '400': { description: Invalid pagination or filter parameter }
 
   /api/v1/events/{eventId}:
     get:
@@ -360,14 +361,15 @@ paths:
       parameters:
         - { name: search, in: query, schema: { type: string } }
         - { name: status, in: query, schema: { $ref: '#/components/schemas/EventStatus' } }
-        - { name: page, in: query, schema: { type: integer, default: 0 } }
-        - { name: size, in: query, schema: { type: integer, default: 12 } }
+        - { name: page, in: query, schema: { type: integer, minimum: 0, default: 0 } }
+        - { name: size, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 12 } }
       responses:
         '200':
           description: One page of Events
           content:
             application/json:
               schema: { $ref: '#/components/schemas/PageEventResponse' }
+        '400': { description: Invalid pagination or filter parameter }
         '401': { description: Not authenticated }
         '403': { description: Not an Admin }
     post:
@@ -487,9 +489,13 @@ components:
       type: object
       required: [email, password, fullName]
       properties:
-        email: { type: string, format: email }
-        password: { type: string, minLength: 6 }
-        fullName: { type: string }
+        email: { type: string, format: email, maxLength: 254 }
+        password:
+          type: string
+          minLength: 12
+          maxLength: 72
+          description: 12 characters to 72 UTF-8 bytes, with at least two character categories (lowercase, uppercase, digit, symbol).
+        fullName: { type: string, maxLength: 255 }
 
     LoginRequest:
       type: object
