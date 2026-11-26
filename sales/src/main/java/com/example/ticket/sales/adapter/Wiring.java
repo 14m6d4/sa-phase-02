@@ -17,6 +17,7 @@ import org.springframework.web.client.RestClient;
 
 import com.example.ticket.sales.adapter.messaging.OutboxRelay;
 import com.example.ticket.sales.adapter.payment.HttpPaymentProvider;
+import com.example.ticket.sales.domain.Admissions;
 import com.example.ticket.sales.domain.Orders;
 import com.example.ticket.sales.domain.PayOrder;
 import com.example.ticket.sales.domain.PaymentProvider;
@@ -31,8 +32,8 @@ import io.github.resilience4j.circuitbreaker.CircuitBreakerConfig;
 class Wiring {
 
 	@Bean
-	PlaceOrder placeOrder(Orders orders) {
-		return new PlaceOrder(orders);
+	PlaceOrder placeOrder(Orders orders, Admissions admissions) {
+		return new PlaceOrder(orders, admissions);
 	}
 
 	@Bean

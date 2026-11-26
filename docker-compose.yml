@@ -16,6 +16,7 @@ services:
       - sales
       - identity
       - catalogue
+      - waiting-room
 
   sales:
     build:
@@ -30,6 +31,8 @@ services:
       SALES_PAYMENT_URL: http://payment-stub:8080
       OTLP_TRACES_ENDPOINT: http://load:4318/v1/traces
       SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI: http://identity:8080/.well-known/jwks.json
+      # admission tokens of Gated Events (#38), verified locally against the Waiting Room's public key
+      SALES_ADMISSION_JWK_SET_URI: http://waiting-room:8080/.well-known/jwks.json
     extra_hosts:
       - "load:${LOAD_HOST:-host-gateway}"
     ports:
@@ -72,6 +75,44 @@ services:
       postgres:
         condition: service_healthy
       redis:
+        condition: service_healthy
+
+  # Waiting Room of Gated Events (#38): the line in Redis, which Events are gated from the sales outbox topic.
+  # No published API port: joins pass the gateway's limit_req, and sales reads the admission tokens' public
+  # key inside the network. Fails closed (503) while Redis is down; browse does not touch it.
+  waiting-room:
+    build:
+      context: .
+      args:
+        SERVICE: waiting-room
+    cpuset: ${WAITING_ROOM_CPUS:-0}
+    environment:
+      REDIS_HOST: redis
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI: http://identity:8080/.well-known/jwks.json
+      OTLP_TRACES_ENDPOINT: http://load:4318/v1/traces
+      # Admissions per second per Gated Event; keep it below the sales book ceiling of the run.
+      WAITING_ROOM_ADMISSIONS_PER_SECOND: ${WAITING_ROOM_ADMISSIONS_PER_SECOND:-50}
+      # One signing key for every instance (--scale waiting-room=N) and restart, created by the first to start.
+      WAITING_ROOM_SIGNING_KEY_FILE: /var/lib/waiting-room/keys/jwks.json
+    extra_hosts:
+      - "load:${LOAD_HOST:-host-gateway}"
+    ports:
+      # management port only, scraped like sales; a range so --scale waiting-room=N binds one port each (N <= 10)
+      - "${PRIVATE_IP:-127.0.0.1}:${WAITING_ROOM_MANAGEMENT_PORTS:-9130-9139}:8081"
+    volumes:
+      - waiting-room-keys:/var/lib/waiting-room/keys
+    # up --wait waits for this, so a starting JVM does not compete with the first requests (health includes Redis)
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8081 && printf \"GET /actuator/health HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n\" >&3 && grep -q \"200\" <&3'"]
+      interval: 2s
+      timeout: 2s
+      retries: 60
+      start_period: 10s
+    depends_on:
+      redis:
+        condition: service_healthy
+      kafka-init:
         condition: service_healthy
 
   # Ephemeral shared state only (login rate-limit counters, Waiting Room); no published port, no business data.
@@ -207,3 +248,4 @@ volumes:
   postgres-data:
   kafka-data:
   identity-keys:
+  waiting-room-keys:

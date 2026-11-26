@@ -14,3 +14,6 @@ services:
   catalogue:
     environment:
       MANAGEMENT_TRACING_SAMPLING_PROBABILITY: "0"
+  waiting-room:
+    environment:
+      MANAGEMENT_TRACING_SAMPLING_PROBABILITY: "0"

@@ -45,9 +45,12 @@ one image per service (`Dockerfile` with `--build-arg SERVICE=<module>`):
 - **identity** registers and logs in Customers and signs their access tokens
   (JWKS at `/.well-known/jwks.json`); the library **common-security** verifies
   them locally in every other service, and the token subject is the Customer id.
-- **catalogue** (CQRS read side fed by a sales outbox via Kafka), **waiting-room**,
-  **payment-stub**, plus the library **events**, start as placeholder poms filled
-  in by their owners.
+- **waiting-room** keeps the line of each Gated Event in Redis, learns which
+  Events are gated from sales' Event snapshots on Kafka, and signs admission
+  tokens (JWKS at `/.well-known/jwks.json`, internal only) that sales verifies
+  locally on Order creation (`X-Admission-Token`); it fails closed without Redis.
+- **catalogue** (CQRS read side fed by a sales outbox via Kafka), **payment-stub**,
+  plus the library **events**, start as placeholder poms filled in by their owners.
 - **gateway** is Nginx (`gateway/nginx.conf`), not a Maven module: a new
   endpoint is reachable only once its route is added there.
 

@@ -18,10 +18,12 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.example.ticket.sales.domain.AdmissionRequiredException;
 import com.example.ticket.sales.domain.NotFoundException;
 import com.example.ticket.sales.domain.Order;
 import com.example.ticket.sales.domain.OrderNotPendingException;
@@ -53,9 +55,10 @@ class OrderController {
 
 	@PostMapping
 	@ResponseStatus(HttpStatus.CREATED)
-	OrderResponse create(@AuthenticationPrincipal Jwt token, @Valid @RequestBody CreateOrderRequest request) {
+	OrderResponse create(@AuthenticationPrincipal Jwt token, @Valid @RequestBody CreateOrderRequest request,
+			@RequestHeader(name = "X-Admission-Token", required = false) String admissionToken) {
 		long customerId = Long.parseLong(token.getSubject());
-		return OrderResponse.from(placeOrder.place(customerId, request.eventId(), request.seatIds()));
+		return OrderResponse.from(placeOrder.place(customerId, request.eventId(), request.seatIds(), admissionToken));
 	}
 
 	@GetMapping("/{orderId}")
@@ -89,6 +92,11 @@ class OrderController {
 	@ExceptionHandler(OrderRejectedException.class)
 	ProblemDetail rejected(OrderRejectedException e) {
 		return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, e.getMessage());
+	}
+
+	@ExceptionHandler(AdmissionRequiredException.class)
+	ProblemDetail admissionRequired(AdmissionRequiredException e) {
+		return ProblemDetail.forStatusAndDetail(HttpStatus.FORBIDDEN, e.getMessage());
 	}
 
 	@ExceptionHandler(NotFoundException.class)
