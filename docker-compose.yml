@@ -26,6 +26,7 @@ services:
     cpuset: ${SALES_CPUS:-1-2}
     environment:
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/ticket
+      SPRING_DATASOURCE_PASSWORD: ${SALES_DB_PASSWORD:-sales}
       SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
       SALES_OUTBOX_ENABLED: "true"
       SALES_PAYMENT_URL: http://payment-stub:8080
@@ -62,6 +63,7 @@ services:
     cpuset: ${IDENTITY_CPUS:-0}
     environment:
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/ticket
+      SPRING_DATASOURCE_PASSWORD: ${IDENTITY_DB_PASSWORD:-identity}
       REDIS_HOST: redis
       OTLP_TRACES_ENDPOINT: http://load:4318/v1/traces
       # Shared signing key across scaled instances (--scale identity=N) and restarts (#51).
@@ -164,7 +166,10 @@ services:
     environment:
       POSTGRES_DB: ticket
       POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      SALES_DB_PASSWORD: ${SALES_DB_PASSWORD:-sales}
+      IDENTITY_DB_PASSWORD: ${IDENTITY_DB_PASSWORD:-identity}
+      CATALOGUE_DB_PASSWORD: ${CATALOGUE_DB_PASSWORD:-catalogue}
     ports:
       - "${PRIVATE_IP:-127.0.0.1}:${POSTGRES_PORT:-5432}:5432"
     volumes:
@@ -185,6 +190,7 @@ services:
     cpuset: ${CATALOGUE_CPUS:-0}
     environment:
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/ticket
+      SPRING_DATASOURCE_PASSWORD: ${CATALOGUE_DB_PASSWORD:-catalogue}
       SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
       OTLP_TRACES_ENDPOINT: http://load:4318/v1/traces
     extra_hosts:

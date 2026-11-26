@@ -47,6 +47,7 @@ class OutboxCommitTimestampTest {
 	@DynamicPropertySource
 	static void properties(DynamicPropertyRegistry registry) {
 		registry.add("spring.datasource.url", POSTGRES::getJdbcUrl);
+		registry.add("spring.datasource.password", () -> "sales");
 		registry.add("spring.security.oauth2.resourceserver.jwt.jwk-set-uri", () -> TestTokens.jwksUri);
 		registry.add("sales.payment.url", () -> FakeProvider.url);
 	}

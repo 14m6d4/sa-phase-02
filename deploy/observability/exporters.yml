@@ -9,7 +9,7 @@ services:
     image: quay.io/prometheuscommunity/postgres-exporter:v0.18.1
     cpuset: ${POSTGRES_EXPORTER_CPUS:-3}
     environment:
-      DATA_SOURCE_NAME: ${PG_EXPORTER_DSN:-postgresql://postgres:postgres@postgres:5432/ticket?sslmode=disable}
+      DATA_SOURCE_NAME: ${PG_EXPORTER_DSN:-postgresql://postgres:${POSTGRES_PASSWORD:-postgres}@postgres:5432/ticket?sslmode=disable}
     ports:
       - "${PRIVATE_IP:?}:9187:9187"
     depends_on:

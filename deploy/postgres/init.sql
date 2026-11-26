@@ -1,7 +1,14 @@
 -- Schema-per-service: each service logs in as its own role and owns only its own schema.
-CREATE ROLE sales LOGIN PASSWORD 'sales';
+-- Role passwords come from environment variables in Compose, falling back to local dev defaults.
+\getenv sales_password SALES_DB_PASSWORD
+\getenv identity_password IDENTITY_DB_PASSWORD
+\getenv catalogue_password CATALOGUE_DB_PASSWORD
+SELECT coalesce(nullif(:'sales_password', ''), 'sales') AS sales_password,
+       coalesce(nullif(:'identity_password', ''), 'identity') AS identity_password,
+       coalesce(nullif(:'catalogue_password', ''), 'catalogue') AS catalogue_password \gset
+SELECT format('CREATE ROLE sales LOGIN PASSWORD %L', :'sales_password') \gexec
 CREATE SCHEMA sales AUTHORIZATION sales;
-CREATE ROLE identity LOGIN PASSWORD 'identity';
+SELECT format('CREATE ROLE identity LOGIN PASSWORD %L', :'identity_password') \gexec
 CREATE SCHEMA identity AUTHORIZATION identity;
-CREATE ROLE catalogue LOGIN PASSWORD 'catalogue';
+SELECT format('CREATE ROLE catalogue LOGIN PASSWORD %L', :'catalogue_password') \gexec
 CREATE SCHEMA catalogue AUTHORIZATION catalogue;
