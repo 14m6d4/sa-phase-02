@@ -1,5 +1,9 @@
 -- Schema-per-service: each service logs in as its own role and owns only its own schema.
 -- Role passwords come from environment variables in Compose, falling back to local dev defaults.
+-- Pre-initialize variables so psql interpolates '' even when an environment variable is unset.
+\set sales_password ''
+\set identity_password ''
+\set catalogue_password ''
 \getenv sales_password SALES_DB_PASSWORD
 \getenv identity_password IDENTITY_DB_PASSWORD
 \getenv catalogue_password CATALOGUE_DB_PASSWORD

@@ -47,30 +47,47 @@ class SecurityHardeningS5Test(unittest.TestCase):
                 if not line or line.startswith("#") or "=" not in line:
                     continue
                 key, value = (part.strip() for part in line.split("=", 1))
-                if key == "spring.datasource.password":
+                lowered_key = key.lower()
+                if "password" in lowered_key or "secret" in lowered_key:
                     self.assertRegex(
                         value,
                         r"^\$\{[A-Z0-9_]+:\}$",
-                        f"{path}:{line_no} must parameterize DB password with an empty default, got {value!r}",
+                        f"{path}:{line_no} {key} must parameterize secret with an empty default, got {value!r}",
                     )
 
     def test_compose_and_ci_contain_no_unparameterized_secrets_and_bind_postgres_explicitly(self) -> None:
-        compose = (REPO_ROOT / "docker-compose.yml").read_text(encoding="utf-8")
-        self.assertNotIn(BASELINE_JWT_SECRET, compose)
+        compose_files = (
+            REPO_ROOT / "docker-compose.yml",
+            REPO_ROOT / "deploy/observability/compose.yml",
+            REPO_ROOT / "deploy/observability/exporters.yml",
+        )
+        forbidden_defaults = {"123", "change-me", "changeme", "secret", "password"}
 
-        for line_no, raw_line in enumerate(compose.splitlines(), start=1):
-            line = raw_line.strip()
-            if not line or line.startswith("#"):
-                continue
-            m = re.match(r"^([A-Z0-9_]*(?:PASSWORD|SECRET)[A-Z0-9_]*):\s*(.+)$", line)
-            if m:
+        for compose_path in compose_files:
+            text = compose_path.read_text(encoding="utf-8")
+            self.assertNotIn(BASELINE_JWT_SECRET, text, f"Static baseline JWT secret found in {compose_path}")
+            for line_no, raw_line in enumerate(text.splitlines(), start=1):
+                line = raw_line.strip()
+                if not line or line.startswith("#"):
+                    continue
+                m = re.match(r"^(?:-\s*)?([A-Z0-9_]*(?:PASSWORD|SECRET)[A-Z0-9_]*)\s*[:=]\s*(.+)$", line)
+                if not m:
+                    continue
                 key, val = m.group(1), m.group(2).strip().strip("\"'")
-                self.assertRegex(
-                    val,
-                    r"^\$\{[A-Z0-9_]+(?:[:?-][^}]*)?\}$",
-                    f"docker-compose.yml:{line_no} {key} must be parameterized via env var, got {val!r}",
+                m_env = re.match(r"^\$\{([A-Z0-9_]+)(?:([:?]-?)([^}]*))?\}$", val)
+                self.assertIsNotNone(
+                    m_env,
+                    f"{compose_path}:{line_no} {key} must be parameterized via env var, got {val!r}",
+                )
+                assert m_env is not None
+                default_val = (m_env.group(3) or "").strip()
+                self.assertNotIn(
+                    default_val.lower(),
+                    forbidden_defaults,
+                    f"{compose_path}:{line_no} {key} uses weak default {default_val!r}",
                 )
 
+        compose = (REPO_ROOT / "docker-compose.yml").read_text(encoding="utf-8")
         self.assertRegex(
             compose,
             r'-\s*"\$\{PRIVATE_IP:-127\.0\.0\.1\}:\$\{POSTGRES_PORT:-5432\}:5432"',
@@ -91,8 +108,23 @@ class SecurityHardeningS5Test(unittest.TestCase):
 
     def test_postgres_init_script_reads_passwords_from_environment(self) -> None:
         init_sql = (REPO_ROOT / "deploy/postgres/init.sql").read_text(encoding="utf-8")
-        for env_var in ("SALES_DB_PASSWORD", "IDENTITY_DB_PASSWORD", "CATALOGUE_DB_PASSWORD"):
-            self.assertIn(env_var, init_sql, f"deploy/postgres/init.sql must read {env_var}")
+        for psql_var, env_var in (
+            ("sales_password", "SALES_DB_PASSWORD"),
+            ("identity_password", "IDENTITY_DB_PASSWORD"),
+            ("catalogue_password", "CATALOGUE_DB_PASSWORD"),
+        ):
+            set_pos = init_sql.find(f"\\set {psql_var} ''")
+            getenv_pos = init_sql.find(f"\\getenv {psql_var} {env_var}")
+            self.assertGreaterEqual(
+                set_pos,
+                0,
+                f"deploy/postgres/init.sql must pre-initialize {psql_var} with \\set before \\getenv",
+            )
+            self.assertGreater(
+                getenv_pos,
+                set_pos,
+                f"deploy/postgres/init.sql must call \\getenv {psql_var} {env_var} after \\set",
+            )
         self.assertNotRegex(
             init_sql,
             r"(?i)CREATE\s+ROLE\s+\w+\s+LOGIN\s+PASSWORD\s+'[^']+'",
