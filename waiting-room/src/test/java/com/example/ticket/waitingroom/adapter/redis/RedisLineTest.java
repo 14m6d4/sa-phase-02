@@ -107,22 +107,23 @@ class RedisLineTest {
 		sleep(1500);
 		LongStream.rangeClosed(1, 50).forEach(c -> line.join(event, c, false));
 		assertThat(line.admit(event)).isEqualTo(5);
-		assertThat(line.admit(event)).isZero();
+		assertThat(line.admit(event)).isLessThanOrEqualTo(1); // only what refilled since the call before
 	}
 
 	@Test
 	void admissionGoesInLineOrderAndLapses() {
-		var line = line(100, Duration.ofMillis(400));
+		// 1/s also caps the bucket at one token, so a slow runner cannot admit two in one call
+		var line = line(1, Duration.ofMillis(1500));
 		line.join(event, 1, false);
 		line.join(event, 2, false);
 		line.admit(event);
-		sleep(15);
+		sleep(1100);
 		assertThat(line.admit(event)).isEqualTo(1);
 		assertThat(line.find(event, 1)).get().isInstanceOf(Place.Admitted.class);
 		assertThat(line.join(event, 1, false)).isInstanceOf(Place.Admitted.class); // joining again changes nothing
 		assertThat(line.find(event, 2)).contains(new Place.Waiting(0));
 
-		sleep(500);
+		sleep(1600);
 		assertThat(line.find(event, 1)).isEmpty();
 		assertThat(line.join(event, 1, false)).isInstanceOf(Place.Waiting.class); // out, so back of the line
 	}
