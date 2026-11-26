@@ -131,13 +131,15 @@ fi
 # ---------------------------------------------------------------------------
 # 1. Phase 2 stack (expected PASS on S1, S2, S3 and S7)
 # ---------------------------------------------------------------------------
-p2_base=$(find_free_port_block 23)
+p2_base=$(find_free_port_block 34)
 export PRIVATE_IP=127.0.0.1
 export GATEWAY_PORT="127.0.0.1:$p2_base"
 export POSTGRES_PORT=$((p2_base + 1))
 export SALES_MANAGEMENT_PORTS="$((p2_base + 2))-$((p2_base + 11))"
 export IDENTITY_MANAGEMENT_PORT=$((p2_base + 12))
 export CATALOGUE_MANAGEMENT_PORTS="$((p2_base + 13))-$((p2_base + 22))"
+export WAITING_ROOM_MANAGEMENT_PORTS="$((p2_base + 23))-$((p2_base + 32))"
+export PAYMENT_STUB_MANAGEMENT_PORT=$((p2_base + 33))
 p2_url="http://127.0.0.1:$p2_base"
 
 echo "== [1/2] Starting isolated phase 2 stack ($p2_project) at $p2_url"

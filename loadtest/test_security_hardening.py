@@ -109,6 +109,18 @@ class SecurityHardeningS5Test(unittest.TestCase):
         )
         self.assertEqual(proc.returncode, 0, f"deploy/lint.sh failed:\n{proc.stdout}\n{proc.stderr}")
 
+    def test_payment_stub_prometheus_scrape_and_management_port(self) -> None:
+        compose = (REPO_ROOT / "docker-compose.yml").read_text(encoding="utf-8")
+        self.assertRegex(
+            compose,
+            r'-\s*"\$\{PRIVATE_IP:-127\.0\.0\.1\}:\$\{PAYMENT_STUB_MANAGEMENT_PORT:-9140\}:8081"',
+            "payment-stub must publish management port 8081 on explicit host IP",
+        )
+        prometheus = (REPO_ROOT / "deploy/observability/prometheus.yml").read_text(encoding="utf-8")
+        self.assertIn("job_name: payment-stub", prometheus)
+        self.assertIn('"sut:9140"', prometheus)
+        self.assertNotIn("pony" "tail:", prometheus)
+
 
 if __name__ == "__main__":
     unittest.main()

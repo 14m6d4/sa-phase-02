@@ -141,8 +141,8 @@ services:
       timeout: 3s
       retries: 20
 
-  # Provider stand-in (#18), reached by sales only: no published port. Set its latency and failure
-  # rate per run; sales' timeout and circuit breaker bound what it costs.
+  # Provider stand-in (#18), reached by sales only: only the management port is published, for Prometheus.
+  # Set its latency and failure rate per run; sales' timeout and circuit breaker bound what it costs.
   payment-stub:
     build:
       context: .
@@ -152,6 +152,8 @@ services:
     environment:
       STUB_LATENCY: ${PAYMENT_STUB_LATENCY:-100ms}
       STUB_FAILURE_RATE: ${PAYMENT_STUB_FAILURE_RATE:-0}
+    ports:
+      - "${PRIVATE_IP:-127.0.0.1}:${PAYMENT_STUB_MANAGEMENT_PORT:-9140}:8081"
     healthcheck:
       test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8080 && printf \"GET /health HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n\" >&3 && grep -q \"200\" <&3'"]
       interval: 2s

@@ -30,4 +30,7 @@ scrape_configs:
     static_configs:
       - targets: ["sut:9130", "sut:9131", "sut:9132", "sut:9133", "sut:9134",
                   "sut:9135", "sut:9136", "sut:9137", "sut:9138", "sut:9139"]
-  # ponytail: payment-stub (#28) gets a job once it publishes a management port
+  - job_name: payment-stub
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: ["sut:9140"]
