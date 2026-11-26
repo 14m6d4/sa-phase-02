@@ -7,17 +7,20 @@ import java.time.OffsetDateTime;
 import java.time.format.DateTimeParseException;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.NoSuchElementException;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.context.request.ServletWebRequest;
-import org.springframework.web.server.ResponseStatusException;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
 import com.example.ticket.catalogue.domain.CatalogueReader;
 import com.example.ticket.catalogue.domain.EventPage;
@@ -49,25 +52,19 @@ class CatalogueController {
 			@RequestParam(required = false) String city, @RequestParam(required = false) String startsAfter,
 			@RequestParam(required = false) String startsBefore, @RequestParam(defaultValue = "0") int page,
 			@RequestParam(defaultValue = "12") int size) {
-		if (page < 0) {
-			throw badRequest("page must be zero or greater");
-		}
-		if (size < 1 || size > EventSearch.MAX_PAGE_SIZE) {
-			throw badRequest("size must be between 1 and " + EventSearch.MAX_PAGE_SIZE);
-		}
 		return PageEventResponse.from(catalogue.search(new EventSearch(search, city, instant(startsAfter, "startsAfter"),
 				instant(startsBefore, "startsBefore"), page, size)));
 	}
 
 	@GetMapping("/{eventId}")
 	EventResponse event(@PathVariable long eventId) {
-		return catalogue.event(eventId).map(EventResponse::from).orElseThrow(() -> notFound(eventId));
+		return catalogue.event(eventId).map(EventResponse::from).orElseThrow(NoSuchElementException::new);
 	}
 
 	@GetMapping("/{eventId}/seats")
 	ResponseEntity<byte[]> seats(@PathVariable long eventId, HttpServletRequest request,
 			HttpServletResponse response) {
-		var view = catalogue.seatMapView(eventId).orElseThrow(() -> notFound(eventId));
+		var view = catalogue.seatMapView(eventId).orElseThrow(NoSuchElementException::new);
 		byte[] body = json.writeValueAsBytes(view.zones().stream().map(SeatZoneResponse::from).toList());
 		String etag = etag(body);
 		if (new ServletWebRequest(request, response).checkNotModified(etag)) {
@@ -80,6 +77,21 @@ class CatalogueController {
 		return ok.body(body);
 	}
 
+	@ExceptionHandler(NoSuchElementException.class)
+	ProblemDetail notFound() {
+		return ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, "no such event");
+	}
+
+	@ExceptionHandler(IllegalArgumentException.class)
+	ProblemDetail invalid(IllegalArgumentException e) {
+		return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, e.getMessage());
+	}
+
+	@ExceptionHandler(MethodArgumentTypeMismatchException.class)
+	ProblemDetail typeMismatch() {
+		return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, "invalid request parameter");
+	}
+
 	private static Instant instant(String value, String name) {
 		if (value == null) {
 			return null;
@@ -88,16 +100,8 @@ class CatalogueController {
 			return OffsetDateTime.parse(value).toInstant();
 		}
 		catch (DateTimeParseException e) {
-			throw badRequest(name + " must be an ISO-8601 date-time");
+			throw new IllegalArgumentException(name + " must be an ISO-8601 date-time");
 		}
-	}
-
-	private static ResponseStatusException badRequest(String message) {
-		return new ResponseStatusException(HttpStatus.BAD_REQUEST, message);
-	}
-
-	private static ResponseStatusException notFound(long eventId) {
-		return new ResponseStatusException(HttpStatus.NOT_FOUND, "No event " + eventId);
 	}
 
 	private static String etag(byte[] body) {

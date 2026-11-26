@@ -6,6 +6,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -20,6 +21,7 @@ import com.example.ticket.identity.domain.Customer;
 import com.example.ticket.identity.domain.EmailTakenException;
 import com.example.ticket.identity.domain.InvalidRefreshTokenException;
 import com.example.ticket.identity.domain.LoginFailedException;
+import com.example.ticket.identity.domain.PasswordPolicy;
 import com.example.ticket.identity.domain.RateLimiterUnavailableException;
 import com.example.ticket.identity.domain.Session;
 import com.example.ticket.identity.domain.TooManyLoginAttemptsException;
@@ -81,6 +83,16 @@ class AuthController {
 		return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, e.getMessage());
 	}
 
+	@ExceptionHandler(IllegalArgumentException.class)
+	ProblemDetail invalid(IllegalArgumentException e) {
+		return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, e.getMessage());
+	}
+
+	@ExceptionHandler(MethodArgumentNotValidException.class)
+	ProblemDetail validationFailed() {
+		return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, "invalid request");
+	}
+
 	@ExceptionHandler({ LoginFailedException.class, InvalidRefreshTokenException.class, UnauthenticatedException.class })
 	ProblemDetail unauthorized(RuntimeException e) {
 		return ProblemDetail.forStatusAndDetail(HttpStatus.UNAUTHORIZED, e.getMessage());
@@ -110,7 +122,8 @@ class AuthController {
 		return token.isEmpty() ? null : token;
 	}
 
-	record RegisterRequest(@NotBlank @Email String email, @NotBlank @Size(min = 6, max = 72) String password,
+	record RegisterRequest(@NotBlank @Email String email,
+			@NotBlank @Size(min = PasswordPolicy.MIN_LENGTH, max = PasswordPolicy.MAX_UTF8_BYTES) String password,
 			@NotBlank String fullName) {
 	}
 

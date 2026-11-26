@@ -28,6 +28,7 @@ public class Accounts {
 	}
 
 	public Session register(String email, String password, String fullName) {
+		PasswordPolicy.validate(password);
 		String normalized = normalize(email);
 		String passwordHash = passwords.hash(password);
 		return transactions.execute(() -> {

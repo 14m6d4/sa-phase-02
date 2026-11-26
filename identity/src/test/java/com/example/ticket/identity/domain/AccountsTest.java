@@ -57,7 +57,7 @@ class AccountsTest {
 
 	@Test
 	void registerNormalizesEmailRunsInTransactionAndIssuesAccessAndRefreshTokens() {
-		Session session = accounts.register("  Alice@Example.COM ", "secret1", "Alice");
+		Session session = accounts.register("  Alice@Example.COM ", "secret-pass-1", "Alice");
 
 		assertThat(transactionCount.get()).isEqualTo(1);
 		assertThat(session.customer().email()).isEqualTo("alice@example.com");
@@ -68,7 +68,7 @@ class AccountsTest {
 
 	@Test
 	void failedLoginRecordsFailureAndEleventhAttemptIsRateLimited() {
-		accounts.register("alice@example.com", "secret1", "Alice");
+		accounts.register("alice@example.com", "secret-pass-1", "Alice");
 
 		for (int i = 0; i < 10; i++) {
 			assertThatThrownBy(() -> accounts.logIn("ALICE@example.com", "wrong", "203.0.113.10"))
@@ -82,10 +82,10 @@ class AccountsTest {
 
 	@Test
 	void successfulLoginDoesNotConsumeFailureQuota() {
-		accounts.register("alice@example.com", "secret1", "Alice");
+		accounts.register("alice@example.com", "secret-pass-1", "Alice");
 
 		for (int i = 0; i < 15; i++) {
-			Session s = accounts.logIn("alice@example.com", "secret1", "203.0.113.11");
+			Session s = accounts.logIn("alice@example.com", "secret-pass-1", "203.0.113.11");
 			assertThat(s.refreshToken()).isNotBlank();
 		}
 		assertThat(rateLimiter.failures).isEmpty();
@@ -93,7 +93,7 @@ class AccountsTest {
 
 	@Test
 	void refreshRotatesTokenAndReuseRevokesTheWholeFamily() {
-		Session initial = accounts.register("alice@example.com", "secret1", "Alice");
+		Session initial = accounts.register("alice@example.com", "secret-pass-1", "Alice");
 		Session rotated = accounts.refresh(initial.refreshToken());
 
 		assertThat(rotated.refreshToken()).isNotEqualTo(initial.refreshToken());
@@ -109,14 +109,14 @@ class AccountsTest {
 
 	@Test
 	void logOutRevokesFamilyByRefreshTokenOrByActiveOrExpiredAccessToken() {
-		Session first = accounts.register("alice@example.com", "secret1", "Alice");
+		Session first = accounts.register("alice@example.com", "secret-pass-1", "Alice");
 		accounts.logOut(first.refreshToken(), null);
 		assertThatThrownBy(() -> accounts.refresh(first.refreshToken()))
 			.isInstanceOf(InvalidRefreshTokenException.class);
 		assertThatThrownBy(() -> accounts.currentCustomer(first.accessToken()))
 			.isInstanceOf(UnauthenticatedException.class);
 
-		Session second = accounts.logIn("alice@example.com", "secret1", "203.0.113.12");
+		Session second = accounts.logIn("alice@example.com", "secret-pass-1", "203.0.113.12");
 		String expiredAccessToken = "expired:" + second.accessToken();
 		assertThatThrownBy(() -> accounts.currentCustomer(expiredAccessToken))
 			.isInstanceOf(UnauthenticatedException.class);

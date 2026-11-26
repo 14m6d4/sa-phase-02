@@ -312,7 +312,10 @@ class AdminEventTest {
 
 	@Test
 	void unknownEventIsNotFound() {
-		assertThat(status(Long.MAX_VALUE, "ON_SALE")).hasStatus(404);
+		var missing = status(Long.MAX_VALUE, "ON_SALE").exchange();
+		assertThat(missing).hasStatus(404).bodyJson().extractingPath("$.detail").isEqualTo("no such event");
+		assertThat(new String(missing.getResponse().getContentAsByteArray(), StandardCharsets.UTF_8))
+			.doesNotContain("Exception");
 	}
 
 	@Test

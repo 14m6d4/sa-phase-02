@@ -14,6 +14,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
 import com.example.ticket.waitingroom.domain.NotGatedException;
 import com.example.ticket.waitingroom.domain.NotInWaitingRoomException;
@@ -53,6 +54,11 @@ class WaitingRoomController {
 	ResponseEntity<ProblemDetail> unavailable(WaitingRoomUnavailableException e) {
 		return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).header(HttpHeaders.RETRY_AFTER, "1")
 			.body(ProblemDetail.forStatusAndDetail(HttpStatus.SERVICE_UNAVAILABLE, e.getMessage()));
+	}
+
+	@ExceptionHandler(MethodArgumentTypeMismatchException.class)
+	ProblemDetail typeMismatch() {
+		return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, "invalid request parameter");
 	}
 
 	private static ResponseEntity<WaitingRoomResponse> answer(HttpStatus status, Standing standing) {

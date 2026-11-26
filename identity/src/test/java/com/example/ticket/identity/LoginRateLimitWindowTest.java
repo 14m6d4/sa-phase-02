@@ -28,13 +28,13 @@ class LoginRateLimitWindowTest {
 	void rateLimitClearsAfterTheWindowExpires() {
 		var client = new AuthTestClient(mvc);
 		String email = AuthTestClient.uniqueEmail("win");
-		assertThat(client.register(email, "secret1")).hasStatus(201);
+		assertThat(client.register(email, "secret-pass-1")).hasStatus(201);
 
 		assertThat(client.login(email, "wrong", "203.0.113.200")).hasStatus(401);
 		assertThat(client.login(email, "wrong", "203.0.113.200")).hasStatus(401);
-		assertThat(client.login(email, "secret1", "203.0.113.200")).hasStatus(429);
+		assertThat(client.login(email, "secret-pass-1", "203.0.113.200")).hasStatus(429);
 
 		await().atMost(Duration.ofSeconds(5)).pollInterval(Duration.ofMillis(100))
-			.untilAsserted(() -> assertThat(client.login(email, "secret1", "203.0.113.200")).hasStatus(200));
+			.untilAsserted(() -> assertThat(client.login(email, "secret-pass-1", "203.0.113.200")).hasStatus(200));
 	}
 }

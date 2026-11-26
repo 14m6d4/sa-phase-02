@@ -174,8 +174,19 @@ class CatalogueHttpTest {
 		assertThat(event.get("status").asString()).isEqualTo("CANCELLED");
 		assertThat(event.get("startsAt").asString()).isEqualTo("2026-05-03T10:00:00Z");
 
-		assertThat(get("/api/v1/events/999").statusCode()).isEqualTo(404);
-		assertThat(get("/api/v1/events/999/seats").statusCode()).isEqualTo(404);
+		var missingEvent = get("/api/v1/events/999");
+		assertThat(missingEvent.statusCode()).isEqualTo(404);
+		assertThat(JSON.readTree(missingEvent.body()).get("detail").asString()).isEqualTo("no such event");
+		assertThat(missingEvent.body()).doesNotContain("No event 999").doesNotContain("Exception");
+
+		var missingSeats = get("/api/v1/events/999/seats");
+		assertThat(missingSeats.statusCode()).isEqualTo(404);
+		assertThat(JSON.readTree(missingSeats.body()).get("detail").asString()).isEqualTo("no such event");
+		assertThat(missingSeats.body()).doesNotContain("No event 999").doesNotContain("Exception");
+
+		var badId = get("/api/v1/events/not-a-number");
+		assertThat(badId.statusCode()).isEqualTo(400);
+		assertThat(badId.body()).doesNotContain("NumberFormatException").doesNotContain("MethodArgumentTypeMismatch");
 	}
 
 	@Test

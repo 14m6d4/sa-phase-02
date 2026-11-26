@@ -43,7 +43,7 @@ class RefreshTokenTest {
 	@Test
 	void refreshRotatesTokenAndReusingOldTokenRevokesTheEntireFamily() throws Exception {
 		String email = AuthTestClient.uniqueEmail("rt");
-		MvcTestResult registered = client.register(email, "secret1");
+		MvcTestResult registered = client.register(email, "secret-pass-1");
 		String rt1 = AuthTestClient.stringField(registered, "$.refreshToken");
 
 		MvcTestResult r2 = client.refresh(rt1);
@@ -65,7 +65,7 @@ class RefreshTokenTest {
 
 	@Test
 	void concurrentReuseOfOneRefreshTokenRevokesTheFamilyWithoutServerErrors() throws Exception {
-		MvcTestResult registered = client.register(AuthTestClient.uniqueEmail("rt"), "secret1");
+		MvcTestResult registered = client.register(AuthTestClient.uniqueEmail("rt"), "secret-pass-1");
 		String rt1 = AuthTestClient.stringField(registered, "$.refreshToken");
 
 		CountDownLatch ready = new CountDownLatch(2);
@@ -99,7 +99,7 @@ class RefreshTokenTest {
 	@Test
 	void expiredTokenAndExpiredFamilyAreRejected() throws Exception {
 		String email = AuthTestClient.uniqueEmail("rt");
-		MvcTestResult registered = client.register(email, "secret1");
+		MvcTestResult registered = client.register(email, "secret-pass-1");
 		String rt1 = AuthTestClient.stringField(registered, "$.refreshToken");
 		long customerId = AuthTestClient.longField(registered, "$.user.id");
 
@@ -116,7 +116,7 @@ class RefreshTokenTest {
 		assertThat(client.refresh("")).hasStatus(400);
 
 		// A refresh family past its absolute max TTL cannot be rotated or used for /me even with an unexpired token
-		MvcTestResult fresh = client.login(email, "secret1", "198.51.100.19");
+		MvcTestResult fresh = client.login(email, "secret-pass-1", "198.51.100.19");
 		String freshRt = AuthTestClient.stringField(fresh, "$.refreshToken");
 		String freshAt = AuthTestClient.stringField(fresh, "$.accessToken");
 		jdbc.sql("UPDATE refresh_families SET expires_at = now() - interval '1 second' WHERE customer_id = :customerId")
@@ -129,7 +129,7 @@ class RefreshTokenTest {
 	@Test
 	void refreshReflectsUpdatedCustomerRoleFromDatabase() throws Exception {
 		String email = AuthTestClient.uniqueEmail("rt");
-		MvcTestResult registered = client.register(email, "secret1");
+		MvcTestResult registered = client.register(email, "secret-pass-1");
 		String rt1 = AuthTestClient.stringField(registered, "$.refreshToken");
 
 		jdbc.sql("UPDATE customers SET role = 'ADMIN' WHERE email = :email").param("email", email).update();
@@ -144,11 +144,11 @@ class RefreshTokenTest {
 	@Test
 	void logoutRevokesSessionByRefreshTokenOrByBearerTokenAlone() throws Exception {
 		String email = AuthTestClient.uniqueEmail("rt");
-		MvcTestResult s1 = client.register(email, "secret1");
+		MvcTestResult s1 = client.register(email, "secret-pass-1");
 		String at1 = AuthTestClient.stringField(s1, "$.accessToken");
 		String rt1 = AuthTestClient.stringField(s1, "$.refreshToken");
 
-		MvcTestResult s2 = client.login(email, "secret1", "198.51.100.20");
+		MvcTestResult s2 = client.login(email, "secret-pass-1", "198.51.100.20");
 		String at2 = AuthTestClient.stringField(s2, "$.accessToken");
 		String rt2 = AuthTestClient.stringField(s2, "$.refreshToken");
 

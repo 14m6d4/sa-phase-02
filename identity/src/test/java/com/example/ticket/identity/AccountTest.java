@@ -33,7 +33,7 @@ class AccountTest {
 
 	@Test
 	void registerIssuesAFiveMinuteAccessTokenAndRefreshTokenVerifiableWithTheJwks() throws Exception {
-		MvcTestResult registered = client.register(email, "secret1");
+		MvcTestResult registered = client.register(email, "secret-pass-1");
 		assertThat(registered).hasStatus(201);
 
 		Jwt token = client.verifyJwt(AuthTestClient.stringField(registered, "$.accessToken"));
@@ -49,22 +49,45 @@ class AccountTest {
 	}
 
 	@Test
-	void registeringATakenEmailIsConflict() {
-		assertThat(client.register(email, "secret1")).hasStatus(201);
-		assertThat(client.register(email.toUpperCase(), "secret2")).hasStatus(409);
+	void registeringATakenEmailIsGenericConflictWithoutLeakingEmailOrExistence() throws Exception {
+		MvcTestResult first = client.register(email, "secret-pass-1");
+		assertThat(first).hasStatus(201);
+		String customerId = AuthTestClient.stringField(first, "$.user.id");
+
+		MvcTestResult duplicate = client.register(email.toUpperCase(), "secret-pass-2");
+		assertThat(duplicate).hasStatus(409);
+		String body = duplicate.getResponse().getContentAsString();
+		assertThat(duplicate).bodyJson().extractingPath("$.detail").isEqualTo("registration could not be completed");
+		assertThat(body.toLowerCase())
+			.doesNotContain(email.toLowerCase())
+			.doesNotContain("already")
+			.doesNotContain("exists")
+			.doesNotContain("registered")
+			.doesNotContain("taken");
+		assertThat(body).doesNotContain(customerId).doesNotContain("Exception");
 	}
 
 	@Test
-	void invalidRegistrationIsBadRequest() {
-		assertThat(client.register("not-an-email", "secret1")).hasStatus(400);
+	void invalidRegistrationAndWeakPasswordsAreBadRequestWithoutEchoingSecrets() throws Exception {
+		assertThat(client.register("not-an-email", "secret-pass-1")).hasStatus(400);
 		assertThat(client.register(email, "short")).hasStatus(400);
+		assertThat(client.register(email, "secret1")).hasStatus(400);
+
+		String singleClass = "alllowercasepassword";
+		MvcTestResult weak = client.register(email, singleClass);
+		assertThat(weak).hasStatus(400);
+		assertThat(weak.getResponse().getContentAsString()).doesNotContain(singleClass).doesNotContain("Exception");
+
+		assertThat(client.register(email, "123456789012")).hasStatus(400);
+		assertThat(client.register(email, "a".repeat(72) + "1")).hasStatus(400);
+		assertThat(client.register(email, "é".repeat(36) + "1")).hasStatus(400);
 	}
 
 	@Test
 	void loginWithTheRightPasswordIssuesATokenForTheSameCustomer() throws Exception {
-		MvcTestResult registered = client.register(email, "secret1");
+		MvcTestResult registered = client.register(email, "secret-pass-1");
 
-		MvcTestResult loggedIn = client.login(email, "secret1", "198.51.100.1");
+		MvcTestResult loggedIn = client.login(email, "secret-pass-1", "198.51.100.1");
 		assertThat(loggedIn).hasStatus(200);
 		assertThat(client.verifyJwt(AuthTestClient.stringField(loggedIn, "$.accessToken")).getSubject())
 			.isEqualTo(client.verifyJwt(AuthTestClient.stringField(registered, "$.accessToken")).getSubject());
@@ -73,14 +96,14 @@ class AccountTest {
 
 	@Test
 	void loginWithAWrongPasswordOrUnknownEmailIsUnauthorized() {
-		client.register(email, "secret1");
-		assertThat(client.login(email, "secret2", "198.51.100.2")).hasStatus(401);
-		assertThat(client.login("nobody-" + email, "secret1", "198.51.100.3")).hasStatus(401);
+		client.register(email, "secret-pass-1");
+		assertThat(client.login(email, "secret-pass-2", "198.51.100.2")).hasStatus(401);
+		assertThat(client.login("nobody-" + email, "secret-pass-1", "198.51.100.3")).hasStatus(401);
 	}
 
 	@Test
 	void meReturnsTheAuthenticatedCustomerAndRejectsUnauthenticatedRequests() throws Exception {
-		MvcTestResult registered = client.register(email, "secret1");
+		MvcTestResult registered = client.register(email, "secret-pass-1");
 		String accessToken = AuthTestClient.stringField(registered, "$.accessToken");
 		String refreshToken = AuthTestClient.stringField(registered, "$.refreshToken");
 
