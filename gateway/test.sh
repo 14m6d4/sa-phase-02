@@ -56,8 +56,11 @@ check "non-GET never retried" '[[ "$posts" == *503* ]]'
 
 reg=$(for _ in $(seq 20); do code -X POST "$gw/api/v1/auth/register"; done | sort -u | tr '\n' ' ')
 check "limit_req returns 429 on register" '[[ "$reg" == *429* ]]'
-join=$(for _ in $(seq 20); do code -X POST "$gw/api/v1/waiting-room/1/join"; done | sort -u | tr '\n' ' ')
+join=$(for _ in $(seq 20); do code -X POST "$gw/api/v1/events/1/waiting-room"; done | sort -u | tr '\n' ' ')
 check "limit_req returns 429 on queue join" '[[ "$join" == *429* ]]'
+# no waiting-room stub: 502 shows the poll went to waiting-room (not the cached catalogue) and was not limited
+polls=$(for _ in $(seq 20); do code "$gw/api/v1/events/1/waiting-room"; done | sort -u | tr '\n' ' ')
+check "Waiting Room polls reach waiting-room, uncached and not rate-limited" '[ "$polls" = "502 " ]'
 
 xff=$(curl -s -H "X-Forwarded-For: 203.0.113.99" "$gw/api/v1/events/99")
 check "spoofed X-Forwarded-For is overwritten with the client address" '[[ "$xff" == *\"xff\":* ]] && [[ "$xff" != *203.0.113.99* ]]'

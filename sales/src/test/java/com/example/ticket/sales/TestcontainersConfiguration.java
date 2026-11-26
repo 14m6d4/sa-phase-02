@@ -22,6 +22,11 @@ public class TestcontainersConfiguration {
 	}
 
 	@Bean
+	DynamicPropertyRegistrar admissionJwks() {
+		return registry -> registry.add("sales.admission.jwk-set-uri", () -> TestAdmissions.jwksUri);
+	}
+
+	@Bean
 	DynamicPropertyRegistrar fakeProviderUrl() {
 		return registry -> registry.add("sales.payment.url", () -> FakeProvider.url);
 	}

@@ -19,6 +19,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import com.example.ticket.events.OrderStateChanged;
+import com.example.ticket.sales.domain.AdmissionRequiredException;
 import com.example.ticket.sales.domain.NotFoundException;
 import com.example.ticket.sales.domain.Order;
 import com.example.ticket.sales.domain.OrderNotPendingException;
@@ -62,15 +63,15 @@ class JdbcOrders implements Orders {
 	 * (409) or a free slot if it rolled back. A second timeout answers 409 busy.
 	 */
 	@Override
-	public Order place(long customerId, long eventId, List<Long> seatIds) {
+	public Order place(long customerId, long eventId, List<Long> seatIds, boolean admitted) {
 		try {
-			return tx.execute(s -> placeOnce(customerId, eventId, seatIds));
+			return tx.execute(s -> placeOnce(customerId, eventId, seatIds, admitted));
 		}
 		catch (DataAccessException e) {
 			if (!lockTimeout(e)) {
 				throw e;
 			}
-			return tx.execute(s -> placeOnce(customerId, eventId, seatIds));
+			return tx.execute(s -> placeOnce(customerId, eventId, seatIds, admitted));
 		}
 	}
 
@@ -85,7 +86,7 @@ class JdbcOrders implements Orders {
 	}
 
 	/** Statement for statement the Order creation of #23, in READ COMMITTED; any rejection rolls all of it back. */
-	private Order placeOnce(long customerId, long eventId, List<Long> seatIds) {
+	private Order placeOnce(long customerId, long eventId, List<Long> seatIds, boolean admitted) {
 		lockTimeout();
 
 		end(OrderStatus.EXPIRED, "customer_id = :customer AND event_id = :event AND " + LAPSED,
@@ -94,15 +95,16 @@ class JdbcOrders implements Orders {
 		var created = jdbc.sql("""
 				INSERT INTO orders (customer_id, event_id, status, seat_count, expires_at)
 				SELECT :customer, id, 'PENDING', :count, now() + make_interval(mins => hold_minutes)
-				FROM events WHERE id = :event AND status = 'ON_SALE' AND now() < starts_at
+				FROM events WHERE id = :event AND status = 'ON_SALE' AND now() < starts_at AND (NOT gated OR :admitted)
 				ON CONFLICT (customer_id, event_id) WHERE status = 'PENDING' DO NOTHING
 				RETURNING id, expires_at, created_at""")
 			.param("customer", customerId)
 			.param("count", seatIds.size())
 			.param("event", eventId)
+			.param("admitted", admitted)
 			.query((rs, n) -> new Created(rs.getLong("id"), instant(rs, "expires_at"), instant(rs, "created_at")))
 			.optional()
-			.orElseThrow(() -> rejectSlot(customerId, eventId));
+			.orElseThrow(() -> rejectSlot(customerId, eventId, admitted));
 
 		// Serialised per Customer and Event by the Pending slot above, so no lock is needed.
 		var event = jdbc.sql("""
@@ -364,18 +366,21 @@ class JdbcOrders implements Orders {
 	}
 
 	/**
-	 * No row inserted: the Customer already has a Pending Order here, the Event does not exist (404), or it is
-	 * not On Sale. Asked only after the insert failed, so the placed Order pays for no extra query.
+	 * No row inserted: the Customer already has a Pending Order here, the Event does not exist (404), it is gated
+	 * and the Customer is not admitted (403), or it is not On Sale. Asked only after the insert failed, so the placed
+	 * Order pays for no extra query.
 	 */
-	private RuntimeException rejectSlot(long customerId, long eventId) {
+	private RuntimeException rejectSlot(long customerId, long eventId, boolean admitted) {
 		return jdbc.sql("SELECT id FROM orders WHERE customer_id = :customer AND event_id = :event AND status = 'PENDING'")
 			.param("customer", customerId)
 			.param("event", eventId)
 			.query(Long.class)
 			.optional()
 			.<RuntimeException>map(PendingOrderExistsException::new)
-			.orElseGet(() -> jdbc.sql("SELECT 1 FROM events WHERE id = :event").param("event", eventId).query().optionalValue()
-				.<RuntimeException>map(found -> new OrderRejectedException("event is not on sale"))
+			.orElseGet(() -> jdbc.sql("SELECT gated FROM events WHERE id = :event").param("event", eventId)
+				.query(Boolean.class).optional()
+				.<RuntimeException>map(gated -> gated && !admitted ? new AdmissionRequiredException()
+						: new OrderRejectedException("event is not on sale"))
 				.orElseGet(() -> new NotFoundException("no such event")));
 	}
 

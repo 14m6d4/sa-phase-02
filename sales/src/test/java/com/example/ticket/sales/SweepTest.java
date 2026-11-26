@@ -38,7 +38,7 @@ class SweepTest {
 
 	@Test
 	void pendingOrderPastGraceBecomesExpiredAndFreesItsSeats() {
-		long order = orders.place(1, event, List.of(seatA, seatB)).id();
+		long order = orders.place(1, event, List.of(seatA, seatB), false).id();
 		lapse(order, "1 hour");
 		orders.sweep();
 		assertThat(statusOf(order)).isEqualTo("EXPIRED");
@@ -54,7 +54,7 @@ class SweepTest {
 
 	@Test
 	void pendingOrderWithinGraceStaysPending() {
-		long order = orders.place(1, event, List.of(seatA)).id();
+		long order = orders.place(1, event, List.of(seatA), false).id();
 		lapse(order, "1 second");
 		orders.sweep();
 		assertThat(statusOf(order)).isEqualTo("PENDING");

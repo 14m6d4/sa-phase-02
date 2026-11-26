@@ -1,0 +1,74 @@
+package com.example.ticket.waitingroom.adapter;
+
+import java.time.Clock;
+
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.core.annotation.Order;
+import org.springframework.scheduling.annotation.EnableScheduling;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.web.SecurityFilterChain;
+
+import com.example.ticket.waitingroom.adapter.messaging.KafkaGatedEvents;
+import com.example.ticket.waitingroom.adapter.token.RsaAdmissionTokens;
+import com.example.ticket.waitingroom.domain.GatedEvents;
+import com.example.ticket.waitingroom.domain.Line;
+import com.example.ticket.waitingroom.domain.WaitingRoom;
+
+/** Builds the framework-free domain use case from its adapters. */
+@Configuration
+class Wiring {
+
+	@Bean
+	Clock clock() {
+		return Clock.systemUTC();
+	}
+
+	@Bean
+	KafkaGatedEvents gatedEvents(Clock clock) {
+		return new KafkaGatedEvents(clock);
+	}
+
+	@Bean
+	RsaAdmissionTokens admissionTokens(@Value("${waiting-room.signing.key-file:}") String keyFile,
+			@Value("${waiting-room.issuer}") String issuer, Clock clock) {
+		return new RsaAdmissionTokens(RsaAdmissionTokens.signingKey(keyFile), issuer, clock);
+	}
+
+	@Bean
+	WaitingRoom waitingRoom(GatedEvents events, Line line, RsaAdmissionTokens tokens,
+			@Value("${waiting-room.admissions-per-second}") double admissionsPerSecond) {
+		return new WaitingRoom(events, line, tokens, admissionsPerSecond);
+	}
+
+	/** sales fetches the admission tokens' public key without a Customer token; everything else needs one. */
+	@Bean
+	@Order(0)
+	SecurityFilterChain publicKeys(HttpSecurity http) {
+		return http.securityMatcher("/.well-known/jwks.json")
+			.authorizeHttpRequests(r -> r.anyRequest().permitAll())
+			.sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+			.csrf(c -> c.disable())
+			.build();
+	}
+
+	/** Every instance runs an Admission round every 100 ms; the line's token bucket keeps the overall pace. */
+	@Configuration(proxyBeanMethods = false)
+	@EnableScheduling
+	static class Admitting {
+
+		private final WaitingRoom waitingRoom;
+
+		Admitting(WaitingRoom waitingRoom) {
+			this.waitingRoom = waitingRoom;
+		}
+
+		@Scheduled(fixedDelay = 100)
+		void admit() {
+			waitingRoom.admitDue();
+		}
+	}
+}

@@ -71,7 +71,7 @@ class PayOrderTest {
 
 	@Test
 	void payingIssuesOneTicketPerSeatAndSellsTheSeats() {
-		long order = orders.place(1, event, List.of(seatA, seatB)).id();
+		long order = orders.place(1, event, List.of(seatA, seatB), false).id();
 		var body = assertThat(pay(1, order)).hasStatus(200).bodyJson();
 		body.extractingPath("$.status").isEqualTo("PAID");
 		body.extractingPath("$.paidAt").isNotNull();
@@ -89,7 +89,7 @@ class PayOrderTest {
 
 	@Test
 	void parallelPaysYieldOneChargeAndOneSetOfTickets() {
-		long order = orders.place(1, event, List.of(seatA, seatB)).id();
+		long order = orders.place(1, event, List.of(seatA, seatB), false).id();
 		FakeProvider.delayMillis = 100;
 		var pays = IntStream.range(0, 8).mapToObj(i -> CompletableFuture.supplyAsync(() -> pay(1, order).exchange())).toList();
 		pays.forEach(p -> assertThat(p.join()).hasStatus(200).bodyJson().extractingPath("$.status").isEqualTo("PAID"));
@@ -99,7 +99,7 @@ class PayOrderTest {
 
 	@Test
 	void payingAPaidOrderAgainChargesNothingMore() {
-		long order = orders.place(1, event, List.of(seatA)).id();
+		long order = orders.place(1, event, List.of(seatA), false).id();
 		assertThat(pay(1, order)).hasStatus(200);
 		assertThat(pay(1, order)).hasStatus(200).bodyJson().extractingPath("$.status").isEqualTo("PAID");
 		assertThat(FakeProvider.captures).hasValue(1);
@@ -108,7 +108,7 @@ class PayOrderTest {
 
 	@Test
 	void chargeWhoseOrderCannotBecomePaidIsVoided() {
-		long order = orders.place(1, event, List.of(seatA)).id();
+		long order = orders.place(1, event, List.of(seatA), false).id();
 		// the Admin cancels the Event while the provider is charging
 		FakeProvider.onCharge = () -> jdbc.sql("UPDATE events SET status = 'CANCELLED' WHERE id = :e").param("e", event).update();
 		assertThat(pay(1, order)).hasStatus(400);
@@ -119,7 +119,7 @@ class PayOrderTest {
 
 	@Test
 	void retryWithinGraceAfterACrashCompletesWithTheSameKey() {
-		long order = orders.place(1, event, List.of(seatA)).id();
+		long order = orders.place(1, event, List.of(seatA), false).id();
 		// sales captured, then died before the Paid transaction; the Hold lapsed meanwhile
 		jdbc.sql("INSERT INTO payments (order_id, status) VALUES (:o, 'STARTED')").param("o", order).update();
 		FakeProvider.charges.put(order, "CAPTURED");
@@ -130,7 +130,7 @@ class PayOrderTest {
 
 	@Test
 	void paymentCannotStartOnceTheHoldLapsed() {
-		long order = orders.place(1, event, List.of(seatA)).id();
+		long order = orders.place(1, event, List.of(seatA), false).id();
 		lapse(order, "1 second");
 		assertThat(pay(1, order)).hasStatus(400);
 		assertThat(FakeProvider.charges).isEmpty();
@@ -138,18 +138,18 @@ class PayOrderTest {
 
 	@Test
 	void anotherCustomersOrderIsNotFound() {
-		long order = orders.place(1, event, List.of(seatA)).id();
+		long order = orders.place(1, event, List.of(seatA), false).id();
 		assertThat(pay(2, order)).hasStatus(404);
 		assertThat(cancel(2, order)).hasStatus(404);
 	}
 
 	@Test
 	void voiderVoidsChargesOfOrdersPastGraceThatAreNotPaid() {
-		long orphan = orders.place(1, event, List.of(seatA)).id();
+		long orphan = orders.place(1, event, List.of(seatA), false).id();
 		jdbc.sql("INSERT INTO payments (order_id, status) VALUES (:o, 'STARTED')").param("o", orphan).update();
 		FakeProvider.charges.put(orphan, "CAPTURED");
 		lapse(orphan, "1 hour");
-		long paid = orders.place(2, event, List.of(seatB)).id();
+		long paid = orders.place(2, event, List.of(seatB), false).id();
 		assertThat(pay(2, paid)).hasStatus(200);
 		lapse(paid, "1 hour");
 
@@ -163,7 +163,7 @@ class PayOrderTest {
 	/** The provider is called outside any transaction: the payment is not locked, and a parallel pass skips it. */
 	@Test
 	void voiderHoldsNoLockWhileTheProviderWorks() {
-		long orphan = orders.place(1, event, List.of(seatA)).id();
+		long orphan = orders.place(1, event, List.of(seatA), false).id();
 		jdbc.sql("INSERT INTO payments (order_id, status) VALUES (:o, 'STARTED')").param("o", orphan).update();
 		lapse(orphan, "1 hour");
 		var lockable = new AtomicBoolean();
@@ -185,7 +185,7 @@ class PayOrderTest {
 
 	@Test
 	void voiderLeavesChargesWithinGrace() {
-		long order = orders.place(1, event, List.of(seatA)).id();
+		long order = orders.place(1, event, List.of(seatA), false).id();
 		jdbc.sql("INSERT INTO payments (order_id, status) VALUES (:o, 'STARTED')").param("o", order).update();
 		lapse(order, "1 second");
 		voider.run();
@@ -198,7 +198,7 @@ class PayOrderTest {
 	void breakerOpensAndSalesAnswersWithinOneSecondWhenTheStubFails(long delayMillis) {
 		FakeProvider.delayMillis = delayMillis;
 		List<Long> orderIds = IntStream.rangeClosed(1, 6)
-			.mapToObj(c -> orders.place(c, event, List.of(newSeat("B" + c))).id()).toList();
+			.mapToObj(c -> orders.place(c, event, List.of(newSeat("B" + c)), false).id()).toList();
 		for (int c = 1; c <= 5; c++) {
 			assertWithinOneSecond(pay(c, orderIds.get(c - 1)));
 		}
@@ -215,7 +215,7 @@ class PayOrderTest {
 
 	@Test
 	void customerCancelsAPendingOrderAndFreesItsSeats() {
-		long order = orders.place(1, event, List.of(seatA)).id();
+		long order = orders.place(1, event, List.of(seatA), false).id();
 		assertThat(cancel(1, order)).hasStatus(204);
 		assertThat(jdbc.sql("SELECT status FROM orders WHERE id = :o").param("o", order).query(String.class).single())
 			.isEqualTo("CANCELLED");
@@ -227,7 +227,7 @@ class PayOrderTest {
 
 	@Test
 	void cancelIsRefusedOnceAPaymentRowExists() {
-		long order = orders.place(1, event, List.of(seatA)).id();
+		long order = orders.place(1, event, List.of(seatA), false).id();
 		jdbc.sql("INSERT INTO payments (order_id, status) VALUES (:o, 'STARTED')").param("o", order).update();
 		assertThat(cancel(1, order)).hasStatus(409);
 		assertThat(jdbc.sql("SELECT status FROM orders WHERE id = :o").param("o", order).query(String.class).single())
@@ -239,7 +239,7 @@ class PayOrderTest {
 	void cancelAndPaymentStartNeverBothWin() {
 		for (int c = 1; c <= 60; c++) {
 			long customer = c;
-			long order = orders.place(customer, event, List.of(newSeat("R" + c))).id();
+			long order = orders.place(customer, event, List.of(newSeat("R" + c)), false).id();
 			var start = new CountDownLatch(1);
 			var pay = CompletableFuture.supplyAsync(() -> await(start, () -> pay(customer, order).exchange()));
 			var cancel = CompletableFuture.supplyAsync(() -> await(start, () -> cancel(customer, order).exchange()));

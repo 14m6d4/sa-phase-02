@@ -78,7 +78,7 @@ class OutboxCommitTimestampTest {
 				.param("e", event.id())
 				.query(Long.class)
 				.single();
-			orders.place(1L, event.id(), List.of(seatId));
+			orders.place(1L, event.id(), List.of(seatId), false);
 
 			int attributed = jdbc.sql("SELECT count(*) FROM outbox WHERE event_id = :e AND source_xid IS NOT NULL")
 				.param("e", event.id())
@@ -118,7 +118,7 @@ class OutboxCommitTimestampTest {
 				.param("e", event.id())
 				.query(Long.class)
 				.single();
-			long orderId = orders.place(1L, event.id(), List.of(seatId)).id();
+			long orderId = orders.place(1L, event.id(), List.of(seatId), false).id();
 			payOrder.pay(1L, orderId);
 			Instant after = dbClock();
 
