@@ -22,7 +22,6 @@ import com.example.ticket.identity.domain.Customer;
 import com.example.ticket.identity.domain.EmailTakenException;
 import com.example.ticket.identity.domain.InvalidRefreshTokenException;
 import com.example.ticket.identity.domain.LoginFailedException;
-import com.example.ticket.identity.domain.PasswordPolicy;
 import com.example.ticket.identity.domain.RateLimiterUnavailableException;
 import com.example.ticket.identity.domain.Session;
 import com.example.ticket.identity.domain.TooManyLoginAttemptsException;
@@ -124,7 +123,7 @@ class AuthController {
 	}
 
 	record RegisterRequest(@NotBlank @Email @Size(max = Accounts.MAX_EMAIL_LENGTH) String email,
-			@NotBlank @Size(min = PasswordPolicy.MIN_LENGTH, max = PasswordPolicy.MAX_UTF8_BYTES) String password,
+			@NotBlank String password,
 			@NotBlank @Size(max = Accounts.MAX_FULL_NAME_LENGTH) String fullName) {
 	}
 
