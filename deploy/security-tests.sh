@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Runs security attack probes S1, S2, S3 and S7 (#34) against both an isolated phase 2
-# stack (expected PASS on all four) and an isolated phase-01-baseline stack (expected FAIL
-# on all four), then prints the combined before/after Markdown table.
+# Runs security attack probes S1, S2, S3 and S7 (#34) against an isolated phase 2 stack
+# (expected PASS on all four) and, unless SKIP_BASELINE=1, an isolated phase-01-baseline stack
+# (expected FAIL on all four) to print the combined before/after Markdown table.
 #
 # Never touches the default Compose stack or host ports 5432/8080. All containers, local
 # project images, volumes and the temporary baseline git worktree are removed on exit via trap.
@@ -22,6 +22,7 @@ exec 9>"$lock"
 flock -n 9 || { echo "another security-tests run holds $lock" >&2; exit 1; }
 
 BASELINE_REF=${BASELINE_REF:-phase-01-baseline}
+SKIP_BASELINE=${SKIP_BASELINE:-0}
 PHASE2_S3_WORKERS=${PHASE2_S3_WORKERS:-8}
 BASELINE_S3_WORKERS=${BASELINE_S3_WORKERS:-8}
 OUT_DIR=${OUT_DIR:-}
@@ -99,6 +100,11 @@ cleanup() {
 	local status=$?
 	set +e
 	if [ "$p2_started" = 1 ]; then
+		if [ "$status" -ne 0 ]; then
+			echo "== Phase 2 Compose status and logs (failure)" >&2
+			p2_compose ps -a >&2 || true
+			p2_compose logs --tail 80 >&2 || true
+		fi
 		p2_compose down -v --remove-orphans --rmi local >/dev/null 2>&1
 	fi
 	if [ "$base_started" = 1 ]; then
@@ -157,6 +163,11 @@ python3 "$repo/loadtest/security_attacks.py" \
 
 p2_compose down -v --remove-orphans --rmi local
 p2_started=0
+
+if [ "$SKIP_BASELINE" = 1 ]; then
+	echo "== Skipping $BASELINE_REF stack (SKIP_BASELINE=1)"
+	exit 0
+fi
 
 # ---------------------------------------------------------------------------
 # 2. Phase 1 baseline stack (expected FAIL on S1, S2, S3 and S7)
