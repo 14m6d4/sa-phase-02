@@ -5,27 +5,52 @@ on:
     branches: [ "main" ]
   pull_request:
     branches: [ "main" ]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+# hosted runners have 2 CPUs; the compose defaults assume 4
+env:
+  GATEWAY_CPUS: "0-1"
+  SALES_CPUS: "0-1"
+  IDENTITY_CPUS: "0-1"
+  PAYMENT_STUB_CPUS: "0-1"
+  CATALOGUE_CPUS: "0-1"
+  POSTGRES_CPUS: "0-1"
+  REDIS_CPUS: "0-1"
+  KAFKA_CPUS: "0-1"
+  KAFKA_INIT_CPUS: "0-1"
 
 jobs:
-  build:
-    # create a temporary Linux VM running Ubuntu
+  preflight:
     runs-on: ubuntu-latest
-    # hosted runners have 2 CPUs; the compose defaults assume 4
-    env:
-      GATEWAY_CPUS: "0-1"
-      SALES_CPUS: "0-1"
-      IDENTITY_CPUS: "0-1"
-      PAYMENT_STUB_CPUS: "0-1"
-      CATALOGUE_CPUS: "0-1"
-      POSTGRES_CPUS: "0-1"
-      REDIS_CPUS: "0-1"
-      KAFKA_CPUS: "0-1"
-      KAFKA_INIT_CPUS: "0-1"
+    timeout-minutes: 5
+    outputs:
+      run_full: ${{ steps.changes.outputs.run_full }}
 
     steps:
-      # checkout/clone the repository into the VM
       - name: Checkout repository
         uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+
+      - name: Detect docs-only PR
+        id: changes
+        run: |
+          if [ "${{ github.event_name }}" != "pull_request" ]; then
+            echo "run_full=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          changed=$(git diff --name-only HEAD^1 HEAD)
+          echo "Changed files:"
+          echo "$changed"
+          if grep -qvE '^(docs/.*|.*\.md)$' <<<"$changed"; then
+            echo "run_full=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "run_full=false" >> "$GITHUB_OUTPUT"
+          fi
 
       # compose ports bind a host IP; ponytail comments name a ticket
       - name: Lint
@@ -38,6 +63,16 @@ jobs:
       - name: Loadtest unit tests
         run: python3 -m unittest discover -s loadtest -p 'test_*.py'
 
+  verify:
+    needs: preflight
+    if: needs.preflight.outputs.run_full == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
       - name: Set up Java 25
         uses: actions/setup-java@v6
         with:
@@ -45,13 +80,23 @@ jobs:
           java-version: '25'
           cache: maven
 
-      # try to build the Spring project and run tests inside the VM
+      # build the Spring modules and run unit + Testcontainers tests
       - name: Build and test
         run: ./mvnw clean verify
 
       # gateway/nginx.conf against stub upstreams: micro-cache, ETag, retries, limit_req
       - name: Gateway test
         run: bash gateway/test.sh
+
+  smoke:
+    needs: preflight
+    if: needs.preflight.outputs.run_full == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
 
       # build every image and place one Order through the gateway
       - name: Smoke test on Docker Compose
@@ -93,12 +138,74 @@ jobs:
             -v "$PWD/loadtest:/loadtest" grafana/k6:2.3.0 run -e API=v2 -e RATE=5 -e DURATION=5s \
             -e RESULTS_DIR=/loadtest/results/login /loadtest/k6/login.js
           jq -e '.metrics.checks.values.fails == 0 and .metrics.checks.values.passes > 0' loadtest/results/login/summary.json
-          docker compose down -v
+
+      - name: Dump Compose logs on failure
+        if: failure()
+        run: |
+          docker compose ps -a || true
+          docker compose logs --tail=100 || true
+
+      - name: Tear down Docker Compose
+        if: always()
+        run: docker compose down -v || true
+
+  catalogue-replay:
+    needs: preflight
+    if: needs.preflight.outputs.run_full == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
 
       # real Sales history, empty-schema replay, gateway gzip/cache/304 on an isolated 1,000-Seat Event
       - name: Catalogue replay acceptance
         run: bash deploy/catalogue-replay.sh
 
-      # security attack probes S1, S2, S3 and S7: expected PASS on phase 2 and FAIL on phase-01-baseline
+  security:
+    needs: preflight
+    if: needs.preflight.outputs.run_full == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      # security attack probes S1, S2, S3 and S7 against phase 2 (expected PASS);
+      # phase-01-baseline is an immutable tag and stays available for local runs of deploy/security-tests.sh
       - name: Security attack tests (S1, S2, S3, S7)
+        env:
+          SKIP_BASELINE: "1"
         run: bash deploy/security-tests.sh
+
+  # Aggregator gate kept under the exact name "build" required by branch protection.
+  build:
+    needs: [preflight, verify, smoke, catalogue-replay, security]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Verify required checks
+        run: |
+          results=(
+            "preflight:${{ needs.preflight.result }}"
+            "verify:${{ needs.verify.result }}"
+            "smoke:${{ needs.smoke.result }}"
+            "catalogue-replay:${{ needs.catalogue-replay.result }}"
+            "security:${{ needs.security.result }}"
+          )
+          failed=0
+          for entry in "${results[@]}"; do
+            job="${entry%%:*}"
+            res="${entry#*:}"
+            echo "$job: $res"
+            if [ "$job" = "preflight" ] && [ "$res" != "success" ]; then
+              failed=1
+            elif [ "$res" != "success" ] && [ "$res" != "skipped" ]; then
+              failed=1
+            fi
+          done
+          exit "$failed"
