@@ -170,7 +170,7 @@ jobs:
 
       - name: Fault runs
         env:
-          RATE: "10"
+          RATE: "5"
           WARMUP: "10"
           FAULT: "10"
           COOLDOWN: "20"

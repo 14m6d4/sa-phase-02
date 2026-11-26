@@ -16,7 +16,7 @@
 # seconds before the invariants (100: the Event's 1-minute Hold, grace and a sweeper/voider pass, so
 # the Orders and charges of the fault window are ended), GATEWAY_URL, K6, RESULTS_DIR.
 # Results: RESULTS_DIR (default loadtest/results/<date>-phase2-fault-<fault>/): meta.json,
-# requests.csv, k6.log, report.json, invariants.txt. Exits non-zero when an invariant is violated;
+# requests.csv, k6.log, services.log, report.json, invariants.txt. Exits non-zero when an invariant is violated;
 # report.json's verdict says whether the targets were met.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -122,6 +122,9 @@ echo "fault $fault: off after $(awk "BEGIN { printf \"%.1f\", $end - $start }") 
 
 wait $k6 || true
 trap - EXIT
+# what the services logged during the run, for the failures the report counts
+docker compose logs --no-color --since "$(date -u -d "@$((${start%.*} - WARMUP - 30))" +%FT%TZ)" \
+	sales identity gateway >"$out/services.log" 2>&1 || true
 python3 loadtest/fault_report.py --csv "$out/requests.csv" --fault "$fault" --start "$start" --end "$end" \
 	--out "$out/report.json"
 
