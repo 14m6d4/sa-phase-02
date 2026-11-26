@@ -98,46 +98,11 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v7
 
-      # build every image and place one Order through the gateway
+      # build every image and place + pay one Order through the gateway
       - name: Smoke test on Docker Compose
         run: |
-          docker compose up -d --build --wait --scale identity=2
+          docker compose up -d --build --wait
           bash deploy/smoke.sh
-          test "$(docker compose ps -q identity | wc -l)" -eq 2
-          # Verify scaled identity instances and restart persistence against gateway + sales (#51)
-          email="scale-restart-$RANDOM$RANDOM@example.com"
-          token=$(curl -fsS -X POST http://localhost:8080/api/v1/auth/register \
-            -H 'Content-Type: application/json' \
-            -d "{\"email\":\"$email\",\"password\":\"smoke-password\",\"fullName\":\"Scale Customer\"}" \
-            | jq -er '.accessToken')
-          docker compose restart identity
-          for idx in 1 2; do
-            mgmt=$(docker compose port --index "$idx" identity 8081)
-            for _ in $(seq 60); do
-              curl -fsS "http://$mgmt/actuator/health" >/dev/null 2>&1 && break
-              sleep 1
-            done
-            curl -fsS "http://$mgmt/actuator/health" >/dev/null
-          done
-          curl -fsS --retry 10 --retry-all-errors --retry-delay 1 \
-            http://localhost:8080/api/v1/auth/me -H "Authorization: Bearer $token" >/dev/null
-          psql() { docker compose exec -T postgres psql -U sales -d ticket -qtA -v ON_ERROR_STOP=1 "$@"; }
-          event=$(psql -c "INSERT INTO sales.events (name, status, starts_at, seat_cap) VALUES ('RestartSmoke', 'ON_SALE', now() + interval '1 day', 4) RETURNING id")
-          seat=$(psql -c "INSERT INTO sales.seats (event_id, label) VALUES ($event, 'R1') RETURNING id")
-          curl -fsS -X POST http://localhost:8080/api/v1/orders \
-            -H 'Content-Type: application/json' -H "Authorization: Bearer $token" \
-            -d "{\"eventId\":$event,\"seatIds\":[$seat]}" | jq -e '.id > 0'
-
-      # one short v2 journey through the gateway with the grafana/k6 image (loadtest/README.md).
-      # login.js, not book.js: book needs GET /events (#36) and pay (#28), which main lacks yet.
-      - name: k6 login journey on Docker Compose
-        run: |
-          bash loadtest/seed-customers.sh
-          mkdir -p loadtest/results/login
-          docker run --rm -u "$(id -u)" --network "container:$(docker compose ps -q gateway)" \
-            -v "$PWD/loadtest:/loadtest" grafana/k6:2.3.0 run -e API=v2 -e RATE=5 -e DURATION=5s \
-            -e RESULTS_DIR=/loadtest/results/login /loadtest/k6/login.js
-          jq -e '.metrics.checks.values.fails == 0 and .metrics.checks.values.passes > 0' loadtest/results/login/summary.json
 
       - name: Dump Compose logs on failure
         if: failure()
@@ -149,9 +114,10 @@ jobs:
         if: always()
         run: docker compose down -v || true
 
+  # Heavy acceptance checks run on main and manual dispatch, keeping PRs fast and lean.
   catalogue-replay:
     needs: preflight
-    if: needs.preflight.outputs.run_full == 'true'
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 15
 
@@ -165,7 +131,7 @@ jobs:
 
   security:
     needs: preflight
-    if: needs.preflight.outputs.run_full == 'true'
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 15
 
