@@ -2,7 +2,7 @@
 
 PostgreSQL alone decides who owns a Seat. Every integrity rule sits in a constraint, a partial
 unique index or a conditional `UPDATE ... WHERE` written by hand (ADR 0001), and only the
-database clock decides time. The exact statements are the resolution of #23; this ADR records why.
+database clock decides time. The exact statements are the resolution of #23, refined by #28 where noted; this ADR records why.
 
 - **Seat claim on the Seat row.** `seats.order_id` and `claimed_until` (`expires_at + grace`
   while Pending, `'infinity'` once Paid), with `CHECK ((order_id IS NULL) = (claimed_until IS NULL))`.
@@ -21,6 +21,16 @@ database clock decides time. The exact statements are the resolution of #23; thi
   Order Paid, the Seat claims permanent and the Tickets valid; if any condition fails the charge
   is voided at once (Compensating Transaction). An orphan-charge voider and the expiry sweeper
   run on every instance with `FOR UPDATE SKIP LOCKED`, so no leader election is needed.
+- **Payment start vs cancel (#28).** Payment start takes `FOR SHARE` on the Order row; cancel
+  takes `FOR UPDATE` on it, then checks `payments` in a later statement. Without the Order
+  lock, cancel's `NOT EXISTS` cannot see an uncommitted `payments` row in READ COMMITTED, so
+  both commit and the Customer is charged, then refunded. The lock is on one Customer's own
+  Order, so it adds no hot-sale contention, unlike `FOR SHARE` on the Event row (rejected below).
+- **The voider calls the provider outside its transaction (#28).** It claims a batch with
+  `FOR UPDATE OF p, o SKIP LOCKED`, sets `payments.voiding_until` (2 min ahead) and commits,
+  then calls the provider and records the void. Holding the row locks across provider calls
+  would tie a Hikari connection to provider latency; the reservation keeps other instances off
+  the claimed charges, and lapses if the voider crashes.
 
 ## Considered Options
 
