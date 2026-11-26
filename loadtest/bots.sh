@@ -15,7 +15,7 @@
 # pre-sale window), SPREAD_S (30), EARLY_SHARE (0.3: humans who join before the sale opens), LOGIN_S (180:
 # time allowed for logging every account in before the window), RESULTS_DIR.
 # Results: RESULTS_DIR (default loadtest/results/<date>-phase2-bots/): meta.json, human.log, bot.log,
-# report.json, invariants.txt. Exits non-zero when an invariant is violated; report.json's verdict says
+# report.json, gateway-statuses.txt, gateway-errors.log, invariants.txt. Exits non-zero when an invariant is violated; report.json's verdict says
 # whether the bot share met the target.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -141,6 +141,31 @@ print(json.dumps({
 PY
 cat "$out/report.json"
 grep -h -E '(human|bot)_(paid|sold_out|not_admitted|gave_up|refused_joins)' "$out/human.log" "$out/bot.log" || true
+
+# What the gateway answered, by endpoint and status, and anything it logged besides access lines.
+docker compose logs --no-color gateway >"$out/gateway.log" 2>&1 || true
+python3 -I - "$out/gateway.log" >"$out/gateway-statuses.txt" <<'PY'
+import json, re, sys
+counts, errors = {}, 0
+for line in open(sys.argv[1], errors="replace"):
+    body = line.split("|", 1)[-1].strip()
+    if not body.startswith("{"):
+        errors += bool(body)
+        continue
+    try:
+        r = json.loads(body)
+    except ValueError:
+        continue
+    path = re.sub(r"/\d+", "/{id}", r.get("url.path", ""))
+    key = f'{r.get("http.request.method")} {path} {r.get("http.response.status_code")}'
+    counts[key] = counts.get(key, 0) + 1
+for key, n in sorted(counts.items()):
+    print(f"{n:8} {key}")
+print(f"{errors:8} non-access log lines (gateway-errors.log)")
+PY
+grep -v '"@timestamp"' "$out/gateway.log" | grep -v -E '^\S+\s+\|\s*$' >"$out/gateway-errors.log" || true
+gzip -c "$out/gateway.log" >"$out/gateway-access.log.gz" && rm "$out/gateway.log"
+cat "$out/gateway-statuses.txt"
 
 # Seat Cap overruns and the other invariants of the sale.
 docker compose exec -T postgres psql -U postgres -d ticket -v ON_ERROR_STOP=1 -v events="$name" \

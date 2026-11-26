@@ -7,7 +7,7 @@
 // - ROLE=bot: one account of a scripted client that runs many accounts from one IP (bots.sh gives each
 //   bot client one source IP). Joins the moment the pre-sale window starts, retries a refused join after
 //   200 ms, polls every 200 ms whatever Retry-After says, and orders as many Seats as the Seat Cap allows,
-//   the first free ones, at once.
+//   picked at random among all free Seats so its own accounts do not collide.
 //
 // Both retry a 409 (Seat taken) with a fresh Seat Map, pay a Pending Order a 409 names, retry a 503, and
 // give up DEADLINE_S after arriving or once the Event is sold out. Which Seats each side got is read from
@@ -141,8 +141,8 @@ function buy(token, admissionToken, deadline) {
 			sleep(1); // held Seats come back when their Holds lapse
 			continue;
 		}
-		const pool = BOT ? free : free.slice(0, BEST);
-		const picked = BOT ? pool.slice(0, want) : shuffle(pool).slice(0, want);
+		// a person looks at the best Seats; a bot takes any free Seats, spread so its accounts do not collide
+		const picked = shuffle(BOT ? free : free.slice(0, BEST)).slice(0, want);
 		const res = http.post(`${API}/orders`, JSON.stringify({ eventId: EVENT_ID, seatIds: picked.map((s) => s.id) }),
 			auth(token, { 'X-Admission-Token': admissionToken }));
 		if (res.status === 201) return pay(res.json('id'), token, deadline) ? 'paid' : 'gaveUp';
