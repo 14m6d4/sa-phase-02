@@ -147,9 +147,58 @@ jobs:
           SKIP_BASELINE: "1"
         run: bash deploy/security-tests.sh
 
+  # Fault injection (#41): each fault under a light book load, then its recovery report and the
+  # invariants. The runner's 2 CPUs make the numbers indicative only; the homelab runs measure (#43).
+  faults:
+    needs: preflight
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Install k6
+        run: |
+          curl -fsSL https://github.com/grafana/k6/releases/download/v2.3.0/k6-v2.3.0-linux-amd64.tar.gz \
+            | sudo tar xz -C /usr/local/bin --strip-components=1 k6-v2.3.0-linux-amd64/k6
+          k6 version
+
+      - name: Start the system with two sales instances
+        run: docker compose up -d --build --wait --scale sales=2
+
+      - name: Fault runs
+        env:
+          RATE: "5"
+          WARMUP: "10"
+          FAULT: "10"
+          COOLDOWN: "20"
+          CUSTOMERS: "100"
+        run: |
+          for fault in pause-postgres crash-postgres kill-sales pause-stub; do
+            RESULTS_DIR=loadtest/results/faults/$fault bash loadtest/faults.sh "$fault"
+          done
+
+      - name: Upload fault reports
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: fault-reports
+          path: loadtest/results/faults/
+          if-no-files-found: ignore
+
+      - name: Dump Compose logs on failure
+        if: failure()
+        run: docker compose logs --tail=100 || true
+
+      - name: Tear down Docker Compose
+        if: always()
+        run: docker compose down -v || true
+
   # Aggregator gate kept under the exact name "build" required by branch protection.
   build:
-    needs: [preflight, verify, smoke, catalogue-replay, security]
+    needs: [preflight, verify, smoke, catalogue-replay, security, faults]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -163,6 +212,7 @@ jobs:
             "smoke:${{ needs.smoke.result }}"
             "catalogue-replay:${{ needs.catalogue-replay.result }}"
             "security:${{ needs.security.result }}"
+            "faults:${{ needs.faults.result }}"
           )
           failed=0
           for entry in "${results[@]}"; do

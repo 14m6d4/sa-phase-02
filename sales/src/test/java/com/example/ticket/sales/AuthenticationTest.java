@@ -54,7 +54,8 @@ class AuthenticationTest {
 		for (int i = 0; i < 5; i++) {
 			assertThat(order().header("Authorization", "Bearer " + TestTokens.unknownKey(1))).hasStatus(401);
 		}
-		assertThat(TestTokens.jwksFetches.get()).isLessThanOrEqualTo(fetches + 1);
+		// AccessTokenSecurity: an unknown key id refetches at most twice per 30 s, not on every request
+		assertThat(TestTokens.jwksFetches.get()).isLessThanOrEqualTo(fetches + 2);
 	}
 
 	private MockMvcTester.MockMvcRequestBuilder order() {

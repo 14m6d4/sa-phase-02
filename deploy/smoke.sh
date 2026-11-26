@@ -21,8 +21,14 @@ placed=$(curl -fsS --retry 30 --retry-all-errors --retry-delay 2 -X POST "$gatew
 echo "$placed"
 order=$(sed -E 's/^\{"id":([0-9]+).*/\1/' <<<"$placed")
 
-# pays through payment-stub; no retry: a pay is not repeated blindly
-paid=$(curl -fsS -X POST "$gateway/api/v1/orders/$order/pay" -H "Authorization: Bearer $token")
+# pays through payment-stub. Only a 503 is retried, as its Retry-After asks: the first call to a cold provider can
+# outlast sales' 500 ms timeout, and a pay is idempotent (one charge per Order). Anything else is not repeated.
+for _ in 1 2 3; do
+  paid=$(curl -sS -w '\n%{http_code}' -X POST "$gateway/api/v1/orders/$order/pay" -H "Authorization: Bearer $token")
+  [ "${paid##*$'\n'}" = 503 ] || break
+  sleep 1
+done
+paid=${paid%$'\n'*}
 echo "$paid"
 [[ "$paid" == *'"status":"PAID"'* ]] || { echo "pay did not answer PAID" >&2; exit 1; }
 
@@ -65,6 +71,10 @@ gated_order=$(curl -fsS -X POST "$gateway/api/v1/orders" -H 'Content-Type: appli
   -H "Authorization: Bearer $token" -H "X-Admission-Token: $admission" -d "$order_body")
 echo "$gated_order"
 [[ "$gated_order" == *'"status":"PENDING"'* ]] || { echo "admitted order is not PENDING" >&2; exit 1; }
+
+# phase 2 data-integrity invariants (#41) over the smoke's Events, against the real schema
+docker compose exec -T postgres psql -U postgres -d ticket -q -v ON_ERROR_STOP=1 -v events='Smoke%' \
+  <loadtest/sql/invariants-v2.sql >/dev/null || { echo "an invariant of sql/invariants-v2.sql is violated" >&2; exit 1; }
 
 docker compose pause redis >/dev/null
 trap 'docker compose unpause redis >/dev/null 2>&1 || true' EXIT

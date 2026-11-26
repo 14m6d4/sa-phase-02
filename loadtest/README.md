@@ -18,6 +18,8 @@ Measured runs happen on Kaggle (`kaggle.ipynb`); a local run checks that the scr
 | `k6/race.js` | `RACE=I1..I5`: the data-integrity findings of `docs/phase-1-findings.md`, 100 rounds of concurrent requests each |
 | `sql/invariants.sql` | what PostgreSQL kept for the events matching `-v events=<LIKE pattern>`: seats sold twice, orphan orders or holds, Seat Caps, holds on events not on sale |
 | `sql/hot-sale.sql` | a hot-sale event's seats sold, unsold, holds left active and stale PENDING orders (`-v event_id=<id>`) |
+| `k6/fault.js`, `faults.sh` | v2 only: a steady book load while one fault breaks a tier; `fault_report.py` gives the failed share, how fast failures came and the recovery time (`test_fault_report.py` checks it) |
+| `sql/invariants-v2.sql` | the phase 2 invariants over the sales schema (`-v events=<LIKE pattern>`): Seats sold twice, Paid Orders without their Tickets, Seat Caps, two Pending Orders, lapsed Pending Orders, unvoided charges |
 | `seat_map_freshness.py` | measures hot-sale lag from sales commit to catalogue Seat Map and sold-out visibility (`test_seat_map_freshness.py` checks it) |
 | `security_attacks.py` | pass/fail attack probes for phase 1 findings S1, S2, S3 and S7 (`test_security_attacks.py` checks it; `deploy/security-tests.sh` runs it against phase 2 and `phase-01-baseline`) |
 | `footprint.py` | at no load: seat-map bytes on the wire, SQL statements per request |
@@ -167,6 +169,33 @@ python3 loadtest/security_attacks.py --compare loadtest/results/security-baselin
 ```
 
 Recorded before/after results are in `docs/security-attack-results.md`.
+
+## Fault injection (#41)
+
+`faults.sh <fault>` runs against a running phase 2 stack. It seeds Customers 20001..20300 and an Admin,
+creates a fresh Event and puts a book load (`k6/fault.js`, `RATE`/s) on it. After `WARMUP` seconds it
+injects one fault, then keeps the load on for `COOLDOWN` seconds:
+
+| Fault | What happens | Target (#10) |
+| --- | --- | --- |
+| `kill-sales` | SIGKILL one of two sales instances, start it again after `FAULT` s | <= 1% failed in the window, p95 under SLO within 10 s of the kill |
+| `pause-postgres` | PostgreSQL hangs for `FAULT` s | failures are 503 within 1 s; recovered within 10 s of its return |
+| `crash-postgres` | PostgreSQL SIGKILLed (`synchronous_commit=on`) and started again | as above, crash recovery included |
+| `pause-redis`, `pause-stub` | Redis / the payment provider hang for `FAULT` s | recovered within 10 s |
+
+"Recovered" means three consecutive seconds, each with requests, no failure (no response or 5xx) and
+p95 under 200 ms. Once the Orders of the fault window are past their 1-minute Hold and the grace
+(`SETTLE`, 100 s), `sql/invariants-v2.sql` runs over the Event. The script exits non-zero on a
+violation. Results go to `loadtest/results/<date>-phase2-fault-<fault>/` (`meta.json`,
+`requests.csv`, `report.json`, `invariants.txt`).
+
+```sh
+docker compose up -d --build --wait --scale sales=2
+bash loadtest/faults.sh pause-postgres
+```
+
+CI runs four of them at a light rate on every push to `main` (job `faults`, reports as an artifact).
+Those numbers are only indicative on a 2-CPU runner: the homelab session measures (#43).
 
 ## Without a local k6
 

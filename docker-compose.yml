@@ -41,6 +41,13 @@ services:
       # homelab address (deploy/observability/exporters.yml). A range, so
       # docker compose up --scale sales=N gives each instance its own port (N <= 10).
       - "${PRIVATE_IP:-127.0.0.1}:${SALES_MANAGEMENT_PORTS:-9110-9119}:8081"
+    # up --wait waits for readiness (#41): fails while PostgreSQL is unreachable
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8081 && printf \"GET /actuator/health/readiness HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n\" >&3 && grep -q \"200\" <&3'"]
+      interval: 2s
+      timeout: 2s
+      retries: 60
+      start_period: 10s
     depends_on:
       postgres:
         condition: service_healthy
@@ -71,6 +78,13 @@ services:
       - "${PRIVATE_IP:-127.0.0.1}:${IDENTITY_MANAGEMENT_PORT:-9103-9109}:8081"
     volumes:
       - identity-keys:/var/lib/identity/keys
+    # up --wait waits for readiness (#41): fails while PostgreSQL is unreachable
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8081 && printf \"GET /actuator/health/readiness HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n\" >&3 && grep -q \"200\" <&3'"]
+      interval: 2s
+      timeout: 2s
+      retries: 60
+      start_period: 10s
     depends_on:
       postgres:
         condition: service_healthy
@@ -102,9 +116,9 @@ services:
       - "${PRIVATE_IP:-127.0.0.1}:${WAITING_ROOM_MANAGEMENT_PORTS:-9130-9139}:8081"
     volumes:
       - waiting-room-keys:/var/lib/waiting-room/keys
-    # up --wait waits for this, so a starting JVM does not compete with the first requests (health includes Redis)
+    # up --wait waits for readiness (#41): fails while Redis is unreachable
     healthcheck:
-      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8081 && printf \"GET /actuator/health HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n\" >&3 && grep -q \"200\" <&3'"]
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8081 && printf \"GET /actuator/health/readiness HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n\" >&3 && grep -q \"200\" <&3'"]
       interval: 2s
       timeout: 2s
       retries: 60
@@ -177,6 +191,13 @@ services:
       - "load:${LOAD_HOST:-host-gateway}"
     ports:
       - "${PRIVATE_IP:-127.0.0.1}:${CATALOGUE_MANAGEMENT_PORTS:-9120-9129}:8081"
+    # up --wait waits for readiness (#41): fails while PostgreSQL is unreachable
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8081 && printf \"GET /actuator/health/readiness HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n\" >&3 && grep -q \"200\" <&3'"]
+      interval: 2s
+      timeout: 2s
+      retries: 60
+      start_period: 10s
     depends_on:
       postgres:
         condition: service_healthy
