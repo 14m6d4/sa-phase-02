@@ -3,6 +3,7 @@ package com.example.ticket.sales.adapter;
 import java.net.http.HttpClient;
 import java.time.Duration;
 
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
@@ -25,6 +26,10 @@ import com.example.ticket.sales.domain.PlaceOrder;
 import com.example.ticket.sales.domain.VoidOrphanCharges;
 
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
+import io.micrometer.core.instrument.Gauge;
+import io.micrometer.core.instrument.binder.MeterBinder;
+import io.micrometer.tracing.Tracer;
+import io.micrometer.tracing.propagation.Propagator;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerConfig;
 
 /** Builds the framework-free domain use cases from their adapters. */
@@ -75,8 +80,22 @@ class Wiring {
 	@ConditionalOnProperty(name = "sales.outbox.enabled", havingValue = "true")
 	OutboxRelay outboxRelay(JdbcClient jdbc, PlatformTransactionManager transactions, KafkaTemplate<?, ?> kafka,
 			@Value("${sales.outbox.topic:ticket.sales.events.v1}") String topic,
-			@Value("${sales.outbox.poll-budget:3s}") Duration pollBudget) {
-		return new OutboxRelay(jdbc, transactions, kafka, topic, pollBudget);
+			@Value("${sales.outbox.poll-budget:3s}") Duration pollBudget, ObjectProvider<Tracer> tracer,
+			ObjectProvider<Propagator> propagator) {
+		return new OutboxRelay(jdbc, transactions, kafka, topic, pollBudget, tracer.getIfAvailable(),
+				propagator.getIfAvailable());
+	}
+
+	/**
+	 * Outbox rows not yet on Kafka (#39): relay lag in the hot-sale dashboard. Counted on the partial index of
+	 * pending rows at each scrape; NaN while the database is unreachable.
+	 */
+	@Bean
+	MeterBinder outboxBacklog(JdbcClient jdbc) {
+		return registry -> Gauge.builder("sales.outbox.pending",
+				() -> jdbc.sql("SELECT count(*) FROM outbox WHERE published_at IS NULL").query(Long.class).single())
+			.description("outbox rows not yet published to Kafka")
+			.register(registry);
 	}
 
 	/** Every instance sweeps every second; SKIP LOCKED keeps instances off each other's batches. */

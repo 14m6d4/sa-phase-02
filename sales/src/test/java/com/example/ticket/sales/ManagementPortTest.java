@@ -35,7 +35,8 @@ class ManagementPortTest {
 		var scraped = http.get().uri("http://localhost:" + managementPort + "/actuator/prometheus").retrieve()
 			.toEntity(String.class);
 		assertThat(scraped.getStatusCode().value()).isEqualTo(200);
-		assertThat(scraped.getBody()).contains("http_server_requests_seconds_bucket{").contains("uri=\"/api/v1/orders\"");
+		assertThat(scraped.getBody()).contains("http_server_requests_seconds_bucket{").contains("uri=\"/api/v1/orders\"")
+			.containsPattern("(?m)^sales_outbox_pending(\\{[^}]*\\})? \\d"); // relay lag, hot-sale dashboard (#39)
 		assertThat(http.get().uri("http://localhost:" + managementPort + "/actuator/health").retrieve()
 			.toBodilessEntity().getStatusCode().value()).isEqualTo(200);
 

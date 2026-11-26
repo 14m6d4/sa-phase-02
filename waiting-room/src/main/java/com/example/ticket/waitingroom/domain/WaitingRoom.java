@@ -40,16 +40,22 @@ public class WaitingRoom {
 			.orElseThrow(NotInWaitingRoomException::new);
 	}
 
-	/** One Admission round for every open Gated Event; every instance runs it, the line keeps the pace. */
-	public void admitDue() {
+	/**
+	 * One Admission round for every open Gated Event; every instance runs it, the line keeps the pace.
+	 *
+	 * @return how many Customers this round admitted
+	 */
+	public int admitDue() {
+		int admitted = 0;
 		for (long eventId : events.onSale()) {
 			try {
-				line.admit(eventId);
+				admitted += line.admit(eventId);
 			}
 			catch (WaitingRoomUnavailableException e) {
-				return; // the store is down for every Event alike; the next round tries again
+				break; // the store is down for every Event alike; the next round tries again
 			}
 		}
+		return admitted;
 	}
 
 	private Standing standing(long customerId, long eventId, Place place) {

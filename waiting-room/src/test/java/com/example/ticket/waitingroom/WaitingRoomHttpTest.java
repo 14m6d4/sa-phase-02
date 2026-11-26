@@ -28,6 +28,8 @@ import com.nimbusds.jose.jwk.JWKSet;
 import com.nimbusds.jose.jwk.RSAKey;
 import com.nimbusds.jwt.SignedJWT;
 
+import io.micrometer.core.instrument.MeterRegistry;
+
 /** The Waiting Room end to end: Event snapshots from Kafka, the line in Redis, admission tokens over HTTP. */
 @SpringBootTest(properties = "waiting-room.admissions-per-second=20")
 @AutoConfigureMockMvc
@@ -50,6 +52,9 @@ class WaitingRoomHttpTest {
 	@Autowired
 	GatedEvents events;
 
+	@Autowired
+	MeterRegistry meters;
+
 	@Test
 	void admittedCustomerGetsATokenBoundToItAndTheEvent() throws Exception {
 		long event = publish(EventSnapshot.Status.ON_SALE, true);
@@ -61,6 +66,7 @@ class WaitingRoomHttpTest {
 			.until(() -> poll(7, event).exchange(), r -> r.getResponse().getStatus() == 200
 					&& "ADMITTED".equals(json(r, "$.status")));
 		assertThat(admitted.getResponse().getHeader("Retry-After")).isNull();
+		assertThat(meters.get("waiting_room.admissions").counter().count()).isGreaterThanOrEqualTo(1); // dashboard
 		assertThat(JsonPath.<Object>read(body(admitted), "$")).asString().doesNotContain("position");
 
 		SignedJWT token = SignedJWT.parse(json(admitted, "$.admissionToken"));
