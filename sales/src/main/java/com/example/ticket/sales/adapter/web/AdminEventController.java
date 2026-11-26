@@ -1,15 +1,18 @@
 package com.example.ticket.sales.adapter.web;
 
 import java.time.Instant;
+import java.util.List;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -34,6 +37,13 @@ class AdminEventController {
 
 	AdminEventController(Events events) {
 		this.events = events;
+	}
+
+	@GetMapping
+	PageEventResponse list(@RequestParam(required = false) String search,
+			@RequestParam(required = false) EventStatus status, @RequestParam(defaultValue = "0") int page,
+			@RequestParam(defaultValue = "12") int size) {
+		return PageEventResponse.from(events.list(new Events.EventQuery(search, status, page, size)));
 	}
 
 	@PostMapping
@@ -80,6 +90,14 @@ class AdminEventController {
 		static EventResponse from(Event e) {
 			return new EventResponse(e.id(), e.name(), e.description(), e.category(), e.venue(), e.city(), e.status(),
 					e.startsAt(), e.endsAt(), e.seatCap(), e.holdMinutes(), e.totalSeats(), e.gated());
+		}
+	}
+
+	record PageEventResponse(List<EventResponse> content, long totalElements, int totalPages, int size, int number) {
+
+		static PageEventResponse from(Events.EventPage page) {
+			return new PageEventResponse(page.content().stream().map(EventResponse::from).toList(),
+					page.totalElements(), page.totalPages(), page.size(), page.number());
 		}
 	}
 }

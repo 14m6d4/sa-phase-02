@@ -147,9 +147,16 @@ class CatalogueHttpTest {
 		assertThat(ids(JSON.readTree(get("/api/v1/events?page=2&size=2").body()).get("content"))).isEmpty();
 
 		assertThat(get("/api/v1/events?page=-1").statusCode()).isEqualTo(400);
+		assertThat(get("/api/v1/events?size=-1").statusCode()).isEqualTo(400);
 		assertThat(get("/api/v1/events?size=0").statusCode()).isEqualTo(400);
 		assertThat(get("/api/v1/events?size=101").statusCode()).isEqualTo(400);
+		assertThat(get("/api/v1/events?size=10000").statusCode()).isEqualTo(400);
+		assertThat(get("/api/v1/events?size=100000").statusCode()).isEqualTo(400);
 		assertThat(get("/api/v1/events?startsAfter=not-a-date").statusCode()).isEqualTo(400);
+
+		var maxPage = get("/api/v1/events?size=100");
+		assertThat(maxPage.statusCode()).isEqualTo(200);
+		assertThat(JSON.readTree(maxPage.body()).get("size").asInt()).isEqualTo(100);
 	}
 
 	@Test

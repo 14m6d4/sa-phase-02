@@ -52,8 +52,8 @@ class CatalogueController {
 		if (page < 0) {
 			throw badRequest("page must be zero or greater");
 		}
-		if (size < 1 || size > 100) {
-			throw badRequest("size must be between 1 and 100");
+		if (size < 1 || size > EventSearch.MAX_PAGE_SIZE) {
+			throw badRequest("size must be between 1 and " + EventSearch.MAX_PAGE_SIZE);
 		}
 		return PageEventResponse.from(catalogue.search(new EventSearch(search, city, instant(startsAfter, "startsAfter"),
 				instant(startsBefore, "startsBefore"), page, size)));

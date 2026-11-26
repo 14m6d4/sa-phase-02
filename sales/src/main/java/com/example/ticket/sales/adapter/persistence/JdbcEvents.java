@@ -12,6 +12,7 @@ import java.util.List;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import com.example.ticket.events.EventSnapshot;
@@ -27,15 +28,34 @@ class JdbcEvents implements Events {
 
 	private static final String GENERAL_ADMISSION = "General Admission";
 
+	private static final String ADMIN_EVENT_FILTER = """
+			WHERE (CAST(:search AS text) IS NULL OR strpos(lower(e.name), lower(CAST(:search AS text))) > 0)
+			  AND (CAST(:status AS text) IS NULL OR e.status = CAST(:status AS text))
+			""";
+
+	private static final String COUNT_EVENTS = "SELECT count(*) FROM events e " + ADMIN_EVENT_FILTER;
+
+	private static final String LIST_EVENTS = """
+			SELECT e.id, e.name, e.description, e.category, e.venue, e.city, e.status, e.starts_at, e.ends_at,
+			       e.seat_cap, e.hold_minutes, e.gated,
+			       (SELECT count(*) FROM seats s WHERE s.event_id = e.id) AS total_seats
+			FROM events e
+			""" + ADMIN_EVENT_FILTER + " ORDER BY e.starts_at, e.id LIMIT :size OFFSET :offset";
+
 	private final JdbcClient jdbc;
 
 	private final TransactionTemplate tx;
+
+	private final TransactionTemplate read;
 
 	private final OutboxWriter outbox;
 
 	JdbcEvents(JdbcClient jdbc, PlatformTransactionManager transactions, OutboxWriter outbox) {
 		this.jdbc = jdbc;
 		this.tx = new TransactionTemplate(transactions);
+		this.read = new TransactionTemplate(transactions);
+		this.read.setReadOnly(true);
+		this.read.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
 		this.outbox = outbox;
 	}
 
@@ -111,6 +131,27 @@ class JdbcEvents implements Events {
 				publish(snapshot(updated));
 			}
 			return updated;
+		});
+	}
+
+	@Override
+	public EventPage list(EventQuery query) {
+		return read.execute(s -> {
+			String status = query.status() == null ? null : query.status().name();
+			long total = jdbc.sql(COUNT_EVENTS)
+				.param("search", query.search(), Types.VARCHAR)
+				.param("status", status, Types.VARCHAR)
+				.query(Long.class)
+				.single();
+			List<Event> content = jdbc.sql(LIST_EVENTS)
+				.param("search", query.search(), Types.VARCHAR)
+				.param("status", status, Types.VARCHAR)
+				.param("size", query.size())
+				.param("offset", (long) query.page() * query.size())
+				.query(JdbcEvents::event)
+				.list();
+			int totalPages = total == 0 ? 0 : (int) ((total + query.size() - 1) / query.size());
+			return new EventPage(content, total, totalPages, query.size(), query.page());
 		});
 	}
 
