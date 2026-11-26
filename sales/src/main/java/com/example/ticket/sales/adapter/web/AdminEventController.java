@@ -38,9 +38,27 @@ class AdminEventController {
 
 	@GetMapping
 	PageEventResponse list(@RequestParam(required = false) String search,
-			@RequestParam(required = false) EventStatus status, @RequestParam(defaultValue = "0") int page,
+			@RequestParam(required = false) String status, @RequestParam(defaultValue = "0") int page,
 			@RequestParam(defaultValue = "12") int size) {
-		return PageEventResponse.from(events.list(new Events.EventQuery(search, status, page, size)));
+		if ("ENDED".equals(status)) {
+			// openapi.yaml includes ENDED in EventStatus, while sales uses starts_at <= now() instead (#15).
+			var query = new Events.EventQuery(search, null, page, size);
+			return PageEventResponse.from(new Events.EventPage(List.of(), 0, 0, query.size(), query.page()));
+		}
+		EventStatus parsedStatus = parseStatus(status);
+		return PageEventResponse.from(events.list(new Events.EventQuery(search, parsedStatus, page, size)));
+	}
+
+	private static EventStatus parseStatus(String status) {
+		if (status == null || status.isBlank()) {
+			return null;
+		}
+		try {
+			return EventStatus.valueOf(status);
+		}
+		catch (IllegalArgumentException e) {
+			throw new IllegalArgumentException("invalid status");
+		}
 	}
 
 	@PostMapping

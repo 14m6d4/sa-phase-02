@@ -72,6 +72,22 @@ class AdminEventTest {
 			assertThat(body).extractingPath("$.content.length()").isEqualTo(1);
 		});
 
+		var emptySearch = mvc.get().uri("/api/v1/admin/events?search=")
+			.header("Authorization", "Bearer " + TestTokens.admin(9));
+		assertThat(emptySearch).hasStatus(200).bodyJson().extractingPath("$.totalElements").asNumber()
+			.satisfies(n -> assertThat(n.longValue()).isGreaterThanOrEqualTo(2));
+
+		var endedFilter = mvc.get().uri("/api/v1/admin/events?status=ENDED")
+			.header("Authorization", "Bearer " + TestTokens.admin(9));
+		assertThat(endedFilter).hasStatus(200).bodyJson().satisfies(body -> {
+			assertThat(body).extractingPath("$.content").asArray().isEmpty();
+			assertThat(body).extractingPath("$.totalElements").isEqualTo(0);
+		});
+		assertThat(mvc.get().uri("/api/v1/admin/events?status=ENDED&size=101")
+			.header("Authorization", "Bearer " + TestTokens.admin(9))).hasStatus(400);
+		assertThat(mvc.get().uri("/api/v1/admin/events?status=BOGUS")
+			.header("Authorization", "Bearer " + TestTokens.admin(9))).hasStatus(400);
+
 		var maxPage = mvc.get().uri("/api/v1/admin/events?size=100")
 			.header("Authorization", "Bearer " + TestTokens.admin(9));
 		assertThat(maxPage).hasStatus(200).bodyJson().extractingPath("$.size").isEqualTo(100);
