@@ -3,8 +3,11 @@ package com.example.ticket.sales.adapter;
 import java.net.http.HttpClient;
 import java.time.Duration;
 
+import javax.sql.DataSource;
+
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.beans.factory.config.BeanPostProcessor;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -18,6 +21,7 @@ import org.springframework.web.client.RestClient;
 
 import com.example.ticket.sales.adapter.messaging.OutboxRelay;
 import com.example.ticket.sales.adapter.payment.HttpPaymentProvider;
+import com.example.ticket.sales.adapter.persistence.GuardedDataSource;
 import com.example.ticket.sales.domain.Admissions;
 import com.example.ticket.sales.domain.Orders;
 import com.example.ticket.sales.domain.PayOrder;
@@ -65,6 +69,29 @@ class Wiring {
 			.slowCallRateThreshold(50)
 			.waitDurationInOpenState(Duration.ofSeconds(5))
 			.build());
+	}
+
+	/**
+	 * Wraps the pool in the database circuit breaker (#41): it opens when half of the last 10 connection acquisitions
+	 * (at least 5) failed, refuses at once while open, and lets 3 probes through 2 s later; they close it as soon as
+	 * PostgreSQL answers again.
+	 */
+	@Bean
+	static BeanPostProcessor databaseBreaker() {
+		CircuitBreaker breaker = CircuitBreaker.of("database", CircuitBreakerConfig.custom()
+			.slidingWindowSize(10)
+			.minimumNumberOfCalls(5)
+			.failureRateThreshold(50)
+			.waitDurationInOpenState(Duration.ofSeconds(2))
+			.permittedNumberOfCallsInHalfOpenState(3)
+			.build());
+		return new BeanPostProcessor() {
+			@Override
+			public Object postProcessAfterInitialization(Object bean, String name) {
+				return bean instanceof DataSource source && !(bean instanceof GuardedDataSource)
+						? new GuardedDataSource(source, breaker) : bean;
+			}
+		};
 	}
 
 	@Bean

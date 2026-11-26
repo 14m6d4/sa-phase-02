@@ -66,6 +66,10 @@ gated_order=$(curl -fsS -X POST "$gateway/api/v1/orders" -H 'Content-Type: appli
 echo "$gated_order"
 [[ "$gated_order" == *'"status":"PENDING"'* ]] || { echo "admitted order is not PENDING" >&2; exit 1; }
 
+# phase 2 data-integrity invariants (#41) over the smoke's Events, against the real schema
+docker compose exec -T postgres psql -U postgres -d ticket -q -v ON_ERROR_STOP=1 -v events='Smoke%' \
+  <loadtest/sql/invariants-v2.sql >/dev/null || { echo "an invariant of sql/invariants-v2.sql is violated" >&2; exit 1; }
+
 docker compose pause redis >/dev/null
 trap 'docker compose unpause redis >/dev/null 2>&1 || true' EXIT
 status=$(code -X POST "$room" -H "Authorization: Bearer $token")

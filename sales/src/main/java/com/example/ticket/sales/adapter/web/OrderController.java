@@ -10,6 +10,7 @@ import org.springframework.core.NestedExceptionUtils;
 import org.springframework.dao.DataAccessException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -111,11 +112,18 @@ class OrderController {
 		return problem;
 	}
 
-	/** A lock held past lock_timeout (200 ms) is contention, so it fails fast like a claimed Seat. */
+	/**
+	 * A lock held past lock_timeout (200 ms) is contention, so it fails fast like a claimed Seat. An unreachable
+	 * database is 503, as everywhere in sales (DatabaseUnavailable); this handler would otherwise shadow that one.
+	 */
 	@ExceptionHandler(DataAccessException.class)
-	ProblemDetail contended(DataAccessException e) {
+	ResponseEntity<ProblemDetail> contended(DataAccessException e) {
 		if (NestedExceptionUtils.getMostSpecificCause(e) instanceof SQLException sql && "55P03".equals(sql.getSQLState())) {
-			return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, "busy, try again");
+			return ResponseEntity.status(HttpStatus.CONFLICT)
+				.body(ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, "busy, try again"));
+		}
+		if (DatabaseUnavailable.matches(e)) {
+			return DatabaseUnavailable.answer();
 		}
 		throw e;
 	}
