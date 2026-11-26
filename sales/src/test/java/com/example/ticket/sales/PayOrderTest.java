@@ -229,6 +229,10 @@ class PayOrderTest {
 		assertThat(jdbc.sql("SELECT count(*) FROM seats WHERE id = :s AND order_id IS NULL").param("s", seatA)
 			.query(Integer.class).single()).isEqualTo(1);
 		assertThat(lastChange().status()).isEqualTo(OrderStateChanged.Status.CANCELLED);
+		var cancelled = assertThat(read(1, order)).hasStatus(200).bodyJson();
+		cancelled.extractingPath("$.status").isEqualTo("CANCELLED");
+		cancelled.extractingPath("$.totalAmount").isEqualTo(0.0);
+		cancelled.extractingPath("$.items").asArray().isEmpty();
 		assertThat(cancel(1, order)).hasStatus(400);
 	}
 
@@ -275,6 +279,10 @@ class PayOrderTest {
 
 	private MockMvcTester.MockMvcRequestBuilder cancel(long customer, long orderId) {
 		return mvc.delete().uri("/api/v1/orders/" + orderId).header("Authorization", "Bearer " + TestTokens.valid(customer));
+	}
+
+	private MockMvcTester.MockMvcRequestBuilder read(long customer, long orderId) {
+		return mvc.get().uri("/api/v1/orders/" + orderId).header("Authorization", "Bearer " + TestTokens.valid(customer));
 	}
 
 	/** Moves the Order's Hold into the past by the given interval, as the clock would. */
