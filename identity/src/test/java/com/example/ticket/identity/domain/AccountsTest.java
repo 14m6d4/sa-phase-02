@@ -67,6 +67,21 @@ class AccountsTest {
 	}
 
 	@Test
+	void registerRejectsCaseInsensitiveDuplicateOverlongNameAndOverlongEmail() {
+		accounts.register("alice@example.com", "secret-pass-1", "Alice");
+
+		assertThatThrownBy(() -> accounts.register("Alice@Example.COM", "secret-pass-2", "Alice"))
+			.isInstanceOf(EmailTakenException.class)
+			.hasMessage("registration could not be completed");
+		assertThatThrownBy(() -> accounts.register("bob@example.com", "secret-pass-1", "N".repeat(256)))
+			.isInstanceOf(IllegalArgumentException.class);
+		assertThatThrownBy(() -> accounts.register("bob@example.com", "secret-pass-1", "   "))
+			.isInstanceOf(IllegalArgumentException.class);
+		assertThatThrownBy(() -> accounts.register("a".repeat(243) + "@example.com", "secret-pass-1", "Bob"))
+			.isInstanceOf(IllegalArgumentException.class);
+	}
+
+	@Test
 	void failedLoginRecordsFailureAndEleventhAttemptIsRateLimited() {
 		accounts.register("alice@example.com", "secret-pass-1", "Alice");
 

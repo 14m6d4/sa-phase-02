@@ -5,6 +5,9 @@ import java.util.Locale;
 /** Registers Customers, logs them in, rotates refresh tokens, logs out and resolves active sessions. */
 public class Accounts {
 
+	public static final int MAX_EMAIL_LENGTH = 254;
+	public static final int MAX_FULL_NAME_LENGTH = 255;
+
 	private final Customers customers;
 	private final PasswordHasher passwords;
 	private final TokenIssuer tokens;
@@ -28,11 +31,12 @@ public class Accounts {
 	}
 
 	public Session register(String email, String password, String fullName) {
+		String normalizedEmail = normalizeEmail(email);
+		String normalizedName = normalizeFullName(fullName);
 		PasswordPolicy.validate(password);
-		String normalized = normalize(email);
 		String passwordHash = passwords.hash(password);
 		return transactions.execute(() -> {
-			Customer customer = customers.add(normalized, passwordHash, fullName);
+			Customer customer = customers.add(normalizedEmail, passwordHash, normalizedName);
 			return startSession(customer);
 		});
 	}
@@ -83,7 +87,25 @@ public class Accounts {
 		return new Session(customer, tokens.accessToken(customer, refresh.familyId()), refresh.token());
 	}
 
-	private static String normalize(String email) {
-		return email.trim().toLowerCase(Locale.ROOT);
+	private static String normalizeEmail(String email) {
+		if (email == null || email.isBlank()) {
+			throw new IllegalArgumentException("email must not be blank");
+		}
+		String normalized = email.trim().toLowerCase(Locale.ROOT);
+		if (normalized.length() > MAX_EMAIL_LENGTH) {
+			throw new IllegalArgumentException("email must be at most " + MAX_EMAIL_LENGTH + " characters");
+		}
+		return normalized;
+	}
+
+	private static String normalizeFullName(String fullName) {
+		if (fullName == null || fullName.isBlank()) {
+			throw new IllegalArgumentException("full name must not be blank");
+		}
+		String normalized = fullName.trim();
+		if (normalized.length() > MAX_FULL_NAME_LENGTH) {
+			throw new IllegalArgumentException("full name must be at most " + MAX_FULL_NAME_LENGTH + " characters");
+		}
+		return normalized;
 	}
 }

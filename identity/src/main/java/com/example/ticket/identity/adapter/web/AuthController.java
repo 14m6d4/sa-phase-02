@@ -122,9 +122,9 @@ class AuthController {
 		return token.isEmpty() ? null : token;
 	}
 
-	record RegisterRequest(@NotBlank @Email String email,
+	record RegisterRequest(@NotBlank @Email @Size(max = Accounts.MAX_EMAIL_LENGTH) String email,
 			@NotBlank @Size(min = PasswordPolicy.MIN_LENGTH, max = PasswordPolicy.MAX_UTF8_BYTES) String password,
-			@NotBlank String fullName) {
+			@NotBlank @Size(max = Accounts.MAX_FULL_NAME_LENGTH) String fullName) {
 	}
 
 	record LoginRequest(@NotBlank String email, @NotBlank String password) {

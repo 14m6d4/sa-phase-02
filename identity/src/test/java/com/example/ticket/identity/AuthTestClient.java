@@ -27,9 +27,13 @@ final class AuthTestClient {
 	}
 
 	MvcTestResult register(String email, String password) {
+		return register(email, password, "Nguyen Van A");
+	}
+
+	MvcTestResult register(String email, String password, String fullName) {
 		return mvc.post().uri("/api/v1/auth/register")
 			.contentType(MediaType.APPLICATION_JSON)
-			.content("{\"email\":\"%s\",\"password\":\"%s\",\"fullName\":\"Nguyen Van A\"}".formatted(email, password))
+			.content("{\"email\":\"%s\",\"password\":\"%s\",\"fullName\":\"%s\"}".formatted(email, password, fullName))
 			.exchange();
 	}
 

@@ -84,6 +84,29 @@ class AccountTest {
 	}
 
 	@Test
+	void mixedCaseDuplicateEmailReturns409AndOverlongNamesOrEmailsReturn400() throws Exception {
+		String base = "alice-" + java.util.UUID.randomUUID() + "@example.com";
+		assertThat(client.register(base, "secret-pass-1", "Alice")).hasStatus(201);
+
+		String mixedCase = "Alice" + base.substring(5).replace("@example.com", "@Example.COM");
+		MvcTestResult conflict = client.register(mixedCase, "secret-pass-2", "Alice");
+		assertThat(conflict).hasStatus(409);
+		assertThat(conflict).bodyJson().extractingPath("$.detail").isEqualTo("registration could not be completed");
+
+		MvcTestResult name300 = client.register(AuthTestClient.uniqueEmail("a3"), "secret-pass-1", "N".repeat(300));
+		assertThat(name300).hasStatus(400);
+		assertThat(name300.getResponse().getContentAsString()).doesNotContain("Exception");
+
+		assertThat(client.register(AuthTestClient.uniqueEmail("a3"), "secret-pass-1", "N".repeat(256))).hasStatus(400);
+		assertThat(client.register(AuthTestClient.uniqueEmail("a3"), "secret-pass-1", "N".repeat(255))).hasStatus(201);
+
+		String overlongEmail = "a".repeat(244) + "@example.com"; // 256 chars > 254
+		MvcTestResult longEmail = client.register(overlongEmail, "secret-pass-1", "Alice");
+		assertThat(longEmail).hasStatus(400);
+		assertThat(longEmail.getResponse().getContentAsString()).doesNotContain("Exception");
+	}
+
+	@Test
 	void loginWithTheRightPasswordIssuesATokenForTheSameCustomer() throws Exception {
 		MvcTestResult registered = client.register(email, "secret-pass-1");
 
