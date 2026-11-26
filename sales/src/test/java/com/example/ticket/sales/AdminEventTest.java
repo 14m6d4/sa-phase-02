@@ -319,6 +319,22 @@ class AdminEventTest {
 	}
 
 	@Test
+	void malformedJsonAndUnknownStatusInPatchReturnSanitizedBadRequest() {
+		long event = create(1);
+
+		var malformed = mvc.post().uri("/api/v1/admin/events").header("Authorization", "Bearer " + TestTokens.admin(9))
+			.contentType(MediaType.APPLICATION_JSON).content("{not-json").exchange();
+		assertThat(malformed).hasStatus(400).bodyJson().extractingPath("$.detail").isEqualTo("invalid request");
+		assertThat(new String(malformed.getResponse().getContentAsByteArray(), StandardCharsets.UTF_8))
+			.doesNotContain("Exception");
+
+		var invalidStatus = status(event, "ENDED").exchange();
+		assertThat(invalidStatus).hasStatus(400).bodyJson().extractingPath("$.detail").isEqualTo("invalid request");
+		assertThat(new String(invalidStatus.getResponse().getContentAsByteArray(), StandardCharsets.UTF_8))
+			.doesNotContain("Exception");
+	}
+
+	@Test
 	void eventWithoutSeatsIsBadRequest() {
 		assertThat(mvc.post().uri("/api/v1/admin/events").header("Authorization", "Bearer " + TestTokens.admin(9))
 			.contentType(MediaType.APPLICATION_JSON).content(newEvent(0))).hasStatus(400);

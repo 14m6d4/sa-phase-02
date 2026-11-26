@@ -4,6 +4,8 @@ import java.net.MalformedURLException;
 import java.net.URI;
 import java.util.List;
 
+import jakarta.servlet.DispatcherType;
+
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.security.autoconfigure.actuate.web.servlet.EndpointRequest;
@@ -69,6 +71,9 @@ public class AccessTokenSecurity {
 		var tokens = new JwtAuthenticationConverter();
 		tokens.setJwtGrantedAuthoritiesConverter(roles);
 		return http.authorizeHttpRequests(r -> r
+				// Allow servlet ERROR dispatches so an unhandled 400/500 on an authenticated request is not
+				// masked as 401 by the stateless filter chain (S8).
+				.dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
 				// Prometheus scrapes the management port (management.server.port), the only one published on
 				// the VM's private address; these match there only, so the API port serves no actuator
 				.requestMatchers(EndpointRequest.to("health", "prometheus")).permitAll()

@@ -81,6 +81,11 @@ class AccountTest {
 		assertThat(client.register(email, "123456789012")).hasStatus(400);
 		assertThat(client.register(email, "a".repeat(72) + "1")).hasStatus(400);
 		assertThat(client.register(email, "é".repeat(36) + "1")).hasStatus(400);
+
+		MvcTestResult malformed = mvc.post().uri("/api/v1/auth/register")
+			.contentType(org.springframework.http.MediaType.APPLICATION_JSON).content("{not-json").exchange();
+		assertThat(malformed).hasStatus(400).bodyJson().extractingPath("$.detail").isEqualTo("invalid request");
+		assertThat(malformed.getResponse().getContentAsString()).doesNotContain("Exception");
 	}
 
 	@Test
