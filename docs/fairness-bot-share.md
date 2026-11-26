@@ -1,0 +1,81 @@
+# Bot share in the hot sale (#42)
+
+**Target (#10):** with 10% bot clients in the hot sale, bots get at most 15% of the Seats, with no Seat
+Cap overrun. **Decision asked (#18):** pre-registration only if measured bots exceed 15%.
+
+## Method
+
+`loadtest/bots.sh` runs one hot sale of a Gated Event on the phase 2 stack (details in
+`loadtest/README.md`):
+
+- **People:** 30% join the Waiting Room at a random moment of the pre-sale window, and the rest arrive
+  after the sale opens. They poll as `Retry-After` says and buy 1 or 2 random Seats among the first 50
+  free ones.
+- **Bot clients**, 10% of all clients. Each runs 10 accounts from one IP, and every account:
+  - joins the moment the window opens, and retries a refused join after 200 ms
+  - polls every 200 ms, whatever `Retry-After` says
+  - orders up to the Seat Cap (2) the moment it is admitted, with Seats spread at random so its own
+    accounts do not collide
+- **Separate addresses:** every person and every bot client sends from its own address (k6 `--local-ips`
+  on alias addresses), so the gateway's per-IP join limit (1 r/s, burst 5) sees them apart.
+
+The share is read from PostgreSQL afterwards: the Seats of Paid Orders whose account is a bot account,
+divided by all Seats sold. `sql/invariants-v2.sql` checks the Seat Cap and the other invariants.
+
+## Results
+
+CI, 2-CPU runner, scaled-down sale: 180 people, 20 bot clients × 10 accounts (10% of clients, 53% of
+accounts), 200 Seats, a 40 s pre-sale window. Indicative only; the homelab run (#43) gives the number
+for the report.
+
+| Run | Sold | Bot Seats | Bot share | People who bought | Invariants |
+| --- | --- | --- | --- | --- | --- |
+| [45756799760](https://github.com/14m6d4/sa-phase-02/actions/runs/45756799760) | 200 / 200 (sold out) | 154 | **77%** | 36 of 180 | 0 violations |
+| [45755169346](https://github.com/14m6d4/sa-phase-02/actions/runs/45755169346) | 182 / 200 | 48 | **26%** | 105 of 180 | (checked too early; see below) |
+
+- **The 77% run is the representative one.** The early line holds the 200 bot accounts and about 54 early
+  people, in random order, so about 79% of the first places are bots. Seats run out after about 110
+  Admissions, bots take 2 Seats and people 1.5, so bots get about 80% of the Seats.
+- **The 26% run had the same harness.** It saturated the runner much harder (14,665 Orders refused with
+  503), so many bots and people gave up after failed pays and the sale never sold out. Its invariant check
+  ran inside the payment voider's 2-minute lease; `invariants-v2.sql` now allows for the lease.
+- **An earlier run was discarded.** It gave 5%, but every bot ordered "the first free Seats", so all of
+  them collided on two Seats, and the gateway reset connections: `events {}` left nginx at 512
+  `worker_connections`. Both are fixed (bots spread their picks; the gateway has 4096 connections).
+- **No Seat Cap overrun in any run.**
+
+## Why bots get more than their share of clients
+
+The Waiting Room makes the order of the line fair *per account*: those who join before the sale get a
+random place, later arrivals line up by arrival, and each account has one place. It does not stop one
+client from bringing many accounts.
+
+- **Early joins.** All bot accounts are in line before the sale opens, against 30% of the people. So
+  the random pre-sale order mostly shuffles bot accounts into the first places.
+- **The join limit does not cap places per IP.** It slows one IP to about one join per second after a
+  burst of 5, so ten accounts behind one IP are all in line within ~10 s, well inside any pre-sale
+  window. It slows a bot IP down; it never stops it from queuing every account it has.
+- **The Seat Cap is per account.** It bounds what each bot account buys (2 Seats), not what a bot client
+  buys (20 Seats for 10 accounts).
+
+Polling every 200 ms does not move a place in the line. It gives a small edge only: a bot learns of its
+Admission up to `Retry-After` (at most 5 s) sooner than a person admitted at the same moment, and so
+orders first among Customers admitted together.
+
+## Decision on pre-registration
+
+**Status: proposed.** The CI number is indicative: the sale overloads the 2-CPU runner, so sales and
+payment-stub shed load with 503 for part of it. The homelab run (#43) decides. Every valid CI run is
+above the 15% target (26% and 77%), so the #18 trigger condition is met on the evidence so far.
+
+| Option | Stops | Costs |
+| --- | --- | --- |
+| A. At most N Waiting Room places per client IP per Gated Event (Redis counter in waiting-room, keyed by the gateway's `X-Forwarded-For`) | Many accounts behind one IP | Households and carrier NAT share an IP: N = 2-4 keeps them. A bot with many IPs (proxies) is not stopped |
+| B. Pre-registration: Customers register interest before the sale, a lottery picks who may join, accounts verified (e.g. phone) | Multi-accounting at its source; a bot needs a verified identity per account | A new flow, a registration window, verification; the largest change and the largest delay for people |
+| C. Stricter gateway join limit (e.g. 1 r/min per IP) | Slows bot IPs further | Hurts NATed people as much as bots; bots spread joins over the window anyway |
+
+**Recommendation: A first, then B only if still above the target.** A is the cheapest way to remove the
+mechanism the measurement shows (many accounts behind one IP), and it stays inside the Waiting Room
+design of #18. Re-measure with `bots.sh` on the homelab. If bots still exceed 15%, for instance once
+bots spread accounts over many IPs, adopt pre-registration (B) as #18 foresees. C is not recommended:
+it trades people's access for little bot resistance.
