@@ -13,7 +13,8 @@
 #
 # Env: HUMANS (450), BOT_CLIENTS (50), ACCOUNTS_PER_BOT (10), SEATS (500), SEAT_CAP (2), PRE_S (60: the
 # pre-sale window), SPREAD_S (30), EARLY_SHARE (0.3: humans who join before the sale opens), LOGIN_S (180:
-# time allowed for logging every account in before the window), RESULTS_DIR.
+# time allowed for logging every account in before the window), SETTLE (150: seconds before the invariants),
+# RESULTS_DIR.
 # Results: RESULTS_DIR (default loadtest/results/<date>-phase2-bots/): meta.json, human.log, bot.log,
 # report.json, gateway-statuses.txt, gateway-errors.log, invariants.txt. Exits non-zero when an invariant is violated; report.json's verdict says
 # whether the bot share met the target.
@@ -167,6 +168,9 @@ grep -v '"@timestamp"' "$out/gateway.log" | grep -v -E '^\S+\s+\|\s*$' >"$out/ga
 gzip -c "$out/gateway.log" >"$out/gateway-access.log.gz" && rm "$out/gateway.log"
 cat "$out/gateway-statuses.txt"
 
-# Seat Cap overruns and the other invariants of the sale.
+# Seat Cap overruns and the other invariants of the sale, once every Hold of it has ended and a void
+# that failed under the load has been retried after its 2-minute voider lease.
+echo "settling ${SETTLE:-150}s before the invariants"
+sleep "${SETTLE:-150}"
 docker compose exec -T postgres psql -U postgres -d ticket -v ON_ERROR_STOP=1 -v events="$name" \
 	<loadtest/sql/invariants-v2.sql | tee "$out/invariants.txt"

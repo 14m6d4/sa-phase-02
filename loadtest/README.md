@@ -186,7 +186,8 @@ injects one fault, then keeps the load on for `COOLDOWN` seconds:
 
 "Recovered" means three consecutive seconds, each with requests, no failure (no response or 5xx) and
 p95 under 200 ms. Once the Orders of the fault window are past their 1-minute Hold and the grace
-(`SETTLE`, 100 s), `sql/invariants-v2.sql` runs over the Event. The script exits non-zero on a
+(`SETTLE`, 150 s, which also lets a failed void be retried after its 2-minute lease),
+`sql/invariants-v2.sql` runs over the Event. The script exits non-zero on a
 violation. Results go to `loadtest/results/<date>-phase2-fault-<fault>/` (`meta.json`,
 `requests.csv`, `report.json`, `invariants.txt`).
 
