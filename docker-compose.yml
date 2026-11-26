@@ -102,6 +102,13 @@ services:
       - "${PRIVATE_IP:-127.0.0.1}:${WAITING_ROOM_MANAGEMENT_PORTS:-9130-9139}:8081"
     volumes:
       - waiting-room-keys:/var/lib/waiting-room/keys
+    # up --wait waits for this, so a starting JVM does not compete with the first requests (health includes Redis)
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8081 && printf \"GET /actuator/health HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n\" >&3 && grep -q \"200\" <&3'"]
+      interval: 2s
+      timeout: 2s
+      retries: 60
+      start_period: 10s
     depends_on:
       redis:
         condition: service_healthy
