@@ -18,6 +18,9 @@ import com.example.ticket.waitingroom.domain.GatedEvents;
 import com.example.ticket.waitingroom.domain.Line;
 import com.example.ticket.waitingroom.domain.WaitingRoom;
 
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.MeterRegistry;
+
 /** Builds the framework-free domain use case from its adapters. */
 @Configuration
 class Wiring {
@@ -55,20 +58,28 @@ class Wiring {
 			.build();
 	}
 
-	/** Every instance runs an Admission round every 100 ms; the line's token bucket keeps the overall pace. */
+	/**
+	 * Every instance runs an Admission round every 100 ms; the line's token bucket keeps the overall pace. The
+	 * counter {@code waiting_room_admissions_total}, summed over instances, is the Admission rate of the hot-sale
+	 * dashboard (#39).
+	 */
 	@Configuration(proxyBeanMethods = false)
 	@EnableScheduling
 	static class Admitting {
 
 		private final WaitingRoom waitingRoom;
+		private final Counter admissions;
 
-		Admitting(WaitingRoom waitingRoom) {
+		Admitting(WaitingRoom waitingRoom, MeterRegistry meters) {
 			this.waitingRoom = waitingRoom;
+			this.admissions = Counter.builder("waiting_room.admissions")
+				.description("Customers admitted from a Waiting Room")
+				.register(meters);
 		}
 
 		@Scheduled(fixedDelay = 100)
 		void admit() {
-			waitingRoom.admitDue();
+			admissions.increment(waitingRoom.admitDue());
 		}
 	}
 }

@@ -35,7 +35,7 @@ class JdbcOrders implements Orders {
 	private final JdbcClient jdbc;
 	private final TransactionTemplate tx;
 	private final Duration grace;
-	private final boolean freshnessEnabled;
+	private final OutboxWriter outbox;
 
 	/** A Pending Order whose Hold and grace have both passed: no payment can still complete it. */
 	private static final String LAPSED = "status = 'PENDING' AND expires_at + make_interval(secs => :grace) <= now()";
@@ -49,11 +49,11 @@ class JdbcOrders implements Orders {
 	private static final String NO_SUCH_ORDER = "no such order";
 
 	JdbcOrders(JdbcClient jdbc, PlatformTransactionManager transactions, @Value("${sales.grace}") Duration grace,
-			@Value("${sales.freshness.enabled:false}") boolean freshnessEnabled) {
+			OutboxWriter outbox) {
 		this.jdbc = jdbc;
 		this.tx = new TransactionTemplate(transactions);
 		this.grace = grace;
-		this.freshnessEnabled = freshnessEnabled;
+		this.outbox = outbox;
 	}
 
 	/**
@@ -397,14 +397,7 @@ class JdbcOrders implements Orders {
 
 	/** Writes the change to the outbox; its row id becomes the eventVersion. */
 	private void publish(OrderStateChanged change) {
-		String sql = freshnessEnabled
-				? "INSERT INTO outbox (id, event_id, payload, source_xid) VALUES (:id, :event, :payload, pg_current_xact_id())"
-				: "INSERT INTO outbox (id, event_id, payload) VALUES (:id, :event, :payload)";
-		jdbc.sql(sql)
-			.param("id", change.eventVersion())
-			.param("event", change.eventId())
-			.param("payload", OrderStateChanged.toJson(change))
-			.update();
+		outbox.write(change.eventVersion(), change.eventId(), OrderStateChanged.toJson(change));
 	}
 
 	private OrderStateChanged change(long eventId, long orderId, long customerId, OrderStateChanged.Status status,
