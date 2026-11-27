@@ -196,7 +196,7 @@ docker compose up -d --build --wait --scale sales=2
 bash loadtest/faults.sh pause-postgres
 ```
 
-CI runs four of them at a light rate on every push to `main` (job `faults`, reports as an artifact).
+The nightly workflow runs four of them at a light rate (job `faults`, reports as an artifact).
 Those numbers are only indicative on a 2-CPU runner: the homelab session measures (#43).
 
 ## Bot share (#42)
@@ -215,8 +215,8 @@ and binds every VU to one (`--local-ips`): one per human, one per bot client.
 
 The report (`loadtest/results/<date>-phase2-bots/report.json`) gives the share of sold Seats that
 went to bot accounts, against the 15% target of #10, and `sql/invariants-v2.sql` checks for Seat Cap
-overruns. Defaults: 450 humans, 50 × 10 bot accounts, 500 Seats. CI runs a scaled-down sale on
-`main` (job `fairness`); `docs/fairness-bot-share.md` holds the measured share and the decision on
+overruns. Defaults: 450 humans, 50 × 10 bot accounts, 500 Seats. The nightly workflow runs a scaled-down
+sale (job `fairness`); `docs/fairness-bot-share.md` holds the measured share and the decision on
 pre-registration.
 
 ```sh
@@ -243,7 +243,7 @@ Inside the container the paths are under `/loadtest`: pass `TOKENS_FILE=/loadtes
 `RESULTS_DIR=/loadtest/results/...`. For a baseline stack, add `-p loadtest -f ../baseline/docker-compose.yml`
 to the `docker compose ps`. On Git Bash for Windows, prefix `MSYS_NO_PATHCONV=1` and mount
 `"$(pwd -W)/loadtest"`. On phase 2, `book.js`, `browse.js`, `contention.js` and `hot-sale.js` need
-`GET /events` (#36) and pay (#28) first; CI runs `login.js` after the smoke test.
+`GET /events` (#36) and pay (#28) first.
 
 ## Reading the results
 

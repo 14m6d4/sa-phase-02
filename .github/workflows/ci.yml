@@ -7,6 +7,9 @@ on:
     branches: [ "main" ]
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -82,7 +85,17 @@ jobs:
 
       # build the Spring modules and run unit + Testcontainers tests
       - name: Build and test
-        run: ./mvnw clean verify
+        run: ./mvnw verify
+
+      - name: Upload test reports on failure
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-reports
+          path: |
+            */target/surefire-reports/
+            */target/failsafe-reports/
+          if-no-files-found: ignore
 
       # gateway/nginx.conf against stub upstreams: micro-cache, ETag, retries, limit_req
       - name: Gateway test
@@ -146,102 +159,9 @@ jobs:
           SKIP_BASELINE: "1"
         run: bash deploy/security-tests.sh
 
-  # Fault injection (#41): each fault under a light book load, then its recovery report and the
-  # invariants. The runner's 2 CPUs make the numbers indicative only; the homelab runs measure (#43).
-  faults:
-    needs: preflight
-    if: github.event_name != 'pull_request'
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v7
-
-      - name: Install k6
-        run: |
-          curl -fsSL https://github.com/grafana/k6/releases/download/v2.3.0/k6-v2.3.0-linux-amd64.tar.gz \
-            | sudo tar xz -C /usr/local/bin --strip-components=1 k6-v2.3.0-linux-amd64/k6
-          k6 version
-
-      - name: Start the system with two sales instances
-        run: docker compose up -d --build --wait --scale sales=2
-
-      - name: Fault runs
-        env:
-          RATE: "5"
-          WARMUP: "10"
-          FAULT: "10"
-          COOLDOWN: "20"
-          CUSTOMERS: "100"
-        run: |
-          for fault in pause-postgres crash-postgres kill-sales pause-stub; do
-            RESULTS_DIR=loadtest/results/faults/$fault bash loadtest/faults.sh "$fault"
-          done
-
-      - name: Upload fault reports
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: fault-reports
-          path: loadtest/results/faults/
-          if-no-files-found: ignore
-
-      - name: Dump Compose logs on failure
-        if: failure()
-        run: docker compose logs --tail=100 || true
-
-      - name: Tear down Docker Compose
-        if: always()
-        run: docker compose down -v || true
-
-  # Fairness (#42): a scaled-down hot sale of a Gated Event with 10% bot clients, each running ten
-  # accounts from one IP; reports the share of sold Seats that went to bots. Indicative on a 2-CPU
-  # runner; the homelab run measures (#43).
-  fairness:
-    needs: preflight
-    if: github.event_name != 'pull_request'
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v7
-
-      - name: Start the system
-        run: docker compose up -d --build --wait
-
-      - name: Hot sale with bots
-        env:
-          HUMANS: "180"
-          BOT_CLIENTS: "20"
-          ACCOUNTS_PER_BOT: "10"
-          SEATS: "200"
-          PRE_S: "40"
-          SPREAD_S: "20"
-          LOGIN_S: "120"
-          RESULTS_DIR: loadtest/results/fairness
-        run: bash loadtest/bots.sh
-
-      - name: Upload the fairness report
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: fairness-report
-          path: loadtest/results/fairness/
-          if-no-files-found: ignore
-
-      - name: Dump Compose logs on failure
-        if: failure()
-        run: docker compose logs --tail=100 || true
-
-      - name: Tear down Docker Compose
-        if: always()
-        run: docker compose down -v || true
-
   # Aggregator gate kept under the exact name "build" required by branch protection.
   build:
-    needs: [preflight, verify, smoke, catalogue-replay, security, faults, fairness]
+    needs: [preflight, verify, smoke, catalogue-replay, security]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -255,8 +175,6 @@ jobs:
             "smoke:${{ needs.smoke.result }}"
             "catalogue-replay:${{ needs.catalogue-replay.result }}"
             "security:${{ needs.security.result }}"
-            "faults:${{ needs.faults.result }}"
-            "fairness:${{ needs.fairness.result }}"
           )
           failed=0
           for entry in "${results[@]}"; do
