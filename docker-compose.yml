@@ -1,6 +1,19 @@
 # Whole system under test. Each container is pinned to a cpuset; the homelab run script
 # overrides the *_CPUS variables with the split it reports alongside every result.
 # Traces go to Jaeger on the load VM (LOAD_HOST, defaults to this machine: deploy/observability/).
+
+# Every Spring service: up --wait waits for its readiness (#41), which fails while a dependency it
+# needs (PostgreSQL, Redis) is unreachable. Merged with <<: *spring-service.
+x-spring-service: &spring-service
+  extra_hosts:
+    - "load:${LOAD_HOST:-host-gateway}"
+  healthcheck:
+    test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8081 && printf \"GET /actuator/health/readiness HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n\" >&3 && grep -q \"^HTTP/1.1 200\" <&3'"]
+    interval: 2s
+    timeout: 2s
+    retries: 60
+    start_period: 10s
+
 services:
   gateway:
     image: nginx:1.29-alpine-otel
@@ -19,6 +32,7 @@ services:
       - waiting-room
 
   sales:
+    <<: *spring-service
     build:
       context: .
       args:
@@ -34,21 +48,12 @@ services:
       SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI: http://identity:8080/.well-known/jwks.json
       # admission tokens of Gated Events (#38), verified locally against the Waiting Room's public key
       SALES_ADMISSION_JWK_SET_URI: http://waiting-room:8080/.well-known/jwks.json
-    extra_hosts:
-      - "load:${LOAD_HOST:-host-gateway}"
     ports:
       # Only the management port (actuator) is published, for Prometheus on the load VM; the API
       # port stays behind the gateway's rate limits and header stripping. PRIVATE_IP: this VM's
       # homelab address (deploy/observability/exporters.yml). A range, so
       # docker compose up --scale sales=N gives each instance its own port (N <= 10).
       - "${PRIVATE_IP:-127.0.0.1}:${SALES_MANAGEMENT_PORTS:-9110-9119}:8081"
-    # up --wait waits for readiness (#41): fails while PostgreSQL is unreachable
-    healthcheck:
-      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8081 && printf \"GET /actuator/health/readiness HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n\" >&3 && grep -q \"200\" <&3'"]
-      interval: 2s
-      timeout: 2s
-      retries: 60
-      start_period: 10s
     depends_on:
       postgres:
         condition: service_healthy
@@ -56,6 +61,7 @@ services:
   # Own cpuset: BCrypt login load is a bulkhead away from sales and postgres. It shares the
   # gateway's CPU by default; the homelab split gives it its own.
   identity:
+    <<: *spring-service
     build:
       context: .
       args:
@@ -73,20 +79,11 @@ services:
       IDENTITY_SIGNING_KEY_FILE: ${IDENTITY_SIGNING_KEY_FILE:-/var/lib/identity/keys/jwks.json}
       IDENTITY_SIGNING_JWKS: ${IDENTITY_SIGNING_JWKS:-}
       IDENTITY_SIGNING_ACTIVE_KEY_ID: ${IDENTITY_SIGNING_ACTIVE_KEY_ID:-}
-    extra_hosts:
-      - "load:${LOAD_HOST:-host-gateway}"
     ports:
       # management port only, scraped like sales; range lets --scale identity=N bind one port per instance (N <= 7)
       - "${PRIVATE_IP:-127.0.0.1}:${IDENTITY_MANAGEMENT_PORT:-9103-9109}:8081"
     volumes:
       - identity-keys:/var/lib/identity/keys
-    # up --wait waits for readiness (#41): fails while PostgreSQL is unreachable
-    healthcheck:
-      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8081 && printf \"GET /actuator/health/readiness HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n\" >&3 && grep -q \"200\" <&3'"]
-      interval: 2s
-      timeout: 2s
-      retries: 60
-      start_period: 10s
     depends_on:
       postgres:
         condition: service_healthy
@@ -97,6 +94,7 @@ services:
   # No published API port: joins pass the gateway's limit_req, and sales reads the admission tokens' public
   # key inside the network. Fails closed (503) while Redis is down; browse does not touch it.
   waiting-room:
+    <<: *spring-service
     build:
       context: .
       args:
@@ -111,20 +109,11 @@ services:
       WAITING_ROOM_ADMISSIONS_PER_SECOND: ${WAITING_ROOM_ADMISSIONS_PER_SECOND:-50}
       # One signing key for every instance (--scale waiting-room=N) and restart, created by the first to start.
       WAITING_ROOM_SIGNING_KEY_FILE: /var/lib/waiting-room/keys/jwks.json
-    extra_hosts:
-      - "load:${LOAD_HOST:-host-gateway}"
     ports:
       # management port only, scraped like sales; a range so --scale waiting-room=N binds one port each (N <= 10)
       - "${PRIVATE_IP:-127.0.0.1}:${WAITING_ROOM_MANAGEMENT_PORTS:-9130-9139}:8081"
     volumes:
       - waiting-room-keys:/var/lib/waiting-room/keys
-    # up --wait waits for readiness (#41): fails while Redis is unreachable
-    healthcheck:
-      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8081 && printf \"GET /actuator/health/readiness HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n\" >&3 && grep -q \"200\" <&3'"]
-      interval: 2s
-      timeout: 2s
-      retries: 60
-      start_period: 10s
     depends_on:
       redis:
         condition: service_healthy
@@ -155,7 +144,7 @@ services:
     ports:
       - "${PRIVATE_IP:-127.0.0.1}:${PAYMENT_STUB_MANAGEMENT_PORT:-9140}:8081"
     healthcheck:
-      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8080 && printf \"GET /health HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n\" >&3 && grep -q \"200\" <&3'"]
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8080 && printf \"GET /health HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n\" >&3 && grep -q \"^HTTP/1.1 200\" <&3'"]
       interval: 2s
       timeout: 2s
       retries: 30
@@ -185,6 +174,7 @@ services:
 
   # Read side only; no published API port, so browse reads go through the gateway's cache.
   catalogue:
+    <<: *spring-service
     build:
       context: .
       args:
@@ -195,17 +185,8 @@ services:
       SPRING_DATASOURCE_PASSWORD: ${CATALOGUE_DB_PASSWORD:-catalogue}
       SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
       OTLP_TRACES_ENDPOINT: http://load:4318/v1/traces
-    extra_hosts:
-      - "load:${LOAD_HOST:-host-gateway}"
     ports:
       - "${PRIVATE_IP:-127.0.0.1}:${CATALOGUE_MANAGEMENT_PORTS:-9120-9129}:8081"
-    # up --wait waits for readiness (#41): fails while PostgreSQL is unreachable
-    healthcheck:
-      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8081 && printf \"GET /actuator/health/readiness HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n\" >&3 && grep -q \"200\" <&3'"]
-      interval: 2s
-      timeout: 2s
-      retries: 60
-      start_period: 10s
     depends_on:
       postgres:
         condition: service_healthy

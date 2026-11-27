@@ -1,0 +1,139 @@
+name: Nightly
+
+# Fault injection (#41) and fairness (#42) runs guard the data invariants after a fault or a hot sale.
+# Their numbers are indicative on a 2-CPU runner; the homelab session measures (#43).
+# ponytail: nightly guard until the homelab session (#43) closes, then delete this workflow.
+on:
+  schedule:
+    - cron: "0 19 * * *" # 02:00 Asia/Ho_Chi_Minh
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}
+
+# hosted runners have 2 CPUs; the compose defaults assume 4
+env:
+  GATEWAY_CPUS: "0-1"
+  SALES_CPUS: "0-1"
+  IDENTITY_CPUS: "0-1"
+  PAYMENT_STUB_CPUS: "0-1"
+  CATALOGUE_CPUS: "0-1"
+  WAITING_ROOM_CPUS: "0-1"
+  POSTGRES_CPUS: "0-1"
+  REDIS_CPUS: "0-1"
+  KAFKA_CPUS: "0-1"
+
+jobs:
+  changed:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      run: ${{ steps.check.outputs.run }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      # a scheduled run skips a night without a new commit on main; a manual run always runs
+      - name: Check for a commit in the last 24 hours
+        id: check
+        run: |
+          if [ "${{ github.event_name }}" != "schedule" ] || [ -n "$(git log -1 --since='24 hours ago' --format=%h)" ]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  # each fault under a light book load, then its recovery report and the invariants
+  faults:
+    needs: changed
+    if: needs.changed.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Install k6
+        run: |
+          curl -fsSL https://github.com/grafana/k6/releases/download/v2.3.0/k6-v2.3.0-linux-amd64.tar.gz \
+            | sudo tar xz -C /usr/local/bin --strip-components=1 k6-v2.3.0-linux-amd64/k6
+          k6 version
+
+      - name: Start the system with two sales instances
+        run: docker compose up -d --build --wait --scale sales=2
+
+      - name: Fault runs
+        env:
+          RATE: "5"
+          WARMUP: "10"
+          FAULT: "10"
+          COOLDOWN: "20"
+          CUSTOMERS: "100"
+        run: |
+          for fault in pause-postgres crash-postgres kill-sales pause-stub; do
+            RESULTS_DIR=loadtest/results/faults/$fault bash loadtest/faults.sh "$fault"
+          done
+
+      - name: Upload fault reports
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: fault-reports
+          path: loadtest/results/faults/
+          if-no-files-found: ignore
+
+      - name: Dump Compose logs on failure
+        if: failure()
+        run: docker compose logs --tail=100 || true
+
+      - name: Tear down Docker Compose
+        if: always()
+        run: docker compose down -v || true
+
+  # a scaled-down hot sale of a Gated Event with 10% bot clients, each running ten accounts from one IP;
+  # reports the share of sold Seats that went to bots
+  fairness:
+    needs: changed
+    if: needs.changed.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Start the system
+        run: docker compose up -d --build --wait
+
+      - name: Hot sale with bots
+        env:
+          HUMANS: "180"
+          BOT_CLIENTS: "20"
+          ACCOUNTS_PER_BOT: "10"
+          SEATS: "200"
+          PRE_S: "40"
+          SPREAD_S: "20"
+          LOGIN_S: "120"
+          RESULTS_DIR: loadtest/results/fairness
+        run: bash loadtest/bots.sh
+
+      - name: Upload the fairness report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: fairness-report
+          path: loadtest/results/fairness/
+          if-no-files-found: ignore
+
+      - name: Dump Compose logs on failure
+        if: failure()
+        run: docker compose logs --tail=100 || true
+
+      - name: Tear down Docker Compose
+        if: always()
+        run: docker compose down -v || true

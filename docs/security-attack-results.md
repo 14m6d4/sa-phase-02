@@ -10,7 +10,7 @@ phase 1 security findings S1, S2, S3 and S7 (`docs/phase-1-findings.md`) fail on
 - **Execution order**: `S1 -> S2 -> S7 -> S3` (S3 runs last so its IP-based login lockout and mass-registration burst do not affect earlier probes).
 - **Baseline**: tag `phase-01-baseline` (commit `1d9cfb18453bf629712c45c1cafb4d20fb86fe10`), isolated Docker Compose stack (`--expect fail`, unpinned host CPUs).
 - **Phase 2**: commit `da003b98fccbc6557e6de4673c74a43ba2d553f9` (PR #64, #32 + #33), full isolated Docker Compose stack through the Nginx gateway (`--expect pass`, `*_CPUS=0-23` locally; CI pins `0-1` on 2-vCPU runners).
-- **CI enforcement**: `.github/workflows/ci.yml` runs `bash deploy/security-tests.sh` on every pull request and push to `main`, requiring all four probes to return `PASS` on phase 2 and genuine `FAIL` (zero `ERROR` / 5xx verdicts) on `phase-01-baseline`.
+- **CI enforcement**: `.github/workflows/ci.yml` runs `bash deploy/security-tests.sh` on every push to `main` with `SKIP_BASELINE=1`, requiring all four probes to return `PASS` on phase 2; the genuine `FAIL` (zero `ERROR` / 5xx verdicts) on `phase-01-baseline` is checked by a local run without `SKIP_BASELINE`.
 
 ## Before / after results
 

@@ -1,6 +1,7 @@
-.git
-.github
-.vscode/
-**/target/
-docs/
-loadtest/
+# Allowlist: the image build needs only the Maven reactor, so edits elsewhere keep the build cache.
+*
+!mvnw
+!.mvn/
+!pom.xml
+!*/pom.xml
+!*/src/
