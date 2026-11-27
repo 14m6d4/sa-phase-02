@@ -6,6 +6,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -121,26 +122,28 @@ class JdbcOrders implements Orders {
 		}
 
 		// Seat locks last, held shortest; never wait on a Seat another Order is claiming.
-		List<Long> locked = jdbc.sql("""
-				SELECT id FROM seats
+		List<ClaimedSeat> locked = jdbc.sql("""
+				SELECT id, label FROM seats
 				WHERE event_id = :event AND id = ANY(:ids) AND (order_id IS NULL OR claimed_until < now())
 				ORDER BY id FOR UPDATE SKIP LOCKED""")
 			.param("event", eventId)
 			.param("ids", seatIds.toArray(Long[]::new))
-			.query(Long.class)
+			.query((rs, n) -> new ClaimedSeat(rs.getLong("id"), rs.getString("label")))
 			.list();
 		if (locked.size() < seatIds.size()) {
 			throw rejectClaim(eventId, seatIds);
 		}
+		List<Long> lockedIds = locked.stream().map(ClaimedSeat::id).toList();
 		Instant claimedUntil = created.expiresAt().plus(grace);
 		jdbc.sql("UPDATE seats SET order_id = :order, claimed_until = :until WHERE id = ANY(:ids)")
 			.param("order", created.id())
 			.param("until", claimedUntil.atOffset(ZoneOffset.UTC))
-			.param("ids", locked.toArray(Long[]::new))
+			.param("ids", lockedIds.toArray(Long[]::new))
 			.update();
-		publish(change(eventId, created.id(), customerId, OrderStateChanged.Status.PENDING, locked,
+		publish(change(eventId, created.id(), customerId, OrderStateChanged.Status.PENDING, lockedIds,
 				created.createdAt(), claimedUntil));
-		return new Order(created.id(), customerId, eventId, event.name(), OrderStatus.PENDING, seatIds, created.expiresAt(),
+		List<Order.Item> items = locked.stream().map(seat -> Order.Item.fromSeat(seat.id(), seat.label())).toList();
+		return new Order(created.id(), customerId, eventId, event.name(), OrderStatus.PENDING, items, created.expiresAt(),
 				created.createdAt(), null);
 	}
 
@@ -187,17 +190,30 @@ class JdbcOrders implements Orders {
 		return jdbc.sql("""
 				SELECT o.id, o.event_id, e.name, o.expires_at, o.created_at,
 				       CASE WHEN o.status = 'PENDING' AND o.expires_at <= now() THEN 'EXPIRED' ELSE o.status END AS status,
-				       ARRAY(SELECT s.id FROM seats s WHERE s.order_id = o.id ORDER BY s.id) AS seat_ids,
+				       coalesce(s.seat_ids, '{}') AS seat_ids,
+				       coalesce(s.seat_labels, '{}') AS seat_labels,
 				       p.updated_at AS paid_at
 				FROM orders o JOIN events e ON e.id = o.event_id
 				LEFT JOIN payments p ON p.order_id = o.id AND o.status = 'PAID'
+				LEFT JOIN LATERAL (
+				    SELECT array_agg(id ORDER BY id) AS seat_ids, array_agg(label ORDER BY id) AS seat_labels
+				    FROM seats WHERE order_id = o.id
+				) s ON true
 				WHERE o.id = :order AND o.customer_id = :customer""")
 			.param("order", orderId)
 			.param("customer", customerId)
-			.query((rs, n) -> new Order(rs.getLong("id"), customerId, rs.getLong("event_id"), rs.getString("name"),
-					OrderStatus.valueOf(rs.getString("status")), List.of((Long[]) rs.getArray("seat_ids").getArray()),
-					instant(rs, "expires_at"), instant(rs, "created_at"),
-					rs.getObject("paid_at", OffsetDateTime.class) == null ? null : instant(rs, "paid_at")))
+			.query((rs, n) -> {
+				Long[] seatIds = (Long[]) rs.getArray("seat_ids").getArray();
+				String[] seatLabels = (String[]) rs.getArray("seat_labels").getArray();
+				List<Order.Item> items = new ArrayList<>(seatIds.length);
+				for (int i = 0; i < seatIds.length; i++) {
+					items.add(Order.Item.fromSeat(seatIds[i], seatLabels[i]));
+				}
+				return new Order(rs.getLong("id"), customerId, rs.getLong("event_id"), rs.getString("name"),
+						OrderStatus.valueOf(rs.getString("status")), items,
+						instant(rs, "expires_at"), instant(rs, "created_at"),
+						rs.getObject("paid_at", OffsetDateTime.class) == null ? null : instant(rs, "paid_at"));
+			})
 			.optional();
 	}
 
@@ -424,5 +440,8 @@ class JdbcOrders implements Orders {
 	}
 
 	private record Created(long id, Instant expiresAt, Instant createdAt) {
+	}
+
+	private record ClaimedSeat(long id, String label) {
 	}
 }

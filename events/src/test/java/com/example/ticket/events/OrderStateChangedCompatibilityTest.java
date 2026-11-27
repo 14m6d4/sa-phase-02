@@ -13,9 +13,6 @@ import org.junit.jupiter.api.Test;
 import tools.jackson.databind.json.JsonMapper;
 
 // The committed fixtures are the contract: a fixture is never edited, a new schema version adds one.
-// ponytail: runs in the events module only; the producer side moves to sales with the outbox relay
-// ("relay outbox events to kafka", #35), the consumer side to catalogue ("build seat map and event
-// views from sales events", #36), both against these fixtures.
 class OrderStateChangedCompatibilityTest {
 
 	private static final OrderStateChanged V2 = new OrderStateChanged(7, 42, 1001, 5, OrderStateChanged.Status.PENDING,

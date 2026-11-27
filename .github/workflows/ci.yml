@@ -22,7 +22,6 @@ env:
   POSTGRES_CPUS: "0-1"
   REDIS_CPUS: "0-1"
   KAFKA_CPUS: "0-1"
-  KAFKA_INIT_CPUS: "0-1"
 
 jobs:
   preflight:

@@ -26,13 +26,19 @@ awk '
 ' docker-compose.yml $(git ls-files 'deploy/*.yml') || fail=1
 
 # A comment block is the ponytail line plus the comment lines right after it.
-git grep -l 'ponytai[l]:' -- ':!*.md' | xargs -r awk '
-  function flush() { if (block != "" && block !~ /#[0-9]+/) { print where ": ponytail comment names no ticket (#<number>)"; bad = 1 } block = "" }
-  FNR == 1 { flush() }
-  /ponytai[l]:/ { flush(); block = $0; where = FILENAME ":" FNR; next }
-  block != "" && /^[ \t]*(\/\/|#|\*|--)/ { block = block " " $0; next }
-  { flush() }
-  END { flush(); exit bad }
-' || fail=1
+ponytail_status=0
+ponytail_files=$(git grep -l 'ponytai[l]:' -- ':!*.md') || ponytail_status=$?
+if [ "$ponytail_status" -eq 0 ]; then
+  printf '%s\n' "$ponytail_files" | xargs -r awk '
+    function flush() { if (block != "" && block !~ /#[0-9]+/) { print where ": ponytail comment names no ticket (#<number>)"; bad = 1 } block = "" }
+    FNR == 1 { flush() }
+    /ponytai[l]:/ { flush(); block = $0; where = FILENAME ":" FNR; next }
+    block != "" && /^[ \t]*(\/\/|#|\*|--)/ { block = block " " $0; next }
+    { flush() }
+    END { flush(); exit bad }
+  ' || fail=1
+elif [ "$ponytail_status" -ne 1 ]; then
+  fail=1
+fi
 
 exit $fail

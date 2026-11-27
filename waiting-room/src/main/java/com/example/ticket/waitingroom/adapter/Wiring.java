@@ -6,6 +6,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.annotation.Order;
+import org.springframework.kafka.core.KafkaAdmin;
 import org.springframework.scheduling.annotation.EnableScheduling;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
@@ -13,6 +14,7 @@ import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.web.SecurityFilterChain;
 
 import com.example.ticket.waitingroom.adapter.messaging.KafkaGatedEvents;
+import com.example.ticket.waitingroom.adapter.messaging.SalesTopicProvisioner;
 import com.example.ticket.waitingroom.adapter.token.RsaAdmissionTokens;
 import com.example.ticket.waitingroom.domain.GatedEvents;
 import com.example.ticket.waitingroom.domain.Line;
@@ -33,6 +35,14 @@ class Wiring {
 	@Bean
 	KafkaGatedEvents gatedEvents(Clock clock) {
 		return new KafkaGatedEvents(clock);
+	}
+
+	@Bean
+	SalesTopicProvisioner salesTopicProvisioner(KafkaAdmin kafkaAdmin,
+			@Value("${waiting-room.kafka.topic:ticket.sales.events.v1}") String topic,
+			@Value("${waiting-room.kafka.provision-topic:true}") boolean provisionTopic,
+			@Value("${spring.kafka.listener.auto-startup:true}") boolean listenerAutoStartup) {
+		return new SalesTopicProvisioner(kafkaAdmin, topic, provisionTopic && listenerAutoStartup);
 	}
 
 	@Bean

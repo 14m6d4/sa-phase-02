@@ -74,7 +74,14 @@ class PayOrderTest {
 		long order = orders.place(1, event, List.of(seatA, seatB), false).id();
 		var body = assertThat(pay(1, order)).hasStatus(200).bodyJson();
 		body.extractingPath("$.status").isEqualTo("PAID");
+		body.extractingPath("$.totalAmount").isEqualTo(0.0);
 		body.extractingPath("$.paidAt").isNotNull();
+		body.extractingPath("$.items[*].id").asArray().containsExactly((int) seatA, (int) seatB);
+		body.extractingPath("$.items[*].seatId").asArray().containsExactly((int) seatA, (int) seatB);
+		body.extractingPath("$.items[*].zoneName").asArray().containsExactly("General Admission", "General Admission");
+		body.extractingPath("$.items[*].rowLabel").asArray().containsExactly("A", "A");
+		body.extractingPath("$.items[*].seatNumber").asArray().containsExactly(1, 2);
+		body.extractingPath("$.items[*].unitPrice").asArray().containsExactly(0.0, 0.0);
 		assertThat(FakeProvider.charges).containsEntry(order, "CAPTURED");
 		assertThat(ticketSeats(order)).containsExactlyInAnyOrder(seatA, seatB);
 		assertThat(paymentStatus(order)).isEqualTo("CAPTURED");
@@ -222,6 +229,10 @@ class PayOrderTest {
 		assertThat(jdbc.sql("SELECT count(*) FROM seats WHERE id = :s AND order_id IS NULL").param("s", seatA)
 			.query(Integer.class).single()).isEqualTo(1);
 		assertThat(lastChange().status()).isEqualTo(OrderStateChanged.Status.CANCELLED);
+		var cancelled = assertThat(read(1, order)).hasStatus(200).bodyJson();
+		cancelled.extractingPath("$.status").isEqualTo("CANCELLED");
+		cancelled.extractingPath("$.totalAmount").isEqualTo(0.0);
+		cancelled.extractingPath("$.items").asArray().isEmpty();
 		assertThat(cancel(1, order)).hasStatus(400);
 	}
 
@@ -268,6 +279,10 @@ class PayOrderTest {
 
 	private MockMvcTester.MockMvcRequestBuilder cancel(long customer, long orderId) {
 		return mvc.delete().uri("/api/v1/orders/" + orderId).header("Authorization", "Bearer " + TestTokens.valid(customer));
+	}
+
+	private MockMvcTester.MockMvcRequestBuilder read(long customer, long orderId) {
+		return mvc.get().uri("/api/v1/orders/" + orderId).header("Authorization", "Bearer " + TestTokens.valid(customer));
 	}
 
 	/** Moves the Order's Hold into the past by the given interval, as the clock would. */
