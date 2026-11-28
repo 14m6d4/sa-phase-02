@@ -22,7 +22,7 @@ import com.example.ticket.sales.domain.NotFoundException;
 import com.example.ticket.sales.domain.Order;
 import com.example.ticket.sales.domain.OrderStatus;
 import com.example.ticket.sales.domain.Orders;
-import com.example.ticket.sales.domain.PayOrder;
+import com.example.ticket.sales.domain.Payments;
 import com.example.ticket.sales.domain.PlaceOrder;
 
 import jakarta.validation.Valid;
@@ -34,12 +34,12 @@ import jakarta.validation.constraints.NotNull;
 class OrderController {
 
 	private final PlaceOrder placeOrder;
-	private final PayOrder payOrder;
+	private final Payments payments;
 	private final Orders orders;
 
-	OrderController(PlaceOrder placeOrder, PayOrder payOrder, Orders orders) {
+	OrderController(PlaceOrder placeOrder, Payments payments, Orders orders) {
 		this.placeOrder = placeOrder;
-		this.payOrder = payOrder;
+		this.payments = payments;
 		this.orders = orders;
 	}
 
@@ -60,7 +60,7 @@ class OrderController {
 	/** Idempotent: parallel and repeated calls charge once and all answer the Paid Order. */
 	@PostMapping("/{orderId}/pay")
 	OrderResponse pay(@AuthenticationPrincipal Jwt token, @PathVariable long orderId) {
-		return OrderResponse.from(payOrder.pay(Long.parseLong(token.getSubject()), orderId));
+		return OrderResponse.from(payments.pay(Long.parseLong(token.getSubject()), orderId));
 	}
 
 	@DeleteMapping("/{orderId}")

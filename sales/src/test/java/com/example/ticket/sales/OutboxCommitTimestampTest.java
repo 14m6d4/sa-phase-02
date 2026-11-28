@@ -24,7 +24,7 @@ import com.example.ticket.sales.domain.EventStatus;
 import com.example.ticket.sales.domain.Events;
 import com.example.ticket.sales.domain.Events.NewEvent;
 import com.example.ticket.sales.domain.Orders;
-import com.example.ticket.sales.domain.PayOrder;
+import com.example.ticket.sales.domain.Payments;
 
 class OutboxCommitTimestampTest {
 
@@ -101,7 +101,7 @@ class OutboxCommitTimestampTest {
 		Orders orders;
 
 		@Autowired
-		PayOrder payOrder;
+		Payments payments;
 
 		@Autowired
 		JdbcClient jdbc;
@@ -120,7 +120,7 @@ class OutboxCommitTimestampTest {
 				.query(Long.class)
 				.single();
 			long orderId = orders.place(1L, event.id(), List.of(seatId), false).id();
-			payOrder.pay(1L, orderId);
+			payments.pay(1L, orderId);
 			Instant after = dbClock();
 
 			List<CommitRow> rows = jdbc.sql("""

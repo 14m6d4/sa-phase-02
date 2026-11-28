@@ -27,10 +27,9 @@ import com.example.ticket.sales.adapter.persistence.GuardedDataSource;
 import com.example.ticket.sales.adapter.persistence.WriteTransactions;
 import com.example.ticket.sales.domain.Admissions;
 import com.example.ticket.sales.domain.Orders;
-import com.example.ticket.sales.domain.PayOrder;
 import com.example.ticket.sales.domain.PaymentProvider;
+import com.example.ticket.sales.domain.Payments;
 import com.example.ticket.sales.domain.PlaceOrder;
-import com.example.ticket.sales.domain.VoidOrphanCharges;
 
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.micrometer.core.instrument.Gauge;
@@ -49,13 +48,8 @@ class Wiring {
 	}
 
 	@Bean
-	VoidOrphanCharges voidOrphanCharges(Orders orders, PaymentProvider provider) {
-		return new VoidOrphanCharges(orders, provider);
-	}
-
-	@Bean
-	PayOrder payOrder(Orders orders, PaymentProvider provider) {
-		return new PayOrder(orders, provider);
+	Payments payments(Orders orders, PaymentProvider provider) {
+		return new Payments(orders, provider);
 	}
 
 	/**
@@ -154,11 +148,11 @@ class Wiring {
 	static class Sweeping {
 
 		private final Orders orders;
-		private final VoidOrphanCharges voider;
+		private final Payments payments;
 
-		Sweeping(Orders orders, VoidOrphanCharges voider) {
+		Sweeping(Orders orders, Payments payments) {
 			this.orders = orders;
-			this.voider = voider;
+			this.payments = payments;
 		}
 
 		@Scheduled(fixedDelay = 1000)
@@ -169,7 +163,7 @@ class Wiring {
 		/** The orphan-charge voider, on every instance like the sweeper. */
 		@Scheduled(fixedDelay = 1000)
 		void voidOrphanCharges() {
-			voider.run();
+			payments.voidOrphanCharges();
 		}
 	}
 

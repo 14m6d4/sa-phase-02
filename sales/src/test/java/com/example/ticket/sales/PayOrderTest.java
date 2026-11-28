@@ -29,7 +29,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import com.example.ticket.events.OrderStateChanged;
 import com.example.ticket.sales.domain.Orders;
-import com.example.ticket.sales.domain.VoidOrphanCharges;
+import com.example.ticket.sales.domain.Payments;
 
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 
@@ -49,7 +49,7 @@ class PayOrderTest {
 	Orders orders;
 
 	@Autowired
-	VoidOrphanCharges voider;
+	Payments payments;
 
 	@Autowired
 	CircuitBreaker breaker;
@@ -188,7 +188,7 @@ class PayOrderTest {
 		assertThat(pay(2, paid)).hasStatus(200);
 		lapse(paid, "1 hour");
 
-		voider.run();
+		payments.voidOrphanCharges();
 
 		assertThat(FakeProvider.charges).containsEntry(orphan, "VOIDED").containsEntry(paid, "CAPTURED");
 		assertThat(paymentStatus(orphan)).isEqualTo("VOIDED");
@@ -208,10 +208,10 @@ class PayOrderTest {
 			};
 			lockable.set(tx.execute(s -> jdbc.sql("SELECT order_id FROM payments WHERE order_id = :o FOR UPDATE NOWAIT")
 				.param("o", orphan).query(Long.class).optional().isPresent()));
-			parallelPass.set(voider.run());
+			parallelPass.set(payments.voidOrphanCharges());
 		};
 
-		assertThat(voider.run()).isEqualTo(1);
+		assertThat(payments.voidOrphanCharges()).isEqualTo(1);
 
 		assertThat(lockable).isTrue();
 		assertThat(parallelPass).hasValue(0);
@@ -223,7 +223,7 @@ class PayOrderTest {
 		long order = orders.place(1, event, List.of(seatA), false).id();
 		jdbc.sql("INSERT INTO payments (order_id, status) VALUES (:o, 'STARTED')").param("o", order).update();
 		lapse(order, "1 second");
-		voider.run();
+		payments.voidOrphanCharges();
 		assertThat(paymentStatus(order)).isEqualTo("STARTED");
 	}
 
