@@ -12,12 +12,9 @@ import java.util.Map;
 import java.util.Optional;
 
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.core.NestedExceptionUtils;
-import org.springframework.dao.DataAccessException;
+import org.springframework.dao.CannotAcquireLockException;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
-import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.support.TransactionTemplate;
 
 import com.example.ticket.events.OrderStateChanged;
 import com.example.ticket.sales.domain.AdmissionRequiredException;
@@ -34,7 +31,7 @@ import com.example.ticket.sales.domain.PendingOrderExistsException;
 class JdbcOrders implements Orders {
 
 	private final JdbcClient jdbc;
-	private final TransactionTemplate tx;
+	private final WriteTransactions tx;
 	private final Duration grace;
 	private final OutboxWriter outbox;
 
@@ -49,10 +46,10 @@ class JdbcOrders implements Orders {
 
 	private static final String NO_SUCH_ORDER = "no such order";
 
-	JdbcOrders(JdbcClient jdbc, PlatformTransactionManager transactions, @Value("${sales.grace}") Duration grace,
+	JdbcOrders(JdbcClient jdbc, WriteTransactions transactions, @Value("${sales.grace}") Duration grace,
 			OutboxWriter outbox) {
 		this.jdbc = jdbc;
-		this.tx = new TransactionTemplate(transactions);
+		this.tx = transactions;
 		this.grace = grace;
 		this.outbox = outbox;
 	}
@@ -68,28 +65,13 @@ class JdbcOrders implements Orders {
 		try {
 			return tx.execute(s -> placeOnce(customerId, eventId, seatIds, admitted));
 		}
-		catch (DataAccessException e) {
-			if (!lockTimeout(e)) {
-				throw e;
-			}
+		catch (CannotAcquireLockException e) {
 			return tx.execute(s -> placeOnce(customerId, eventId, seatIds, admitted));
 		}
 	}
 
-	/** #23: every write transaction gives up on a lock after 200 ms. */
-	private void lockTimeout() {
-		jdbc.sql("SET LOCAL lock_timeout = '200ms'").update();
-	}
-
-	private static boolean lockTimeout(DataAccessException e) {
-		return NestedExceptionUtils.getMostSpecificCause(e) instanceof SQLException sql
-				&& "55P03".equals(sql.getSQLState());
-	}
-
 	/** Statement for statement the Order creation of #23, in READ COMMITTED; any rejection rolls all of it back. */
 	private Order placeOnce(long customerId, long eventId, List<Long> seatIds, boolean admitted) {
-		lockTimeout();
-
 		end(OrderStatus.EXPIRED, "customer_id = :customer AND event_id = :event AND " + LAPSED,
 				Map.of("customer", customerId, "event", eventId));
 
@@ -168,15 +150,9 @@ class JdbcOrders implements Orders {
 		int batch;
 		do {
 			try {
-				batch = tx.execute(s -> {
-					lockTimeout();
-					return end(status, where, Map.of());
-				});
+				batch = tx.execute(s -> end(status, where, Map.of()));
 			}
-			catch (DataAccessException e) {
-				if (!lockTimeout(e)) {
-					throw e;
-				}
+			catch (CannotAcquireLockException e) {
 				return drained; // a Seat held past lock_timeout: the next second retries this batch
 			}
 			drained += batch;
@@ -220,7 +196,6 @@ class JdbcOrders implements Orders {
 	@Override
 	public boolean startPayment(long customerId, long orderId) {
 		return tx.execute(s -> {
-			lockTimeout();
 			jdbc.sql("""
 					INSERT INTO payments (order_id, status)
 					SELECT o.id, 'STARTED' FROM orders o JOIN events e ON e.id = o.event_id
@@ -254,7 +229,6 @@ class JdbcOrders implements Orders {
 	@Override
 	public boolean completePayment(long orderId) {
 		return tx.execute(s -> {
-			lockTimeout();
 			var paid = jdbc.sql("""
 					UPDATE orders o SET status = 'PAID' FROM events e
 					WHERE o.id = :order AND e.id = o.event_id AND o.status = 'PENDING'
@@ -299,9 +273,10 @@ class JdbcOrders implements Orders {
 
 	@Override
 	public void paymentVoided(long orderId) {
-		jdbc.sql("UPDATE payments SET status = 'VOIDED', updated_at = now() WHERE order_id = :order AND status <> 'VOIDED'")
+		tx.executeWithoutResult(s -> jdbc
+			.sql("UPDATE payments SET status = 'VOIDED', updated_at = now() WHERE order_id = :order AND status <> 'VOIDED'")
 			.param("order", orderId)
-			.update();
+			.update());
 	}
 
 	/**
@@ -313,7 +288,6 @@ class JdbcOrders implements Orders {
 	@Override
 	public List<Long> claimOrphanCharges() {
 		return tx.execute(s -> {
-			lockTimeout();
 			return jdbc.sql("""
 					UPDATE payments SET voiding_until = now() + interval '%s' WHERE order_id IN (
 					    SELECT p.order_id FROM payments p JOIN orders o ON o.id = p.order_id
@@ -336,7 +310,6 @@ class JdbcOrders implements Orders {
 	@Override
 	public void cancel(long customerId, long orderId) {
 		tx.executeWithoutResult(s -> {
-			lockTimeout();
 			jdbc.sql("SELECT id FROM orders WHERE id = :order AND customer_id = :customer FOR UPDATE")
 				.param("order", orderId)
 				.param("customer", customerId)
