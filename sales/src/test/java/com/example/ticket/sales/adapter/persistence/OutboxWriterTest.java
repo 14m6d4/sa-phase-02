@@ -8,6 +8,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicLong;
 
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -26,7 +27,15 @@ class OutboxWriterTest {
 	OutboxWriter outbox;
 
 	@Autowired
+	WriteTransactions transactions;
+
+	@Autowired
 	JdbcClient jdbc;
+
+	@AfterEach
+	void cleanOutboxRows() {
+		jdbc.sql("DELETE FROM outbox WHERE event_id IN (900001, 900002, 900003)").update();
+	}
 
 	@Test
 	void payloadVersionMatchesDrawnOutboxRowId() {
@@ -63,19 +72,44 @@ class OutboxWriterTest {
 	}
 
 	@Test
-	void rejectsAnyOutboxPayloadAboveTwelveMebibytesOfUtf8() {
-		String atLimit = "x".repeat(OutboxWriter.MAX_PAYLOAD_BYTES);
-		assertThatCode(() -> OutboxWriter.requireWithinLimit(atLimit)).doesNotThrowAnyException();
-		assertThatThrownBy(() -> OutboxWriter.requireWithinLimit(atLimit + "x"))
+	void rejectsAnyOutboxPayloadAboveTwelveMebibytesOfUtf8AndRollsBackTransaction() {
+		String atLimitAscii = "x".repeat(OutboxWriter.MAX_PAYLOAD_BYTES);
+		assertThatCode(() -> OutboxWriter.requireWithinLimit(atLimitAscii)).doesNotThrowAnyException();
+		assertThatThrownBy(() -> OutboxWriter.requireWithinLimit(atLimitAscii + "x"))
+			.isInstanceOf(IllegalArgumentException.class)
+			.hasMessageContaining("12 MiB");
+
+		String atLimitMultiByte = "é".repeat(OutboxWriter.MAX_PAYLOAD_BYTES / 2);
+		assertThat(atLimitMultiByte.length()).isLessThan(OutboxWriter.MAX_PAYLOAD_BYTES);
+		assertThatCode(() -> OutboxWriter.requireWithinLimit(atLimitMultiByte)).doesNotThrowAnyException();
+		assertThatThrownBy(() -> OutboxWriter.requireWithinLimit(atLimitMultiByte + "a"))
 			.isInstanceOf(IllegalArgumentException.class)
 			.hasMessageContaining("12 MiB");
 
 		long eventId = 900_002L;
-		assertThatThrownBy(() -> outbox.publish(eventId, version -> atLimit + "x"))
+		assertThatThrownBy(() -> outbox.publish(eventId, version -> atLimitAscii + "x"))
 			.isInstanceOf(IllegalArgumentException.class)
 			.hasMessageContaining("12 MiB");
 		assertThat(jdbc.sql("SELECT count(*) FROM outbox WHERE event_id = :e").param("e", eventId).query(Integer.class).single())
 			.isZero();
+
+		long rollbackEvent = 900_003L;
+		var insertedEventId = new AtomicLong();
+		assertThatThrownBy(() -> transactions.executeWithoutResult(status -> {
+			long id = jdbc.sql("""
+					INSERT INTO events (name, status, starts_at, seat_cap)
+					VALUES ('Rollback Probe', 'UPCOMING', now() + interval '1 day', 4) RETURNING id""")
+				.query(Long.class)
+				.single();
+			insertedEventId.set(id);
+			outbox.publish(rollbackEvent, version -> atLimitMultiByte + "a");
+		}))
+			.isInstanceOf(IllegalArgumentException.class)
+			.hasMessageContaining("12 MiB");
+		assertThat(jdbc.sql("SELECT count(*) FROM events WHERE id = :id").param("id", insertedEventId.get())
+			.query(Integer.class).single()).isZero();
+		assertThat(jdbc.sql("SELECT count(*) FROM outbox WHERE event_id = :e").param("e", rollbackEvent)
+			.query(Integer.class).single()).isZero();
 	}
 
 	private record Row(long id, String payload) {
