@@ -20,7 +20,7 @@ import com.example.ticket.events.OrderStateChanged;
 import com.example.ticket.sales.domain.EventStatus;
 import com.example.ticket.sales.domain.Events;
 import com.example.ticket.sales.domain.Orders;
-import com.example.ticket.sales.domain.PayOrder;
+import com.example.ticket.sales.domain.Payments;
 
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import tools.jackson.databind.JsonNode;
@@ -39,7 +39,7 @@ class OutboxSchemaCompatibilityTest {
 	Orders orders;
 
 	@Autowired
-	PayOrder payOrder;
+	Payments payments;
 
 	@Autowired
 	JdbcClient jdbc;
@@ -83,7 +83,7 @@ class OutboxSchemaCompatibilityTest {
 			.list();
 
 		var order1 = orders.place(1L, created.id(), List.of(seatIds.get(0)), false);
-		payOrder.pay(1L, order1.id());
+		payments.pay(1L, order1.id());
 		var order2 = orders.place(2L, created.id(), List.of(seatIds.get(1)), false);
 		orders.cancel(2L, order2.id());
 
