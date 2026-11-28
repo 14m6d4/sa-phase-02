@@ -6,8 +6,10 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Consumer;
 import java.util.function.LongConsumer;
 
 /**
@@ -20,6 +22,7 @@ final class InMemoryPaymentProvider implements PaymentProvider {
 		CAPTURED, VOIDED
 	}
 
+	private final Consumer<String> trace;
 	private final Map<Long, ChargeStatus> charges = new LinkedHashMap<>();
 	private final List<Long> chargeCalls = new ArrayList<>();
 	private final List<Long> voidCalls = new ArrayList<>();
@@ -31,26 +34,37 @@ final class InMemoryPaymentProvider implements PaymentProvider {
 	private LongConsumer onVoid = id -> {
 	};
 
+	InMemoryPaymentProvider() {
+		this(event -> {
+		});
+	}
+
+	InMemoryPaymentProvider(Consumer<String> trace) {
+		this.trace = Objects.requireNonNull(trace);
+	}
+
 	@Override
 	public void charge(long orderId) {
 		chargeCalls.add(orderId);
-		onCharge.accept(orderId);
+		trace.accept("charge:" + orderId);
 		if (failingCharges.contains(orderId)) {
 			throw new PaymentUnavailableException(new RuntimeException("simulated charge failure for order " + orderId));
 		}
 		if (charges.putIfAbsent(orderId, ChargeStatus.CAPTURED) == null) {
 			captureCount++;
 		}
+		onCharge.accept(orderId);
 	}
 
 	@Override
 	public void voidCharge(long orderId) {
 		voidCalls.add(orderId);
-		onVoid.accept(orderId);
+		trace.accept("voidCharge:" + orderId);
 		if (failingVoids.contains(orderId)) {
 			throw new PaymentUnavailableException(new RuntimeException("simulated void failure for order " + orderId));
 		}
 		charges.put(orderId, ChargeStatus.VOIDED);
+		onVoid.accept(orderId);
 	}
 
 	void failChargeFor(long orderId) {
@@ -61,12 +75,18 @@ final class InMemoryPaymentProvider implements PaymentProvider {
 		failingVoids.add(orderId);
 	}
 
-	void onCharge(LongConsumer hook) {
-		onCharge = hook;
+	void succeedVoidFor(long orderId) {
+		failingVoids.remove(orderId);
 	}
 
+	/** Runs after a successful charge call to simulate concurrent state transitions while the call is in flight. */
+	void onCharge(LongConsumer hook) {
+		onCharge = Objects.requireNonNull(hook);
+	}
+
+	/** Runs after a successful void call to simulate concurrent state transitions while the call is in flight. */
 	void onVoid(LongConsumer hook) {
-		onVoid = hook;
+		onVoid = Objects.requireNonNull(hook);
 	}
 
 	/** Seeds an already-captured charge (e.g. a charge captured before a crash). */

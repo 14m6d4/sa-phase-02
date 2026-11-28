@@ -7,6 +7,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -33,9 +34,7 @@ class PaymentsTest {
 	void setUp() {
 		trace = new ArrayList<>();
 		orders = new FakeOrders(trace);
-		provider = new InMemoryPaymentProvider();
-		provider.onCharge(id -> trace.add("charge:" + id));
-		provider.onVoid(id -> trace.add("voidCharge:" + id));
+		provider = new InMemoryPaymentProvider(trace::add);
 		payments = new Payments(orders, provider);
 	}
 
@@ -48,11 +47,11 @@ class PaymentsTest {
 		assertThat(paid.id()).isEqualTo(10L);
 		assertThat(paid.status()).isEqualTo(OrderStatus.PAID);
 		assertThat(paid.paidAt()).isEqualTo(PAID_AT);
+		assertThat(orders.paymentStatus(10L)).contains(FakeOrders.PaymentStatus.CAPTURED);
 		assertThat(provider.chargeCalls()).containsExactly(10L);
 		assertThat(provider.captureCount()).isEqualTo(1);
 		assertThat(provider.status(10L)).contains(ChargeStatus.CAPTURED);
 		assertThat(provider.voidCalls()).isEmpty();
-		assertThat(orders.paymentVoidedCalls).isEmpty();
 		assertThat(trace).containsExactly("startPayment:1:10", "charge:10", "completePayment:10", "find:1:10");
 	}
 
@@ -66,9 +65,13 @@ class PaymentsTest {
 			.hasMessage("the order can no longer be paid; the charge was voided");
 
 		assertThat(provider.status(10L)).contains(ChargeStatus.VOIDED);
-		assertThat(orders.paymentVoidedCalls).containsExactly(10L);
+		assertThat(orders.paymentStatus(10L)).contains(FakeOrders.PaymentStatus.VOIDED);
 		assertThat(trace).containsExactly("startPayment:1:10", "charge:10", "completePayment:10",
 				"voidCharge:10", "paymentVoided:10");
+
+		// a later pay attempt against the same Pending Order with a voided payment must fail before charging
+		assertThatThrownBy(() -> payments.pay(1L, 10L)).isInstanceOf(OrderNotPendingException.class);
+		assertThat(provider.chargeCalls()).containsExactly(10L);
 	}
 
 	@Test
@@ -81,9 +84,38 @@ class PaymentsTest {
 		assertThat(result).isEqualTo(existing);
 		assertThat(provider.chargeCalls()).isEmpty();
 		assertThat(provider.voidCalls()).isEmpty();
-		assertThat(orders.completePaymentCalls).isEmpty();
-		assertThat(orders.paymentVoidedCalls).isEmpty();
 		assertThat(trace).containsExactly("startPayment:1:10", "find:1:10");
+	}
+
+	@Test
+	void parallelCompletionDuringChargeReturnsPaidOrderWithoutVoiding() {
+		orders.add(order(10L, 1L, OrderStatus.PENDING, null));
+		provider.onCharge(orders::completePayment);
+
+		Order paid = payments.pay(1L, 10L);
+
+		assertThat(paid.status()).isEqualTo(OrderStatus.PAID);
+		assertThat(paid.paidAt()).isEqualTo(PAID_AT);
+		assertThat(orders.paymentStatus(10L)).contains(FakeOrders.PaymentStatus.CAPTURED);
+		assertThat(provider.status(10L)).contains(ChargeStatus.CAPTURED);
+		assertThat(provider.voidCalls()).isEmpty();
+		assertThat(trace).containsExactly("startPayment:1:10", "charge:10", "completePayment:10",
+				"completePayment:10", "find:1:10");
+	}
+
+	@Test
+	void retryAfterPriorCaptureCompletesWithSameKeyWithoutChargingTwice() {
+		orders.add(order(10L, 1L, OrderStatus.PENDING, null));
+		provider.seedCaptured(10L);
+
+		Order paid = payments.pay(1L, 10L);
+
+		assertThat(paid.status()).isEqualTo(OrderStatus.PAID);
+		assertThat(orders.paymentStatus(10L)).contains(FakeOrders.PaymentStatus.CAPTURED);
+		assertThat(provider.chargeCalls()).containsExactly(10L);
+		assertThat(provider.captureCount()).isEqualTo(1);
+		assertThat(provider.status(10L)).contains(ChargeStatus.CAPTURED);
+		assertThat(provider.voidCalls()).isEmpty();
 	}
 
 	@Test
@@ -96,8 +128,8 @@ class PaymentsTest {
 
 		assertThat(provider.chargeCalls()).isEmpty();
 		assertThat(provider.voidCalls()).isEmpty();
-		assertThat(orders.completePaymentCalls).isEmpty();
-		assertThat(orders.paymentVoidedCalls).isEmpty();
+		assertThat(orders.paymentStatus(10L)).isEmpty();
+		assertThat(trace).containsExactly("startPayment:1:999", "startPayment:2:10", "startPayment:1:10");
 	}
 
 	@Test
@@ -107,11 +139,11 @@ class PaymentsTest {
 
 		assertThatThrownBy(() -> payments.pay(1L, 10L)).isInstanceOf(PaymentUnavailableException.class);
 
+		assertThat(orders.paymentStatus(10L)).contains(FakeOrders.PaymentStatus.STARTED);
 		assertThat(provider.chargeCalls()).containsExactly(10L);
 		assertThat(provider.charges()).isEmpty();
 		assertThat(provider.voidCalls()).isEmpty();
-		assertThat(orders.completePaymentCalls).isEmpty();
-		assertThat(orders.paymentVoidedCalls).isEmpty();
+		assertThat(trace).containsExactly("startPayment:1:10", "charge:10");
 	}
 
 	@Test
@@ -124,7 +156,7 @@ class PaymentsTest {
 
 		assertThat(provider.status(10L)).contains(ChargeStatus.CAPTURED);
 		assertThat(provider.voidCalls()).containsExactly(10L);
-		assertThat(orders.paymentVoidedCalls).isEmpty();
+		assertThat(orders.paymentStatus(10L)).contains(FakeOrders.PaymentStatus.STARTED);
 		assertThat(trace).containsExactly("startPayment:1:10", "charge:10", "completePayment:10", "voidCharge:10");
 	}
 
@@ -132,8 +164,11 @@ class PaymentsTest {
 	void voidOrphanChargesVoidsEachClaimedChargeAndRecordsIt() {
 		provider.seedCaptured(101L);
 		provider.seedCaptured(102L);
-		// 103 was never captured at the provider (e.g. crashed before the call): voiding an uncharged key is a no-op
-		orders.claimOrphans(101L, 102L, 103L);
+		// 103 was never captured at the provider (e.g. crashed before the call): voiding an uncharged key records it
+		// voided so a late charge cannot capture it
+		orders.seedOrphan(101L);
+		orders.seedOrphan(102L);
+		orders.seedOrphan(103L);
 
 		int voided = payments.voidOrphanCharges();
 
@@ -142,7 +177,12 @@ class PaymentsTest {
 		assertThat(provider.status(101L)).contains(ChargeStatus.VOIDED);
 		assertThat(provider.status(102L)).contains(ChargeStatus.VOIDED);
 		assertThat(provider.status(103L)).contains(ChargeStatus.VOIDED);
-		assertThat(orders.paymentVoidedCalls).containsExactly(101L, 102L, 103L);
+		assertThat(orders.paymentStatus(101L)).contains(FakeOrders.PaymentStatus.VOIDED);
+		assertThat(orders.paymentStatus(102L)).contains(FakeOrders.PaymentStatus.VOIDED);
+		assertThat(orders.paymentStatus(103L)).contains(FakeOrders.PaymentStatus.VOIDED);
+		assertThat(orders.isClaimed(101L)).isFalse();
+		assertThat(orders.isClaimed(102L)).isFalse();
+		assertThat(orders.isClaimed(103L)).isFalse();
 		assertThat(trace).containsExactly("claimOrphanCharges", "voidCharge:101", "paymentVoided:101",
 				"voidCharge:102", "paymentVoided:102", "voidCharge:103", "paymentVoided:103");
 	}
@@ -153,7 +193,9 @@ class PaymentsTest {
 		provider.seedCaptured(102L);
 		provider.seedCaptured(103L);
 		provider.failVoidFor(102L);
-		orders.claimOrphans(101L, 102L, 103L);
+		orders.seedOrphan(101L);
+		orders.seedOrphan(102L);
+		orders.seedOrphan(103L);
 
 		int voided = payments.voidOrphanCharges();
 
@@ -162,9 +204,27 @@ class PaymentsTest {
 		assertThat(provider.status(101L)).contains(ChargeStatus.VOIDED);
 		assertThat(provider.status(102L)).contains(ChargeStatus.CAPTURED);
 		assertThat(provider.status(103L)).contains(ChargeStatus.CAPTURED);
-		assertThat(orders.paymentVoidedCalls).containsExactly(101L);
+		assertThat(orders.paymentStatus(101L)).contains(FakeOrders.PaymentStatus.VOIDED);
+		assertThat(orders.isClaimed(101L)).isFalse();
+		assertThat(orders.paymentStatus(102L)).contains(FakeOrders.PaymentStatus.STARTED);
+		assertThat(orders.isClaimed(102L)).isTrue();
+		assertThat(orders.paymentStatus(103L)).contains(FakeOrders.PaymentStatus.STARTED);
+		assertThat(orders.isClaimed(103L)).isTrue();
 		assertThat(trace).containsExactly("claimOrphanCharges", "voidCharge:101", "paymentVoided:101",
 				"voidCharge:102");
+
+		// an immediate second pass sees nothing while the remaining claims have not lapsed
+		assertThat(payments.voidOrphanCharges()).isZero();
+		assertThat(provider.voidCalls()).containsExactly(101L, 102L);
+
+		// once the claim lapses and the provider recovers, a later pass voids the remaining orphans
+		orders.expireOrphanClaims();
+		provider.succeedVoidFor(102L);
+		assertThat(payments.voidOrphanCharges()).isEqualTo(2);
+		assertThat(provider.status(102L)).contains(ChargeStatus.VOIDED);
+		assertThat(provider.status(103L)).contains(ChargeStatus.VOIDED);
+		assertThat(orders.paymentStatus(102L)).contains(FakeOrders.PaymentStatus.VOIDED);
+		assertThat(orders.paymentStatus(103L)).contains(FakeOrders.PaymentStatus.VOIDED);
 	}
 
 	@Test
@@ -174,15 +234,19 @@ class PaymentsTest {
 		assertThat(voided).isZero();
 		assertThat(provider.chargeCalls()).isEmpty();
 		assertThat(provider.voidCalls()).isEmpty();
-		assertThat(orders.paymentVoidedCalls).isEmpty();
+		assertThat(trace).containsExactly("claimOrphanCharges");
 	}
 
 	@Test
-	void inMemoryProviderTreatsRepeatedChargesAndUnchargedVoidsAsIdempotent() {
+	void inMemoryProviderTreatsRepeatedChargesAndVoidsAsIdempotent() {
 		provider.charge(50L);
 		provider.charge(50L);
 		assertThat(provider.captureCount()).isEqualTo(1);
 		assertThat(provider.status(50L)).contains(ChargeStatus.CAPTURED);
+
+		provider.voidCharge(50L);
+		provider.voidCharge(50L);
+		assertThat(provider.status(50L)).contains(ChargeStatus.VOIDED);
 
 		provider.voidCharge(60L);
 		assertThat(provider.status(60L)).contains(ChargeStatus.VOIDED);
@@ -198,12 +262,26 @@ class PaymentsTest {
 
 	private static final class FakeOrders implements Orders {
 
+		enum PaymentStatus {
+			STARTED, CAPTURED, VOIDED
+		}
+
+		private static final class PaymentRow {
+
+			PaymentStatus status;
+			boolean orphan;
+			boolean claimed;
+
+			PaymentRow(PaymentStatus status, boolean orphan) {
+				this.status = status;
+				this.orphan = orphan;
+			}
+		}
+
 		private final List<String> trace;
 		private final Map<Long, Order> store = new HashMap<>();
+		private final Map<Long, PaymentRow> paymentRows = new LinkedHashMap<>();
 		private final Set<Long> rejectCompletion = new HashSet<>();
-		private final List<Long> completePaymentCalls = new ArrayList<>();
-		private final List<Long> paymentVoidedCalls = new ArrayList<>();
-		private List<Long> claimedOrphans = List.of();
 
 		FakeOrders(List<String> trace) {
 			this.trace = trace;
@@ -217,8 +295,23 @@ class PaymentsTest {
 			rejectCompletion.add(orderId);
 		}
 
-		void claimOrphans(Long... orderIds) {
-			claimedOrphans = List.of(orderIds);
+		void seedOrphan(long orderId) {
+			store.putIfAbsent(orderId, order(orderId, 1L, OrderStatus.EXPIRED, null));
+			paymentRows.put(orderId, new PaymentRow(PaymentStatus.STARTED, true));
+		}
+
+		void expireOrphanClaims() {
+			paymentRows.values().forEach(row -> row.claimed = false);
+		}
+
+		Optional<PaymentStatus> paymentStatus(long orderId) {
+			PaymentRow row = paymentRows.get(orderId);
+			return row == null ? Optional.empty() : Optional.of(row.status);
+		}
+
+		boolean isClaimed(long orderId) {
+			PaymentRow row = paymentRows.get(orderId);
+			return row != null && row.claimed;
 		}
 
 		@Override
@@ -251,35 +344,60 @@ class PaymentsTest {
 			if (found.status() != OrderStatus.PENDING) {
 				throw new OrderNotPendingException();
 			}
+			PaymentRow payment = paymentRows.computeIfAbsent(orderId,
+					id -> new PaymentRow(PaymentStatus.STARTED, false));
+			if (payment.status == PaymentStatus.VOIDED) {
+				throw new OrderNotPendingException();
+			}
 			return true;
 		}
 
 		@Override
 		public boolean completePayment(long orderId) {
 			trace.add("completePayment:" + orderId);
-			completePaymentCalls.add(orderId);
-			if (rejectCompletion.contains(orderId)) {
+			Order found = store.get(orderId);
+			if (found == null) {
 				return false;
 			}
-			Order found = store.get(orderId);
-			if (found == null || found.status() != OrderStatus.PENDING) {
+			if (found.status() == OrderStatus.PAID) {
+				return true;
+			}
+			PaymentRow payment = paymentRows.get(orderId);
+			if (rejectCompletion.contains(orderId) || found.status() != OrderStatus.PENDING
+					|| payment == null || payment.status == PaymentStatus.VOIDED) {
 				return false;
 			}
 			store.put(orderId, new Order(found.id(), found.customerId(), found.eventId(), found.eventName(),
 					OrderStatus.PAID, found.items(), found.expiresAt(), found.createdAt(), PAID_AT));
+			payment.status = PaymentStatus.CAPTURED;
 			return true;
 		}
 
 		@Override
 		public void paymentVoided(long orderId) {
 			trace.add("paymentVoided:" + orderId);
-			paymentVoidedCalls.add(orderId);
+			PaymentRow payment = paymentRows.get(orderId);
+			if (payment != null && payment.status != PaymentStatus.VOIDED) {
+				payment.status = PaymentStatus.VOIDED;
+				payment.claimed = false;
+			}
 		}
 
 		@Override
 		public List<Long> claimOrphanCharges() {
 			trace.add("claimOrphanCharges");
-			return claimedOrphans;
+			List<Long> claimed = new ArrayList<>();
+			for (var entry : paymentRows.entrySet()) {
+				long orderId = entry.getKey();
+				PaymentRow payment = entry.getValue();
+				Order found = store.get(orderId);
+				if (payment.orphan && !payment.claimed && payment.status != PaymentStatus.VOIDED
+						&& found != null && found.status() != OrderStatus.PAID) {
+					payment.claimed = true;
+					claimed.add(orderId);
+				}
+			}
+			return claimed;
 		}
 
 		@Override
