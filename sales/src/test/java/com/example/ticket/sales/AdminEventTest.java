@@ -10,6 +10,8 @@ import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.List;
 
+import javax.sql.DataSource;
+
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -39,6 +41,9 @@ class AdminEventTest {
 
 	@Autowired
 	Events events;
+
+	@Autowired
+	DataSource dataSource;
 
 	@Test
 	void customerCannotUseTheAdminApi() {
@@ -317,6 +322,21 @@ class AdminEventTest {
 		var created = Instant.parse(com.jayway.jsonpath.JsonPath.read(body, "$.createdAt"));
 		var expires = Instant.parse(com.jayway.jsonpath.JsonPath.read(body, "$.expiresAt"));
 		assertThat(Duration.between(created, expires)).isEqualTo(Duration.ofMinutes(3));
+	}
+
+	/** #23: a status change gives up on the Event row lock after 200 ms and answers 409 busy, as an Order does. */
+	@Test
+	void statusChangeOnALockedEventIsBusy() throws Exception {
+		long event = create(1);
+		try (var holder = dataSource.getConnection()) {
+			holder.setAutoCommit(false);
+			holder.createStatement().execute("SELECT * FROM events WHERE id = %d FOR UPDATE".formatted(event));
+
+			assertThat(status(event, "ON_SALE")).hasStatus(409).bodyJson().extractingPath("$.detail")
+				.isEqualTo("busy, try again");
+
+			holder.rollback();
+		}
 	}
 
 	@Test

@@ -11,9 +11,8 @@ import java.util.List;
 
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
-import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.TransactionDefinition;
-import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Transactional;
 
 import com.example.ticket.events.EventSnapshot;
 import com.example.ticket.sales.domain.Event;
@@ -44,24 +43,19 @@ class JdbcEvents implements Events {
 
 	private final JdbcClient jdbc;
 
-	private final TransactionTemplate tx;
-
-	private final TransactionTemplate read;
+	private final WriteTransactions transactions;
 
 	private final OutboxWriter outbox;
 
-	JdbcEvents(JdbcClient jdbc, PlatformTransactionManager transactions, OutboxWriter outbox) {
+	JdbcEvents(JdbcClient jdbc, WriteTransactions transactions, OutboxWriter outbox) {
 		this.jdbc = jdbc;
-		this.tx = new TransactionTemplate(transactions);
-		this.read = new TransactionTemplate(transactions);
-		this.read.setReadOnly(true);
-		this.read.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
+		this.transactions = transactions;
 		this.outbox = outbox;
 	}
 
 	@Override
 	public Event create(NewEvent r) {
-		return tx.execute(s -> {
+		return transactions.execute(s -> {
 			long id = jdbc.sql("""
 					INSERT INTO events (name, description, category, venue, city, status, starts_at, ends_at,
 					                    seat_cap, hold_minutes, gated)
@@ -91,8 +85,7 @@ class JdbcEvents implements Events {
 
 	@Override
 	public Event changeStatus(long id, EventStatus to) {
-		return tx.execute(s -> {
-			jdbc.sql("SET LOCAL lock_timeout = '200ms'").update();
+		return transactions.execute(s -> {
 			// FOR NO KEY UPDATE serialises admin status changes without blocking the FOR KEY SHARE
 			// locks that Order inserts take on the Event row.
 			Changed changed = jdbc.sql("""
@@ -134,25 +127,25 @@ class JdbcEvents implements Events {
 		});
 	}
 
+	/** One snapshot for the count and the page. */
 	@Override
+	@Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
 	public EventPage list(EventQuery query) {
-		return read.execute(s -> {
-			String status = query.status() == null ? null : query.status().name();
-			long total = jdbc.sql(COUNT_EVENTS)
-				.param("search", query.search(), Types.VARCHAR)
-				.param("status", status, Types.VARCHAR)
-				.query(Long.class)
-				.single();
-			List<Event> content = jdbc.sql(LIST_EVENTS)
-				.param("search", query.search(), Types.VARCHAR)
-				.param("status", status, Types.VARCHAR)
-				.param("size", query.size())
-				.param("offset", (long) query.page() * query.size())
-				.query(JdbcEvents::event)
-				.list();
-			int totalPages = total == 0 ? 0 : (int) ((total + query.size() - 1) / query.size());
-			return new EventPage(content, total, totalPages, query.size(), query.page());
-		});
+		String status = query.status() == null ? null : query.status().name();
+		long total = jdbc.sql(COUNT_EVENTS)
+			.param("search", query.search(), Types.VARCHAR)
+			.param("status", status, Types.VARCHAR)
+			.query(Long.class)
+			.single();
+		List<Event> content = jdbc.sql(LIST_EVENTS)
+			.param("search", query.search(), Types.VARCHAR)
+			.param("status", status, Types.VARCHAR)
+			.param("size", query.size())
+			.param("offset", (long) query.page() * query.size())
+			.query(JdbcEvents::event)
+			.list();
+		int totalPages = total == 0 ? 0 : (int) ((total + query.size() - 1) / query.size());
+		return new EventPage(content, total, totalPages, query.size(), query.page());
 	}
 
 	private Event find(long id) {

@@ -9,8 +9,8 @@ import java.util.concurrent.ExecutionException;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.kafka.KafkaException;
 import org.springframework.kafka.core.KafkaTemplate;
-import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.support.TransactionTemplate;
+
+import com.example.ticket.sales.adapter.persistence.WriteTransactions;
 
 import io.micrometer.tracing.Span;
 import io.micrometer.tracing.Tracer;
@@ -39,7 +39,7 @@ public class OutboxRelay {
 
 	private final JdbcClient jdbc;
 
-	private final TransactionTemplate transactions;
+	private final WriteTransactions transactions;
 
 	private final KafkaTemplate<String, String> kafka;
 
@@ -52,10 +52,10 @@ public class OutboxRelay {
 	private final Propagator propagator;
 
 	/** {@code tracer} and {@code propagator} may be null: rows are then sent without their trace. */
-	public OutboxRelay(JdbcClient jdbc, PlatformTransactionManager transactions, KafkaTemplate<?, ?> kafka, String topic,
+	public OutboxRelay(JdbcClient jdbc, WriteTransactions transactions, KafkaTemplate<?, ?> kafka, String topic,
 			Duration pollBudget, Tracer tracer, Propagator propagator) {
 		this.jdbc = jdbc;
-		this.transactions = new TransactionTemplate(transactions);
+		this.transactions = transactions;
 		@SuppressWarnings("unchecked")
 		KafkaTemplate<String, String> typed = (KafkaTemplate<String, String>) kafka;
 		this.kafka = typed;
@@ -70,7 +70,6 @@ public class OutboxRelay {
 	}
 
 	private void relayOneEvent() {
-		jdbc.sql("SET LOCAL lock_timeout = '200ms'").update();
 		long deadline = System.nanoTime() + pollBudget.toNanos();
 		List<Long> candidates = candidates();
 		for (long eventId : candidates) {

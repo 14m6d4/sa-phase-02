@@ -11,17 +11,20 @@ import org.springframework.beans.factory.config.BeanPostProcessor;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.jdbc.support.SQLErrorCodeSQLExceptionTranslator;
+import org.springframework.jdbc.support.SQLErrorCodesFactory;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.scheduling.annotation.EnableScheduling;
 import org.springframework.scheduling.annotation.Scheduled;
-import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.web.client.RestClient;
 
 import com.example.ticket.sales.adapter.messaging.OutboxRelay;
 import com.example.ticket.sales.adapter.payment.HttpPaymentProvider;
 import com.example.ticket.sales.adapter.persistence.GuardedDataSource;
+import com.example.ticket.sales.adapter.persistence.WriteTransactions;
 import com.example.ticket.sales.domain.Admissions;
 import com.example.ticket.sales.domain.Orders;
 import com.example.ticket.sales.domain.PayOrder;
@@ -94,6 +97,26 @@ class Wiring {
 		};
 	}
 
+	/**
+	 * Translates by spring-jdbc's PostgreSQL error-code table, so a lock held past lock_timeout is a
+	 * CannotAcquireLockException (#83): Spring 7's default translator leaves it uncategorized. The table is named, not
+	 * looked up through a connection, so translating during an outage costs no extra connection attempt. Applies to
+	 * every JdbcTemplate: sales has one DataSource, PostgreSQL.
+	 */
+	@Bean
+	static BeanPostProcessor postgresErrorCodes() {
+		return new BeanPostProcessor() {
+			@Override
+			public Object postProcessAfterInitialization(Object bean, String name) {
+				if (bean instanceof JdbcTemplate jdbc) {
+					jdbc.setExceptionTranslator(new SQLErrorCodeSQLExceptionTranslator(
+							SQLErrorCodesFactory.getInstance().getErrorCodes("PostgreSQL")));
+				}
+				return bean;
+			}
+		};
+	}
+
 	@Bean
 	PaymentProvider paymentProvider(CircuitBreaker paymentBreaker, @Value("${sales.payment.url}") String url,
 			@Value("${sales.payment.timeout}") Duration timeout) {
@@ -105,7 +128,7 @@ class Wiring {
 
 	@Bean
 	@ConditionalOnProperty(name = "sales.outbox.enabled", havingValue = "true")
-	OutboxRelay outboxRelay(JdbcClient jdbc, PlatformTransactionManager transactions, KafkaTemplate<?, ?> kafka,
+	OutboxRelay outboxRelay(JdbcClient jdbc, WriteTransactions transactions, KafkaTemplate<?, ?> kafka,
 			@Value("${sales.outbox.topic:ticket.sales.events.v1}") String topic,
 			@Value("${sales.outbox.poll-budget:3s}") Duration pollBudget, ObjectProvider<Tracer> tracer,
 			ObjectProvider<Propagator> propagator) {

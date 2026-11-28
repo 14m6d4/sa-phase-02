@@ -2,6 +2,7 @@ package com.example.ticket.sales;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.sql.SQLException;
 import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
@@ -10,6 +11,8 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Supplier;
 import java.util.stream.IntStream;
+
+import javax.sql.DataSource;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -53,6 +56,9 @@ class PayOrderTest {
 
 	@Autowired
 	TransactionTemplate tx;
+
+	@Autowired
+	DataSource dataSource;
 
 	long event;
 	long seatA;
@@ -122,6 +128,28 @@ class PayOrderTest {
 		assertThat(FakeProvider.charges).containsEntry(order, "VOIDED");
 		assertThat(paymentStatus(order)).isEqualTo("VOIDED");
 		assertThat(ticketSeats(order)).isEmpty();
+	}
+
+	/** #83: the charge is voided either way; a payment row locked past lock_timeout is left for the voider to record. */
+	@Test
+	void voidedChargeWhosePaymentRowIsLockedStillAnswersNotPayable() throws Exception {
+		long order = orders.place(1, event, List.of(seatA), false).id();
+		try (var holder = dataSource.getConnection()) {
+			holder.setAutoCommit(false);
+			FakeProvider.onCharge = () -> {
+				jdbc.sql("UPDATE events SET status = 'CANCELLED' WHERE id = :e").param("e", event).update();
+				try {
+					holder.createStatement().execute("SELECT 1 FROM payments WHERE order_id = %d FOR UPDATE".formatted(order));
+				}
+				catch (SQLException e) {
+					throw new IllegalStateException(e);
+				}
+			};
+			assertThat(pay(1, order)).hasStatus(400);
+			holder.rollback();
+		}
+		assertThat(FakeProvider.charges).containsEntry(order, "VOIDED");
+		assertThat(paymentStatus(order)).isEqualTo("STARTED");
 	}
 
 	@Test
