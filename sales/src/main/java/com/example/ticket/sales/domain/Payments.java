@@ -15,6 +15,15 @@ public class Payments {
 		this.provider = provider;
 	}
 
+	/**
+	 * Charges the provider for a Pending Order and marks it Paid; returns the Order unchanged without calling the
+	 * provider when it is already Paid. If the Order can no longer become Paid after the charge, voids the charge
+	 * and records it before throwing.
+	 *
+	 * @throws NotFoundException when the Customer has no such Order
+	 * @throws OrderNotPendingException when the Order cannot be paid or its charge had to be voided
+	 * @throws PaymentUnavailableException when the provider cannot be reached for the charge or its void
+	 */
 	public Order pay(long customerId, long orderId) {
 		if (orders.startPayment(customerId, orderId)) {
 			provider.charge(orderId);
