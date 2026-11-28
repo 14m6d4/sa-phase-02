@@ -86,7 +86,7 @@ ticket.sales.events.v1 (6 partitions, infinite retention)`"]
 | Component | Image / Build | `cpuset` default | Ports (public / `PRIVATE_IP` / internal) | Owning schema / Storage | Responsibility |
 | --- | --- | --- | --- | --- | --- |
 | `gateway` | `nginx:1.29-alpine-otel` | `GATEWAY_CPUS:-0` | Public `${GATEWAY_PORT:-8080}:8080` | In-memory cache + `/var/cache/nginx/catalogue` (`100m`) | `worker_connections 4096`; `limit_req` (`register` `10r/m burst=5`, `join` `1r/s burst=5`); `1s` micro-cache (`proxy_cache_lock`, `proxy_cache_use_stale`, `gzip`); `GET` `proxy_next_upstream`; strips `X-Customer-Id`, overwrites `X-Forwarded-For` |
-| `sales` | `Dockerfile` (`SERVICE=sales`, `USER app`) | `SALES_CPUS:-1-2` | `${PRIVATE_IP:-127.0.0.1}:${SALES_MANAGEMENT_PORTS:-9110-9119}:8081`; API `:8080` | `postgres` schema `sales` (`Flyway` `V1`–`V8`) | Authoritative writes for `Event`, `Seat`, `Order`, `Ticket`, `payments`, and `outbox`; `OutboxRelay`, expiry sweeper, `VoidOrphanCharges`; OTLP HTTP traces `:4318` |
+| `sales` | `Dockerfile` (`SERVICE=sales`, `USER app`) | `SALES_CPUS:-1-2` | `${PRIVATE_IP:-127.0.0.1}:${SALES_MANAGEMENT_PORTS:-9110-9119}:8081`; API `:8080` | `postgres` schema `sales` (`Flyway` `V1`–`V8`) | Authoritative writes for `Event`, `Seat`, `Order`, `Ticket`, `payments`, and `outbox`; `OutboxRelay`, expiry sweeper, `Payments.voidOrphanCharges`; OTLP HTTP traces `:4318` |
 | `identity` | `Dockerfile` (`SERVICE=identity`, `USER app`) | `IDENTITY_CPUS:-0` | `${PRIVATE_IP:-127.0.0.1}:${IDENTITY_MANAGEMENT_PORT:-9103-9109}:8081`; API `:8080` | `postgres` schema `identity`; `identity-keys` (`/var/lib/identity/keys`); `redis` ZSET | Registration, BCrypt login + Redis sliding-window rate limiter (`10/min`), stateful refresh token families, RS256 5-min access tokens & JWKS; OTLP HTTP traces `:4318` |
 | `catalogue` | `Dockerfile` (`SERVICE=catalogue`, `USER app`) | `CATALOGUE_CPUS:-0` | `${PRIVATE_IP:-127.0.0.1}:${CATALOGUE_MANAGEMENT_PORTS:-9120-9129}:8081`; API `:8080` | `postgres` schema `catalogue` | Kafka idempotent consumer (`catalogue`) projecting `Event`, Seat Map, and `Order` views; `REPEATABLE READ` queries + SHA-256 `ETag`; OTLP HTTP traces `:4318` |
 | `waiting-room` | `Dockerfile` (`SERVICE=waiting-room`, `USER app`) | `WAITING_ROOM_CPUS:-0` | `${PRIVATE_IP:-127.0.0.1}:${WAITING_ROOM_MANAGEMENT_PORTS:-9130-9139}:8081`; API `:8080` | `redis` Lua structures; `waiting-room-keys` (`/var/lib/waiting-room/keys`) | Reads `EventSnapshot` from Kafka; paces Gated Event Admissions in Redis (`WAITING_ROOM_ADMISSIONS_PER_SECOND:-50` admissions/s); signs 2-min `admissionToken`; fails closed `503` without Redis; OTLP HTTP traces `:4318` |
@@ -161,7 +161,7 @@ sequenceDiagram
     Sales-->>Customer: 400 Bad Request (OrderNotPendingException, charge voided)
   else Provider timeout / 503 / CircuitBreaker OPEN
     Sales-->>Customer: 503 Service Unavailable (or 502 at gateway if sales crashes before tx2)
-    Note over Sales,Pay: VoidOrphanCharges (@Scheduled 1000ms) claims stale STARTED/CAPTURED rows where Order is not PAID (voiding_until +2m) with FOR UPDATE OF p, o SKIP LOCKED, calls /void outside tx, records VOIDED
+    Note over Sales,Pay: Payments.voidOrphanCharges (@Scheduled 1000ms) claims stale STARTED/CAPTURED rows where Order is not PAID (voiding_until +2m) with FOR UPDATE OF p, o SKIP LOCKED, calls /void outside tx, records VOIDED
   end
 ```
 
