@@ -14,7 +14,7 @@ import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.web.SecurityFilterChain;
 
 import com.example.ticket.waitingroom.adapter.messaging.KafkaGatedEvents;
-import com.example.ticket.waitingroom.adapter.messaging.SalesTopicProvisioner;
+import com.example.ticket.events.SalesTopicProvisioner;
 import com.example.ticket.waitingroom.adapter.token.RsaAdmissionTokens;
 import com.example.ticket.waitingroom.domain.GatedEvents;
 import com.example.ticket.waitingroom.domain.Line;

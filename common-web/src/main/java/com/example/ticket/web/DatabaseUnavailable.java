@@ -1,9 +1,12 @@
-package com.example.ticket.catalogue.adapter.web;
+package com.example.ticket.web;
 
 import java.sql.SQLException;
 import java.sql.SQLNonTransientConnectionException;
 import java.sql.SQLTransientConnectionException;
 
+import org.springframework.boot.autoconfigure.AutoConfiguration;
+import org.springframework.core.Ordered;
+import org.springframework.core.annotation.Order;
 import org.springframework.dao.DataAccessException;
 import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.http.HttpHeaders;
@@ -17,11 +20,13 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 /**
  * PostgreSQL unreachable, hung, restarting or behind the open circuit breaker (#41): 503 with Retry-After, not 500, so
- * clients and the load harness wait and retry. Hikari's 500 ms connectionTimeout, the breaker and the socket timeout
- * bound how long that answer takes. Any other database error keeps its usual handling.
+ * clients and the load harness wait and retry. Consulted after service-specific advice such as {@code WebErrors}; any
+ * other database error keeps its usual handling.
  */
+@AutoConfiguration
 @RestControllerAdvice
-class DatabaseUnavailable {
+@Order(Ordered.LOWEST_PRECEDENCE)
+public class DatabaseUnavailable {
 
 	@ExceptionHandler({ DataAccessException.class, TransactionException.class })
 	ResponseEntity<ProblemDetail> unavailable(RuntimeException e) {

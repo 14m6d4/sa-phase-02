@@ -15,6 +15,7 @@
 
 	<modules>
 		<module>common-security</module>
+		<module>common-web</module>
 		<module>events</module>
 		<module>sales</module>
 		<module>identity</module>

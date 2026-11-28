@@ -1,4 +1,4 @@
-package com.example.ticket.waitingroom;
+package com.example.ticket.events;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
@@ -17,8 +17,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.kafka.core.KafkaAdmin;
 import org.testcontainers.kafka.KafkaContainer;
 import org.testcontainers.utility.DockerImageName;
-
-import com.example.ticket.waitingroom.adapter.messaging.SalesTopicProvisioner;
 
 class SalesTopicProvisionerTest {
 
