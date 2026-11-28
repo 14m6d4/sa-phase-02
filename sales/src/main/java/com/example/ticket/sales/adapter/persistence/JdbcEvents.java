@@ -18,11 +18,10 @@ import com.example.ticket.sales.domain.Event;
 import com.example.ticket.sales.domain.EventStatus;
 import com.example.ticket.sales.domain.Events;
 import com.example.ticket.sales.domain.NotFoundException;
+import com.example.ticket.sales.domain.Order;
 
 @Repository
 class JdbcEvents implements Events {
-
-	private static final String GENERAL_ADMISSION = "General Admission";
 
 	private static final String ADMIN_EVENT_FILTER = """
 			WHERE (CAST(:search AS text) IS NULL OR strpos(lower(e.name), lower(CAST(:search AS text))) > 0)
@@ -157,13 +156,30 @@ class JdbcEvents implements Events {
 	private void publishSnapshot(Event event) {
 		List<EventSnapshot.Seat> seats = jdbc.sql("SELECT id, label FROM seats WHERE event_id = :event ORDER BY id")
 			.param("event", event.id())
-			.query((rs, row) -> new EventSnapshot.Seat(rs.getLong("id"), 1, Integer.parseInt(rs.getString("label"))))
+			.query((rs, row) -> snapshotSeat(rs.getLong("id"), rs.getString("label"), row + 1))
 			.list();
 		var status = EventSnapshot.Status.valueOf(event.status().name());
-		var zones = List.of(new EventSnapshot.Zone(event.id(), GENERAL_ADMISSION, 0.0, seats));
+		var zones = List.of(new EventSnapshot.Zone(event.id(), Order.Item.DEFAULT_ZONE_NAME,
+				Order.Item.DEFAULT_UNIT_PRICE, seats));
 		outbox.publish(event.id(), version -> EventSnapshot.toJson(new EventSnapshot(event.id(), version, event.name(),
 				event.description(), event.category(), event.venue(), event.city(), event.startsAt(), event.endsAt(),
 				status, event.seatCap(), event.holdMinutes(), event.totalSeats(), event.gated(), zones)));
+	}
+
+	private static EventSnapshot.Seat snapshotSeat(long id, String label, int fallbackSeatNumber) {
+		Order.Item item = Order.Item.fromSeat(id, label);
+		int seatNumber = item.seatNumber() > 0 ? item.seatNumber() : fallbackSeatNumber;
+		return new EventSnapshot.Seat(item.seatId(), rowIndex(item.rowLabel()), seatNumber);
+	}
+
+	private static int rowIndex(String rowLabel) {
+		try {
+			int row = Integer.parseInt(rowLabel);
+			return row > 0 ? row : 1;
+		}
+		catch (NumberFormatException e) {
+			return 1;
+		}
 	}
 
 	private static Changed changed(ResultSet rs, int row) throws SQLException {
