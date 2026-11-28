@@ -43,19 +43,19 @@ class JdbcEvents implements Events {
 
 	private final JdbcClient jdbc;
 
-	private final WriteTransactions tx;
+	private final WriteTransactions transactions;
 
 	private final OutboxWriter outbox;
 
 	JdbcEvents(JdbcClient jdbc, WriteTransactions transactions, OutboxWriter outbox) {
 		this.jdbc = jdbc;
-		this.tx = transactions;
+		this.transactions = transactions;
 		this.outbox = outbox;
 	}
 
 	@Override
 	public Event create(NewEvent r) {
-		return tx.execute(s -> {
+		return transactions.execute(s -> {
 			long id = jdbc.sql("""
 					INSERT INTO events (name, description, category, venue, city, status, starts_at, ends_at,
 					                    seat_cap, hold_minutes, gated)
@@ -85,7 +85,7 @@ class JdbcEvents implements Events {
 
 	@Override
 	public Event changeStatus(long id, EventStatus to) {
-		return tx.execute(s -> {
+		return transactions.execute(s -> {
 			// FOR NO KEY UPDATE serialises admin status changes without blocking the FOR KEY SHARE
 			// locks that Order inserts take on the Event row.
 			Changed changed = jdbc.sql("""

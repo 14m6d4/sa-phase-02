@@ -31,7 +31,7 @@ import com.example.ticket.sales.domain.PendingOrderExistsException;
 class JdbcOrders implements Orders {
 
 	private final JdbcClient jdbc;
-	private final WriteTransactions tx;
+	private final WriteTransactions transactions;
 	private final Duration grace;
 	private final OutboxWriter outbox;
 
@@ -49,7 +49,7 @@ class JdbcOrders implements Orders {
 	JdbcOrders(JdbcClient jdbc, WriteTransactions transactions, @Value("${sales.grace}") Duration grace,
 			OutboxWriter outbox) {
 		this.jdbc = jdbc;
-		this.tx = transactions;
+		this.transactions = transactions;
 		this.grace = grace;
 		this.outbox = outbox;
 	}
@@ -63,10 +63,10 @@ class JdbcOrders implements Orders {
 	@Override
 	public Order place(long customerId, long eventId, List<Long> seatIds, boolean admitted) {
 		try {
-			return tx.execute(s -> placeOnce(customerId, eventId, seatIds, admitted));
+			return transactions.execute(s -> placeOnce(customerId, eventId, seatIds, admitted));
 		}
 		catch (CannotAcquireLockException e) {
-			return tx.execute(s -> placeOnce(customerId, eventId, seatIds, admitted));
+			return transactions.execute(s -> placeOnce(customerId, eventId, seatIds, admitted));
 		}
 	}
 
@@ -150,7 +150,7 @@ class JdbcOrders implements Orders {
 		int batch;
 		do {
 			try {
-				batch = tx.execute(s -> end(status, where, Map.of()));
+				batch = transactions.execute(s -> end(status, where, Map.of()));
 			}
 			catch (CannotAcquireLockException e) {
 				return drained; // a Seat held past lock_timeout: the next second retries this batch
@@ -195,7 +195,7 @@ class JdbcOrders implements Orders {
 
 	@Override
 	public boolean startPayment(long customerId, long orderId) {
-		return tx.execute(s -> {
+		return transactions.execute(s -> {
 			jdbc.sql("""
 					INSERT INTO payments (order_id, status)
 					SELECT o.id, 'STARTED' FROM orders o JOIN events e ON e.id = o.event_id
@@ -228,7 +228,7 @@ class JdbcOrders implements Orders {
 
 	@Override
 	public boolean completePayment(long orderId) {
-		return tx.execute(s -> {
+		return transactions.execute(s -> {
 			var paid = jdbc.sql("""
 					UPDATE orders o SET status = 'PAID' FROM events e
 					WHERE o.id = :order AND e.id = o.event_id AND o.status = 'PENDING'
@@ -271,12 +271,21 @@ class JdbcOrders implements Orders {
 		});
 	}
 
+	/**
+	 * Records a voided charge. A payment row locked past lock_timeout stays unsettled: the orphan-charge voider voids
+	 * it again with the same key and records it, so the caller is not failed over a charge that is already voided.
+	 */
 	@Override
 	public void paymentVoided(long orderId) {
-		tx.executeWithoutResult(s -> jdbc
-			.sql("UPDATE payments SET status = 'VOIDED', updated_at = now() WHERE order_id = :order AND status <> 'VOIDED'")
-			.param("order", orderId)
-			.update());
+		try {
+			transactions.executeWithoutResult(s -> jdbc
+				.sql("UPDATE payments SET status = 'VOIDED', updated_at = now() WHERE order_id = :order AND status <> 'VOIDED'")
+				.param("order", orderId)
+				.update());
+		}
+		catch (CannotAcquireLockException e) {
+			// left for the orphan-charge voider
+		}
 	}
 
 	/**
@@ -287,7 +296,7 @@ class JdbcOrders implements Orders {
 	 */
 	@Override
 	public List<Long> claimOrphanCharges() {
-		return tx.execute(s -> {
+		return transactions.execute(s -> {
 			return jdbc.sql("""
 					UPDATE payments SET voiding_until = now() + interval '%s' WHERE order_id IN (
 					    SELECT p.order_id FROM payments p JOIN orders o ON o.id = p.order_id
@@ -309,7 +318,7 @@ class JdbcOrders implements Orders {
 	 */
 	@Override
 	public void cancel(long customerId, long orderId) {
-		tx.executeWithoutResult(s -> {
+		transactions.executeWithoutResult(s -> {
 			jdbc.sql("SELECT id FROM orders WHERE id = :order AND customer_id = :customer FOR UPDATE")
 				.param("order", orderId)
 				.param("customer", customerId)

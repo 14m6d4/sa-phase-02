@@ -100,7 +100,8 @@ class Wiring {
 	/**
 	 * Translates by spring-jdbc's PostgreSQL error-code table, so a lock held past lock_timeout is a
 	 * CannotAcquireLockException (#83): Spring 7's default translator leaves it uncategorized. The table is named, not
-	 * looked up through a connection, so translating during an outage costs no extra connection attempt.
+	 * looked up through a connection, so translating during an outage costs no extra connection attempt. Applies to
+	 * every JdbcTemplate: sales has one DataSource, PostgreSQL.
 	 */
 	@Bean
 	static BeanPostProcessor postgresErrorCodes() {
