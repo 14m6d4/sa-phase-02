@@ -1,7 +1,9 @@
 package com.example.ticket.sales.adapter.persistence;
 
+import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.function.LongFunction;
 
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
@@ -13,12 +15,14 @@ import io.micrometer.tracing.Tracer;
 import io.micrometer.tracing.propagation.Propagator;
 
 /**
- * The one writer of outbox rows, in the caller's transaction. Each row keeps the W3C {@code traceparent} of the
- * current span (#39), so the relay, which publishes later from its own poll, continues the request's trace into Kafka
- * and catalogue. With {@code sales.freshness.enabled} it also records the writing transaction's id (#37).
+ * The one writer of outbox rows, in the caller's transaction. Draws the row id (the payload's version), checks the
+ * 12 MiB payload limit, and keeps the W3C {@code traceparent} of the current span (#39) so the relay continues the
+ * request's trace into Kafka and catalogue. With {@code sales.freshness.enabled} it also records {@code source_xid} (#37).
  */
 @Component
 class OutboxWriter {
+
+	static final int MAX_PAYLOAD_BYTES = 12 * 1024 * 1024;
 
 	private final JdbcClient jdbc;
 	private final String insert;
@@ -35,14 +39,23 @@ class OutboxWriter {
 				: "INSERT INTO outbox (id, event_id, payload, traceparent) VALUES (:id, :event, :payload, :traceparent)";
 	}
 
-	/** {@code id} is the row id taken from the outbox sequence beforehand; it is the payload's version. */
-	void write(long id, long eventId, String payload) {
+	/** Draws the next outbox row id in the caller's transaction and inserts the payload built with it. */
+	void publish(long eventId, LongFunction<String> payload) {
+		long id = jdbc.sql("SELECT nextval(pg_get_serial_sequence('outbox', 'id'))").query(Long.class).single();
+		String json = payload.apply(id);
+		requireWithinLimit(json);
 		jdbc.sql(insert)
 			.param("id", id)
 			.param("event", eventId)
-			.param("payload", payload)
+			.param("payload", json)
 			.param("traceparent", traceparent())
 			.update();
+	}
+
+	static void requireWithinLimit(String payload) {
+		if (payload.getBytes(StandardCharsets.UTF_8).length > MAX_PAYLOAD_BYTES) {
+			throw new IllegalArgumentException("outbox payload exceeds 12 MiB");
+		}
 	}
 
 	private String traceparent() {
