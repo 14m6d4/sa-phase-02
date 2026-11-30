@@ -3,13 +3,22 @@
 --   psql -U postgres -d ticket -v ON_ERROR_STOP=1 -v events='Loadtest Fault%' -f loadtest/sql/invariants-v2.sql
 -- :'grace' (default '35 seconds') is sales.grace plus one sweeper and one voider pass: an Order past
 -- its Hold by more than that must have been ended, and its charge voided (or be under a voider lease).
+-- :'charges' (optional) is the payment provider's charges, payment-stub's GET /charges ({"<Order id>":
+-- "CAPTURED"|"VOIDED"}); given it, the provider's side is checked too (races.sh, #30).
 -- Prints one row per invariant with its violation count, then fails (exit 3 with ON_ERROR_STOP) if
 -- any count is above zero.
 \if :{?grace}
 \else
 \set grace '35 seconds'
 \endif
+\if :{?charges}
+\else
+\set charges ''
+\endif
 SET search_path = sales;
+
+CREATE TEMP TABLE provider_charge AS
+SELECT key::bigint AS order_id, value AS status FROM json_each_text(CAST(NULLIF(:'charges', '') AS json));
 
 CREATE TEMP TABLE checked_event AS
 SELECT id, seat_cap FROM events WHERE name LIKE :'events';
@@ -65,7 +74,25 @@ SELECT 'charge of an unpaid order not voided', count(*), true
 FROM payments p JOIN orders o ON o.id = p.order_id
 WHERE p.status IN ('STARTED', 'CAPTURED') AND o.status <> 'PAID'
   AND o.expires_at + CAST(:'grace' AS interval) < now() AND o.event_id IN (SELECT id FROM checked_event)
-  AND (p.voiding_until IS NULL OR p.voiding_until + interval '10 seconds' < now());
+  AND (p.voiding_until IS NULL OR p.voiding_until + interval '10 seconds' < now())
+UNION ALL
+-- The same at the provider: every provider charge is voided or its Order is Paid (#23).
+SELECT 'provider charge of an unpaid order not voided', count(*), true
+FROM provider_charge c JOIN orders o ON o.id = c.order_id LEFT JOIN payments p ON p.order_id = o.id
+WHERE c.status <> 'VOIDED' AND o.status <> 'PAID'
+  AND o.expires_at + CAST(:'grace' AS interval) < now() AND o.event_id IN (SELECT id FROM checked_event)
+  AND (p.voiding_until IS NULL OR p.voiding_until + interval '10 seconds' < now())
+UNION ALL
+-- A Paid Order was charged: the provider holds its capture.
+SELECT 'paid order not captured by the provider', count(*), :'charges' <> ''
+FROM orders o LEFT JOIN provider_charge c ON c.order_id = o.id
+WHERE o.status = 'PAID' AND c.status IS DISTINCT FROM 'CAPTURED' AND :'charges' <> ''
+  AND o.event_id IN (SELECT id FROM checked_event)
+UNION ALL
+-- I11: the sweeper cancels the Pending Orders of a Cancelled Event within a pass.
+SELECT 'pending order in a cancelled event', count(*), true
+FROM orders o JOIN events e ON e.id = o.event_id
+WHERE o.status = 'PENDING' AND e.status = 'CANCELLED' AND e.id IN (SELECT id FROM checked_event);
 
 SELECT name, violations FROM invariant;
 

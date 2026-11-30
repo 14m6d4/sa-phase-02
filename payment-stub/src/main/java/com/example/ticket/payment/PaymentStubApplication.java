@@ -19,7 +19,8 @@ import org.springframework.web.bind.annotation.RestController;
  * Stands in for a payment provider (#18). The key of a charge is the caller's Order id: charging a key again
  * charges nothing more, voiding a key nobody charged records it voided so a late charge cannot capture it.
  * Every call waits {@code stub.latency}, then fails with 503 at {@code stub.failure-rate} (0 to 1) before it
- * touches any charge. Charges live in memory: a restart forgets them.
+ * touches any charge. Charges live in memory: a restart forgets them. {@code GET /charges} lists them for the race
+ * tests' provider check (#30), without latency or failure injection.
  */
 @SpringBootApplication
 @RestController
@@ -43,6 +44,11 @@ public class PaymentStubApplication {
 	@GetMapping("/health")
 	Map<String, String> health() {
 		return Map.of("status", "UP");
+	}
+
+	@GetMapping("/charges")
+	Map<Long, String> charges() {
+		return charges;
 	}
 
 	@PostMapping("/charges/{key}")

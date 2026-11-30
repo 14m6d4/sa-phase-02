@@ -19,7 +19,7 @@ MIN_ACHIEVED = 0.95
 # k6 has one core on Kaggle; near it, a break may be k6 falling behind rather than the service.
 K6_SATURATED = 90
 SCENARIOS = ["browse", "book", "contention", "login"]
-RACES = ["I1", "I2", "I3", "I4", "I5"]
+RACES = [f"I{n}" for n in range(1, 14)]
 
 
 def load_metric(name):
@@ -265,6 +265,7 @@ def main(path):
         report_scenario(name, path / name)
     print_hot_sale(path / "hot-sale")
     print_races(path / "race")
+    print_races(path)  # races.sh writes each race beside its meta.json
 
 
 if __name__ == "__main__":

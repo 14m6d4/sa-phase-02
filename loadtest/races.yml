@@ -1,0 +1,14 @@
+# Race tests (#30, loadtest/races.sh): a grace shorter than the provider's latency, so a pay started
+# just before expires_at completes right at expires_at + grace (I10, I13) and pays are still in flight
+# when sales is killed (I9). This breaks #23's "grace well above the payment timeout" on purpose: the
+# conditional updates are what must hold at the boundary. Never use it for measured runs.
+#   docker compose -f docker-compose.yml -f loadtest/races.yml up -d --wait
+services:
+  sales:
+    environment:
+      # the payment timeout and slow-call threshold sit above the stub's latency, so no pay times out
+      SPRING_APPLICATION_JSON: '{"sales":{"grace":"1s","payment":{"timeout":"3s","slow-call":"3s"}}}'
+  payment-stub:
+    environment:
+      STUB_LATENCY: 1200ms
+      STUB_FAILURE_RATE: "0"
