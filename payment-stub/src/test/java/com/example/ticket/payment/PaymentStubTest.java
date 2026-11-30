@@ -33,6 +33,16 @@ class PaymentStubTest {
 			assertThat(mvc.post().uri("/charges/2/void")).hasStatus(200).bodyJson().extractingPath("$.status").isEqualTo("VOIDED");
 			assertThat(mvc.post().uri("/charges/2")).hasStatus(200).bodyJson().extractingPath("$.status").isEqualTo("VOIDED");
 		}
+
+		@Test
+		void listsEveryChargeWithItsStatus() {
+			assertThat(mvc.post().uri("/charges/10")).hasStatus(200);
+			assertThat(mvc.post().uri("/charges/11")).hasStatus(200);
+			assertThat(mvc.post().uri("/charges/11/void")).hasStatus(200);
+			var charges = assertThat(mvc.get().uri("/charges")).hasStatus(200).bodyJson();
+			charges.extractingPath("$.10").isEqualTo("CAPTURED");
+			charges.extractingPath("$.11").isEqualTo("VOIDED");
+		}
 	}
 
 	@Nested

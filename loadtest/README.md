@@ -15,12 +15,13 @@ Measured runs happen on Kaggle (`kaggle.ipynb`); a local run checks that the scr
 | `k6/contention.js` | every VU holds one of the same ten seats; 409 is expected |
 | `k6/login.js` | logins (BCrypt) |
 | `k6/hot-sale.js` | spike on one 5,000-seat event: 80% view the map, 20% buy, 10% of buyers abandon; end-to-end time per buyer, goodput, sell-out time |
-| `k6/race.js` | `RACE=I1..I5`: the data-integrity findings of `docs/phase-1-findings.md`, 100 rounds of concurrent requests each |
+| `k6/race.js` | `RACE=I1..I5`: the data-integrity findings of `docs/phase-1-findings.md`, 100 rounds of concurrent requests each; on v2 also I6..I13 (`races.sh`) |
 | `sql/invariants.sql` | what PostgreSQL kept for the events matching `-v events=<LIKE pattern>`: seats sold twice, orphan orders or holds, Seat Caps, holds on events not on sale |
 | `sql/hot-sale.sql` | a hot-sale event's seats sold, unsold, holds left active and stale PENDING orders (`-v event_id=<id>`) |
 | `k6/fault.js`, `faults.sh` | v2 only: a steady book load while one fault breaks a tier; `fault_report.py` gives the failed share, how fast failures came and the recovery time (`test_fault_report.py` checks it) |
 | `k6/bots.js`, `bots.sh` | v2 only: a hot sale of a Gated Event with 10% bot clients (many accounts per IP, early joins, fast polls); the share of sold Seats that bots got |
-| `sql/invariants-v2.sql` | the phase 2 invariants over the sales schema (`-v events=<LIKE pattern>`): Seats sold twice, Paid Orders without their Tickets, Seat Caps, two Pending Orders, lapsed Pending Orders, unvoided charges |
+| `sql/invariants-v2.sql` | the phase 2 invariants over the sales schema (`-v events=<LIKE pattern>`): Seats sold twice, Paid Orders without their Tickets, Seat Caps, two Pending Orders, lapsed Pending Orders, Pending Orders of Cancelled Events, unvoided charges, and with `-v charges=<payment-stub GET /charges>` the provider's side of them |
+| `races.sh`, `races.yml` | v2 only: race tests I1..I13 on docker compose, each on fresh Events, then `sql/invariants-v2.sql` with the provider's charges |
 | `seat_map_freshness.py` | measures hot-sale lag from sales commit to catalogue Seat Map and sold-out visibility (`test_seat_map_freshness.py` checks it) |
 | `security_attacks.py` | pass/fail attack probes for phase 1 findings S1, S2, S3 and S7 (`test_security_attacks.py` checks it; `deploy/security-tests.sh` runs it against phase 2 and `phase-01-baseline`) |
 | `footprint.py` | at no load: seat-map bytes on the wire, SQL statements per request |
@@ -170,6 +171,41 @@ python3 loadtest/security_attacks.py --compare loadtest/results/security-baselin
 ```
 
 Recorded before/after results are in `docs/security-attack-results.md`.
+
+## Race tests (#30)
+
+`races.sh [I1 .. I13]` (default: all) runs the races of `k6/race.js` against phase 2: I1..I7 are the
+phase 1 findings, I8..I13 the Seat claim races of #23. Each race gets fresh Events made through the admin
+API (1-minute Hold), Customers 30001.. of their own and an Admin. After each race, `sql/invariants-v2.sql`
+checks the race's Events together with the payment provider's charges (payment-stub `GET /charges`): every
+provider charge is voided or its Order is Paid, and every Paid Order was captured.
+
+| Race | Rounds | Rule broken by a round |
+| --- | --- | --- |
+| I1..I5 | sequential | as on the baseline (table in `k6/race.js`), one fresh Customer per round; I1 counts a violation when a pay and a cancel both succeed, since phase 2 answers a repeated pay of a Paid Order with 200 where the baseline counts any second success: put the two rules beside any side-by-side I1 numbers |
+| I6 | one per VU | an abandoned Pending Order is not EXPIRED after Hold + grace + a sweep, or its Seat cannot be claimed |
+| I7 | one per VU | a pay just after `expires_at` succeeds, another Customer claims the Seat within the grace, or cannot after it |
+| I8 | sequential | overlapping 2-4 Seat Orders sent in reverse order share a Seat, or a server error (deadlock) |
+| I9 | one batch | sales is SIGKILLed while 100 pays wait on the provider, which captures them after the kill; after restart + Hold + grace, the SQL and provider checks, and at least one charge voided |
+| I10 | one per VU | a pay completing at `expires_at + grace` and another Customer's claim at that boundary both succeed |
+| I11 | sequential, an Event each | after the Admin's cancel answered, a pay or a new Order succeeds; Pending Orders left after a sweep |
+| I12 | sequential | one of 20 parallel pays of one Order does not answer 200 with the Order Paid |
+| I13 | one per VU | a pay completing at `expires_at + grace` against the sweeper disagrees with the Order's final status |
+
+The script starts the stack with `races.yml`: sales' grace of 1 s is shorter than the provider's 1.2 s
+latency, so a pay started just before `expires_at` completes on either side of `expires_at + grace`. That
+breaks #23's rule of a grace well above the payment timeout on purpose, to exercise the conditional updates
+at the boundary; no measured run uses it, and the script puts the plain configuration back when it exits. A whole run takes about 30 minutes.
+
+```sh
+docker compose build
+bash loadtest/races.sh          # or: bash loadtest/races.sh I9 I10
+```
+
+Results go to `loadtest/results/<date>-phase2-races/<race>/` (`summary.json`, `invariants.txt`,
+`k6.log`, `events.json`), and `report.py` prints the table at the end. The script exits non-zero on any
+violation, server error (except I9's, which the kill causes), round that could not be set up, or violated
+invariant, and I9 fails unless the kill left a charge to void. The homelab runner (#40) can call it as is.
 
 ## Fault injection (#41)
 

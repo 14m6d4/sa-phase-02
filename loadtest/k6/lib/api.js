@@ -80,8 +80,21 @@ const noParams = () => undefined;
 
 export function claimRequest(eventId, seatId, token, tagged = noParams) {
 	if (!V2) return holdRequest(eventId, seatId, token, tagged(CLAIM_NAME));
-	const params = tagged(CLAIM_NAME);
-	return ['POST', `${API}/orders`, JSON.stringify({ eventId, seatIds: [seatId] }), withAuth(params, token, JSON_TYPE)];
+	return orderSeatsRequest(eventId, [seatId], token, tagged(CLAIM_NAME));
+}
+
+// v2 only: one Pending Order claiming all of seatIds.
+export function orderSeatsRequest(eventId, seatIds, token, params) {
+	return ['POST', `${API}/orders`, JSON.stringify({ eventId, seatIds }), withAuth(params, token, JSON_TYPE)];
+}
+
+export function getOrder(orderId, token, params) {
+	return http.get(`${API}/orders/${orderId}`, withAuth(params, token));
+}
+
+// v2 only: an Admin changes an Event's status (UPCOMING, ON_SALE, CANCELLED).
+export function eventStatusRequest(eventId, status, adminToken, params) {
+	return ['PATCH', `${API}/admin/events/${eventId}`, JSON.stringify({ status }), withAuth(params, adminToken, JSON_TYPE)];
 }
 
 export function claim(eventId, seatId, token, tagged = noParams) {
