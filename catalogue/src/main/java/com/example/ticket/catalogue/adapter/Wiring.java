@@ -10,7 +10,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.util.backoff.FixedBackOff;
 
 import com.example.ticket.catalogue.adapter.messaging.CatalogueListener;
-import com.example.ticket.catalogue.adapter.messaging.SalesTopicProvisioner;
+import com.example.ticket.events.SalesTopicProvisioner;
 import com.example.ticket.catalogue.adapter.persistence.JdbcCatalogue;
 import com.example.ticket.catalogue.adapter.persistence.JdbcOrderProjection;
 import com.example.ticket.catalogue.domain.EventProjection;

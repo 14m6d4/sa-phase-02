@@ -1,4 +1,4 @@
-package com.example.ticket.sales.adapter.web;
+package com.example.ticket.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -25,7 +25,8 @@ class DatabaseUnavailableTest {
 				new CannotGetJdbcConnectionException("pool timed out", new SQLTransientConnectionException("timeout")),
 				new CannotCreateTransactionException("no connection", new SQLTransientConnectionException("open")),
 				new UncategorizedSQLException("query", "SELECT 1", new SQLException("closed", "08003")),
-				new UncategorizedSQLException("query", "SELECT 1", new SQLException("terminating", "57P01")) }) {
+				new UncategorizedSQLException("query", "SELECT 1", new SQLException("terminating", "57P01")),
+				new UncategorizedSQLException("query", "SELECT 1", new SQLException("too many", "53300")) }) {
 			var answer = advice.unavailable(e);
 			assertThat(answer.getStatusCode().value()).isEqualTo(503);
 			assertThat(answer.getHeaders().getFirst("Retry-After")).isEqualTo("1");

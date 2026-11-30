@@ -1,4 +1,4 @@
-package com.example.ticket.waitingroom.adapter.messaging;
+package com.example.ticket.events;
 
 import java.util.Collection;
 import java.util.List;
@@ -22,7 +22,7 @@ import org.springframework.beans.factory.SmartInitializingSingleton;
 import org.springframework.kafka.core.KafkaAdmin;
 
 /**
- * Ensures the sales outbox topic exists with infinite retention and 16 MiB records before the listener starts,
+ * Ensures the sales outbox topic exists with infinite retention and 16 MiB records before a consumer listener starts,
  * preserving existing topics and partitions while raising {@code max.message.bytes}.
  */
 public class SalesTopicProvisioner implements SmartInitializingSingleton {
