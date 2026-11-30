@@ -1,6 +1,5 @@
 package com.example.ticket.sales.adapter.persistence;
 
-import java.nio.charset.StandardCharsets;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Types;
@@ -19,13 +18,10 @@ import com.example.ticket.sales.domain.Event;
 import com.example.ticket.sales.domain.EventStatus;
 import com.example.ticket.sales.domain.Events;
 import com.example.ticket.sales.domain.NotFoundException;
+import com.example.ticket.sales.domain.Order;
 
 @Repository
 class JdbcEvents implements Events {
-
-	private static final int MAX_SNAPSHOT_BYTES = 12 * 1024 * 1024;
-
-	private static final String GENERAL_ADMISSION = "General Admission";
 
 	private static final String ADMIN_EVENT_FILTER = """
 			WHERE (CAST(:search AS text) IS NULL OR strpos(lower(e.name), lower(CAST(:search AS text))) > 0)
@@ -78,7 +74,7 @@ class JdbcEvents implements Events {
 				.param("total", r.totalSeats())
 				.update();
 			Event event = find(id);
-			publish(snapshot(event));
+			publishSnapshot(event);
 			return event;
 		});
 	}
@@ -121,7 +117,7 @@ class JdbcEvents implements Events {
 					event.city(), to, event.startsAt(), event.endsAt(), event.seatCap(), event.holdMinutes(), event.gated(),
 					event.totalSeats());
 			if (updated.venue() != null && updated.endsAt() != null) {
-				publish(snapshot(updated));
+				publishSnapshot(updated);
 			}
 			return updated;
 		});
@@ -156,29 +152,33 @@ class JdbcEvents implements Events {
 				""").param("id", id).query(JdbcEvents::event).single();
 	}
 
-	/** The Event as persisted plus its generated General Admission zone; the version is its outbox row id. */
-	private EventSnapshot snapshot(Event event) {
-		long version = jdbc.sql("SELECT nextval(pg_get_serial_sequence('outbox', 'id'))").query(Long.class).single();
+	/** Writes the Event as persisted plus its generated General Admission zone; the outbox row id is its version. */
+	private void publishSnapshot(Event event) {
 		List<EventSnapshot.Seat> seats = jdbc.sql("SELECT id, label FROM seats WHERE event_id = :event ORDER BY id")
 			.param("event", event.id())
-			.query((rs, row) -> new EventSnapshot.Seat(rs.getLong("id"), 1, Integer.parseInt(rs.getString("label"))))
+			.query((rs, row) -> snapshotSeat(rs.getLong("id"), rs.getString("label"), row + 1))
 			.list();
-		return new EventSnapshot(event.id(), version, event.name(), event.description(), event.category(), event.venue(),
-				event.city(), event.startsAt(), event.endsAt(), EventSnapshot.Status.valueOf(event.status().name()),
-				event.seatCap(), event.holdMinutes(), event.totalSeats(), event.gated(),
-				List.of(new EventSnapshot.Zone(event.id(), GENERAL_ADMISSION, 0.0, seats)));
+		var status = EventSnapshot.Status.valueOf(event.status().name());
+		var zones = List.of(new EventSnapshot.Zone(event.id(), Order.Item.DEFAULT_ZONE_NAME,
+				Order.Item.DEFAULT_UNIT_PRICE, seats));
+		outbox.publish(event.id(), version -> EventSnapshot.toJson(new EventSnapshot(event.id(), version, event.name(),
+				event.description(), event.category(), event.venue(), event.city(), event.startsAt(), event.endsAt(),
+				status, event.seatCap(), event.holdMinutes(), event.totalSeats(), event.gated(), zones)));
 	}
 
-	/** Writes the snapshot to the outbox; its row id becomes the eventVersion. */
-	private void publish(EventSnapshot snapshot) {
-		String payload = EventSnapshot.toJson(snapshot);
-		requireWithinLimit(payload);
-		outbox.write(snapshot.eventVersion(), snapshot.eventId(), payload);
+	private static EventSnapshot.Seat snapshotSeat(long id, String label, int fallbackSeatNumber) {
+		Order.Item item = Order.Item.fromSeat(id, label);
+		int seatNumber = item.seatNumber() > 0 ? item.seatNumber() : fallbackSeatNumber;
+		return new EventSnapshot.Seat(item.seatId(), rowIndex(item.rowLabel()), seatNumber);
 	}
 
-	static void requireWithinLimit(String payload) {
-		if (payload.getBytes(StandardCharsets.UTF_8).length > MAX_SNAPSHOT_BYTES) {
-			throw new IllegalArgumentException("event snapshot exceeds 12 MiB");
+	private static int rowIndex(String rowLabel) {
+		try {
+			int row = Integer.parseInt(rowLabel);
+			return row > 0 ? row : 1;
+		}
+		catch (NumberFormatException e) {
+			return 1;
 		}
 	}
 

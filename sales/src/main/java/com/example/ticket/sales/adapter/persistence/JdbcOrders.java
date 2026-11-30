@@ -122,8 +122,8 @@ class JdbcOrders implements Orders {
 			.param("until", claimedUntil.atOffset(ZoneOffset.UTC))
 			.param("ids", lockedIds.toArray(Long[]::new))
 			.update();
-		publish(change(eventId, created.id(), customerId, OrderStateChanged.Status.PENDING, lockedIds,
-				created.createdAt(), claimedUntil));
+		publish(eventId, created.id(), customerId, OrderStateChanged.Status.PENDING, lockedIds,
+				created.createdAt(), claimedUntil);
 		List<Order.Item> items = locked.stream().map(seat -> Order.Item.fromSeat(seat.id(), seat.label())).toList();
 		return new Order(created.id(), customerId, eventId, event.name(), OrderStatus.PENDING, items, created.expiresAt(),
 				created.createdAt(), null);
@@ -265,8 +265,8 @@ class JdbcOrders implements Orders {
 				s.setRollbackOnly();
 				return false;
 			}
-			publish(change(paid.get().eventId(), orderId, paid.get().customerId(), OrderStateChanged.Status.PAID,
-					sold.stream().sorted().toList(), paid.get().at(), null));
+			publish(paid.get().eventId(), orderId, paid.get().customerId(), OrderStateChanged.Status.PAID,
+					sold.stream().sorted().toList(), paid.get().at(), null);
 			return true;
 		});
 	}
@@ -340,7 +340,9 @@ class JdbcOrders implements Orders {
 	 * outbox rows, in the caller's transaction. Returns how many it ended.
 	 */
 	private int end(OrderStatus status, String where, Map<String, Object> params) {
-		List<OrderStateChanged> changes = jdbc.sql("""
+		record Ended(long eventId, long orderId, long customerId, List<Long> seatIds, Instant at) {
+		}
+		List<Ended> ended = jdbc.sql("""
 				WITH ended AS (
 				    UPDATE orders SET status = :status
 				    WHERE status = 'PENDING' AND %s
@@ -355,12 +357,13 @@ class JdbcOrders implements Orders {
 			.params(params)
 			.param("status", status.name())
 			.param("grace", grace.toSeconds())
-			.query((rs, n) -> change(rs.getLong("event_id"), rs.getLong("id"), rs.getLong("customer_id"),
-					OrderStateChanged.Status.valueOf(status.name()), List.of((Long[]) rs.getArray("seat_ids").getArray()),
-					instant(rs, "at"), null))
+			.query((rs, n) -> new Ended(rs.getLong("event_id"), rs.getLong("id"), rs.getLong("customer_id"),
+					List.of((Long[]) rs.getArray("seat_ids").getArray()), instant(rs, "at")))
 			.list();
-		changes.forEach(this::publish);
-		return changes.size();
+		var outboxStatus = OrderStateChanged.Status.valueOf(status.name());
+		ended.forEach(row -> publish(row.eventId(), row.orderId(), row.customerId(), outboxStatus, row.seatIds(),
+				row.at(), null));
+		return ended.size();
 	}
 
 	/**
@@ -394,14 +397,10 @@ class JdbcOrders implements Orders {
 	}
 
 	/** Writes the change to the outbox; its row id becomes the eventVersion. */
-	private void publish(OrderStateChanged change) {
-		outbox.write(change.eventVersion(), change.eventId(), OrderStateChanged.toJson(change));
-	}
-
-	private OrderStateChanged change(long eventId, long orderId, long customerId, OrderStateChanged.Status status,
+	private void publish(long eventId, long orderId, long customerId, OrderStateChanged.Status status,
 			List<Long> seatIds, Instant at, Instant claimedUntil) {
-		long version = jdbc.sql("SELECT nextval(pg_get_serial_sequence('outbox', 'id'))").query(Long.class).single();
-		return new OrderStateChanged(eventId, version, orderId, customerId, status, seatIds, at, claimedUntil);
+		outbox.publish(eventId, version -> OrderStateChanged.toJson(
+				new OrderStateChanged(eventId, version, orderId, customerId, status, seatIds, at, claimedUntil)));
 	}
 
 	private static Instant instant(ResultSet rs, String column) throws SQLException {
