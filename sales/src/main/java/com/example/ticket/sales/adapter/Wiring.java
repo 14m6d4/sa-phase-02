@@ -160,8 +160,13 @@ class Wiring {
 			orders.sweep();
 		}
 
-		/** The orphan-charge voider, on every instance like the sweeper. */
-		@Scheduled(fixedDelay = 1000)
+		/**
+		 * The orphan-charge voider, on every instance like the sweeper. A fixed rate gives each pass its own virtual
+		 * thread: with virtual threads every fixed-delay task shares one scheduler thread, so a pass voiding many charges
+		 * one provider call at a time held up the sweeper (#30, I9). Overlapping passes void different charges, each
+		 * under its own lease.
+		 */
+		@Scheduled(fixedRate = 1000)
 		void voidOrphanCharges() {
 			payments.voidOrphanCharges();
 		}
