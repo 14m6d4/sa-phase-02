@@ -5,7 +5,8 @@ baseline (tag `phase-01-baseline`) and phase 2, on the same hardware, under the 
 Changing a rule invalidates every baseline measured under the old one.
 
 - **Stepped runs** (`browse`, `book`, `contention`, `login`) keep `se-phase-01` ADR 0007: 60 s
-  per constant arrival rate, doubling from 50 it/s, then the midpoint. A step breaks on
+  per constant arrival rate, doubling from 50 it/s (`login` from 10: BCrypt breaks the baseline at
+  50), then the midpoint. A step breaks on
   p95 > 200 ms, > 1% unexpected failures, < 99% checks, **any** dropped iteration, or < 95% of
   the target rate. Two runs per version; more than 10% spread is noise. Tokens are minted in
   setup, so login is measured only in its own scenario.

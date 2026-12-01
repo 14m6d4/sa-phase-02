@@ -22,6 +22,11 @@ class Search(unittest.TestCase):
         self.assertEqual(result["rates"], [50, 100, 200, 400, 300])
         self.assertEqual(result["ceiling"], 300)
 
+    def test_doubles_from_10_for_login(self):
+        result = search(service(capacity=45), start=10, maximum=6400)
+        self.assertEqual(result["rates"], [10, 20, 40, 80, 60])
+        self.assertEqual(result["ceiling"], 40)
+
     def test_a_midpoint_that_breaks_keeps_the_last_doubling(self):
         result = search(service(capacity=250), start=50, maximum=6400)
         self.assertEqual(result["rates"], [50, 100, 200, 400, 300])

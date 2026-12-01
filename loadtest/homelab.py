@@ -34,6 +34,7 @@ from report import SCENARIOS as STEPPED
 from report import metric, seconds, verdict
 
 START_RATE, MAX_RATE, WARMUP_S = 50, 6400, 30
+START_RATES = {"login": 10}  # BCrypt breaks the baseline at 50/s; the other scenarios start at START_RATE
 BASELINE_REF = "phase-01-baseline"
 MAX_SPREAD = 0.10  # two runs of one version further apart than this are noise (ADR 0005)
 
@@ -499,7 +500,7 @@ def run_stepped(sut, scenario, out, options):
             f"{result['status']} {', '.join(result['reasons'])}")
         return result["status"]
 
-    outcome = search(run_step, START_RATE, options.max_rate)
+    outcome = search(run_step, START_RATES.get(scenario, START_RATE), options.max_rate)
     if scenario == "contention":
         outcome["unverifiedSteps"] = unverified
     return outcome
@@ -579,7 +580,7 @@ def run(options):
         meta = metadata({"version": options.version, "scenario": options.scenario, "run": options.run,
                          "tracing": "off", "synchronousCommit": options.sync,  # the baseline traces nothing
                          "startedAt": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"),
-                         "startRate": START_RATE, "maxRate": options.max_rate, "duration": options.duration,
+                         "startRate": START_RATES.get(options.scenario, START_RATE), "maxRate": options.max_rate, "duration": options.duration,
                          "warmupSeconds": WARMUP_S, "hotSaleDuration": options.hot_sale_duration or "600s"},
                         facts(sut, service, fsync_ops))
         if options.scenario in STEPPED:
