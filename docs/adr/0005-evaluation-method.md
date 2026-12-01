@@ -93,8 +93,8 @@ faults **150 it/s**, faults that crash PostgreSQL **15 it/s** (half the durable 
   2,400 it/s the connection pool queued for 0, 11 and 45 seconds of the step in runs 1 to 3. Decided:
   **1,600 it/s** is the baseline that #10's target compares against: two of the three runs end there, and it
   is the lower ceiling, as for the `book` rate. 2,400 it/s held only once.
-- **`book` at 400 it/s** runs lightly for 34 to 42 s, then PostgreSQL uses all four of its CPUs for 14 to
-  20 s, until the queue drains. The Seat Cap count query dominates the SQL time of the step: 6.3 and 4.7 ms
+- **`book` at 400 it/s** runs lightly for 38 to 40 s, then PostgreSQL uses all four of its CPUs for 13 to
+  20 s, until the queue drains while the load goes on. The Seat Cap count query dominates the SQL time of the step: 6.3 and 4.7 ms
   mean, against 0.5 ms at 300 it/s. Suspected, not verified: the planner keeps a bad plan for the growing
   `seat_holds` until the next autoanalyze. Both runs broke the same way, so 300 it/s is the ceiling by the
   rules above, and not a CPU limit.
