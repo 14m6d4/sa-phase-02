@@ -70,7 +70,7 @@ each with 20 concurrent clients, one sales instance, Grace 1 s and provider late
 so that rounds hit the Grace boundary). Run of 2026-11-30 on a developer machine, kept locally in
 the gitignored loadtest results (not committed); its `meta.json` records `1e82f42`, the HEAD before PR #92's
 commits, because `races.sh` records HEAD and not uncommitted changes. The run used the PR's uncommitted tree,
-so the voider fix below is not proven by the recorded SHA; the homelab rerun on `main` (#43) settles it.
+so the voider fix below is not proven by the recorded SHA; the rerun on a clean `main` (#95) settles it.
 
 | Race | Baseline, homelab (ADR 0005) | Phase 2, Docker Compose |
 | --- | --- | --- |
