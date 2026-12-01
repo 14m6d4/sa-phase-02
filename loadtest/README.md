@@ -4,7 +4,8 @@ k6 scripts, seed data, SQL checks and a Kaggle notebook that measure the ticketi
 phase 1 baseline (tag `phase-01-baseline`) and phase 2 can be compared with the same scripts. Ported
 from the phase 1 team's harness of [se-phase-01](https://github.com/14m6d4/se-phase-01).
 
-Measured runs happen on Kaggle (`kaggle.ipynb`); a local run checks that the scripts work.
+Before/after runs happen on the homelab (`homelab.py`, ADR 0005), the baseline verification ran on Kaggle
+(`kaggle.ipynb`); a local run checks that the scripts work.
 
 ## What it runs
 
@@ -24,6 +25,7 @@ Measured runs happen on Kaggle (`kaggle.ipynb`); a local run checks that the scr
 | `races.sh`, `races.yml` | v2 only: race tests I1..I13 on docker compose, each on fresh Events, then `sql/invariants-v2.sql` with the provider's charges |
 | `seat_map_freshness.py` | measures hot-sale lag from sales commit to catalogue Seat Map and sold-out visibility (`test_seat_map_freshness.py` checks it) |
 | `security_attacks.py` | pass/fail attack probes for phase 1 findings S1, S2, S3 and S7 (`test_security_attacks.py` checks it; `deploy/security-tests.sh` runs it against phase 2 and `phase-01-baseline`) |
+| `homelab.py`, `homelab-session1.sh` | one measured run on the homelab VMs; session 1 of the baseline (`test_homelab.py` checks the decisions) |
 | `footprint.py` | at no load: seat-map bytes on the wire, SQL statements per request |
 | `report.py` | judges results (`test_report.py` checks it) |
 
@@ -83,6 +85,56 @@ nothing, so the runs compared with the baseline add `-f deploy/observability/no-
 phase 2 `docker compose`: sampling 0 in the services, `otel_trace off` in the gateway; JSON logs and
 metrics stay on. `book.js` and `hot-sale.js` run again without it to report what tracing costs.
 Each run's metadata records `tracing: on|off` (ticket #39).
+
+## Homelab run (#40)
+
+`homelab.py` runs on the `load` VM and drives Docker on `sut` over SSH (Python 3, Docker and git, nothing
+else to install). Every run is one command and one results directory:
+
+1. builds the service at its git SHA on `sut`, base images pinned by digest, actuator added for telemetry;
+2. `docker compose down -v`, `pg_test_fsync` on the idle disk, then the stack with its cpuset split
+   (`homelab-baseline.yml`: backend 0-8, PostgreSQL 9-12, exporters 13; `k6` has 0-11 of `load`);
+3. `seed.sql`, `VACUUM ANALYZE` and `CHECKPOINT`, so autovacuum does not land in a measured step;
+4. refuses to measure while any fact of `meta.json` is unknown, or PostgreSQL's live `synchronous_commit`
+   is not the one asked for;
+5. 30 s warm-up (discarded), the measurement, and a wait between steps until the service is idle again;
+6. `results/<date>-<version>-<scenario>[-durable]-run<n>/`: `meta.json` with the outcome, and the files
+   `report.py` reads. The stack is taken down.
+
+| Command (with `SUT_HOST` set to `sut`'s private address) | Does |
+| --- | --- |
+| `python3 loadtest/homelab.py run --scenario book --run 1` | one run; scenarios: browse, book, contention, login, hot-sale, race |
+| `... --sync on` | the same with `synchronous_commit = on`: the durable write ceiling |
+| `python3 loadtest/homelab.py lock <run 1> <run 2> --durable <run>` | `results/spike-rates.json`: hot sale at the lower `book` ceiling, faults at half of it |
+| `bash loadtest/homelab-session1.sh` | all of session 1, in tmux; start it again to finish an interrupted one |
+| `python3 loadtest/report.py results/<run>` | the tables of a run |
+
+`lock` refuses ceilings more than 10% apart, runs that did not end in a break, and runs whose SHA, images,
+cpusets or VM differ. `hot-sale` reads the locked rate. The steps of one run share a database, so `book`
+moves on to unused Seats and `contention` to the next Event.
+
+Before a session, on the server: governor `performance` and OpenStack confined to CPUs 42-55, both lost
+on reboot.
+
+```sh
+echo performance | sudo tee /sys/devices/system/cpu/cpu*/cpufreq/scaling_governor >/dev/null
+sudo systemctl set-property --runtime system.slice AllowedCPUs=42-55
+sudo systemctl set-property --runtime user.slice AllowedCPUs=42-55
+```
+
+Once on each VM, so that no package job runs in the middle of a step:
+
+```sh
+sudo systemctl disable --now apt-daily.timer apt-daily-upgrade.timer fwupd-refresh.timer unattended-upgrades.service
+```
+
+The VMs have no access to the repository: push the harness to `load`, then copy the results back
+and commit them.
+
+```sh
+git push ubuntu@<load>:sa-phase-02 HEAD:refs/heads/<branch> phase-01-baseline   # then check <branch> out there
+rsync -a ubuntu@<load>:sa-phase-02/results/ results/
+```
 
 ## Local run
 

@@ -566,6 +566,8 @@ def run(options):
             sut.dc("down -v --remove-orphans", check=False)
         if meta is None:
             shutil.rmtree(out)  # nothing was measured
+        elif "aborted" in meta:
+            out.rename(f"{out}-aborted-{time.strftime('%H%M%S')}")  # kept, and the run can be started again
     log(f"{out}: {json.dumps(meta['outcome'])}")
 
 
