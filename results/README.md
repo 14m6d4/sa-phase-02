@@ -10,3 +10,6 @@ One directory per run, named `<date>-<version>-<scenario>[-durable]-run<n>` (ADR
 | `2026-12-01-baseline-contention-run{1,2}` | not comparable: one Customer won all ten Seats and its Seat Cap 400s broke the first step |
 | `...-aborted-<time>` | not a result: k6 ran out of memory on `load` |
 | `spike-rates.json` | the locked rates of every later run; never edited by hand |
+
+The commit messages of the harness were edited after the session, so its SHAs changed but not its files: in `meta.json`
+`a6227d4` is now `f2d8074`, `cb28f91` is `230ebf3` and `d722b3a` is `664014b`, each with the same tree.
