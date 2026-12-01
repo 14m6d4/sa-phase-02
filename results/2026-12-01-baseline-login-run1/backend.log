@@ -1,0 +1,72 @@
+backend-1  | 
+backend-1  |   .   ____          _            __ _ _
+backend-1  |  /\\ / ___'_ __ _ _(_)_ __  __ _ \ \ \ \
+backend-1  | ( ( )\___ | '_ | '_| | '_ \/ _` | \ \ \ \
+backend-1  |  \\/  ___)| |_)| | | | | || (_| |  ) ) ) )
+backend-1  |   '  |____| .__|_| |_|_| |_\__, | / / / /
+backend-1  |  =========|_|==============|___/=/_/_/_/
+backend-1  | 
+backend-1  |  :: Spring Boot ::                (v4.1.1)
+backend-1  | 
+backend-1  | 2026-12-01T05:46:13.832Z  INFO 1 --- [ticket] [           main] com.example.ticket.TicketApplication     : Starting TicketApplication v0.0.1-SNAPSHOT using Java 25.0.5.1 with PID 1 (/app/app.jar started by root in /app)
+backend-1  | 2026-12-01T05:46:13.837Z  INFO 1 --- [ticket] [           main] com.example.ticket.TicketApplication     : No active profile set, falling back to 1 default profile: "default"
+backend-1  | 2026-12-01T05:46:15.541Z  INFO 1 --- [ticket] [           main] .s.d.r.c.RepositoryConfigurationDelegate : Bootstrapping Spring Data JPA repositories in DEFAULT mode.
+backend-1  | 2026-12-01T05:46:15.636Z  INFO 1 --- [ticket] [           main] .s.d.r.c.RepositoryConfigurationDelegate : Finished Spring Data repository scanning in 80 ms. Found 8 JPA repository interfaces.
+backend-1  | 2026-12-01T05:46:16.754Z  INFO 1 --- [ticket] [           main] o.s.boot.tomcat.TomcatWebServer          : Tomcat initialized with port 8080 (http)
+backend-1  | 2026-12-01T05:46:17.149Z  INFO 1 --- [ticket] [           main] o.apache.catalina.core.StandardService   : Starting service [Tomcat]
+backend-1  | 2026-12-01T05:46:17.150Z  INFO 1 --- [ticket] [           main] o.apache.catalina.core.StandardEngine    : Starting Servlet engine: [Apache Tomcat/11.0.24]
+backend-1  | 2026-12-01T05:46:17.218Z  INFO 1 --- [ticket] [           main] b.w.c.s.WebApplicationContextInitializer : Root WebApplicationContext: initialization completed in 3295 ms
+backend-1  | 2026-12-01T05:46:17.804Z  INFO 1 --- [ticket] [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-1 - Starting...
+backend-1  | 2026-12-01T05:46:18.069Z  INFO 1 --- [ticket] [           main] com.zaxxer.hikari.pool.HikariPool        : HikariPool-1 - Added connection org.postgresql.jdbc.PgConnection@5996d6f2
+backend-1  | 2026-12-01T05:46:18.071Z  INFO 1 --- [ticket] [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-1 - Start completed.
+backend-1  | 2026-12-01T05:46:18.096Z  INFO 1 --- [ticket] [           main] org.flywaydb.core.FlywayExecutor         : Database: jdbc:postgresql://postgres:5432/ticket (PostgreSQL 18.7)
+backend-1  | 2026-12-01T05:46:18.190Z  INFO 1 --- [ticket] [           main] o.f.c.i.s.JdbcTableSchemaHistory         : Schema history table "public"."flyway_schema_history" does not exist yet
+backend-1  | 2026-12-01T05:46:18.195Z  INFO 1 --- [ticket] [           main] o.f.core.internal.command.DbValidate     : Successfully validated 6 migrations (execution time 00:00.028s)
+backend-1  | 2026-12-01T05:46:18.216Z  INFO 1 --- [ticket] [           main] o.f.c.i.s.JdbcTableSchemaHistory         : Creating Schema History table "public"."flyway_schema_history" ...
+backend-1  | 2026-12-01T05:46:18.272Z  INFO 1 --- [ticket] [           main] o.f.core.internal.command.DbMigrate      : Current version of schema "public": << Empty Schema >>
+backend-1  | 2026-12-01T05:46:18.303Z  INFO 1 --- [ticket] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "1 - create schema"
+backend-1  | 2026-12-01T05:46:18.412Z  INFO 1 --- [ticket] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "2 - create mock events"
+backend-1  | 2026-12-01T05:46:18.432Z  INFO 1 --- [ticket] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "3 - create mock seats"
+backend-1  | 2026-12-01T05:46:18.477Z  INFO 1 --- [ticket] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "4 - create users and update holds"
+backend-1  | 2026-12-01T05:46:18.484Z  WARN 1 --- [ticket] [           main] o.f.c.i.s.DefaultSqlScriptExecutor       : DB: relation "users" already exists, skipping (SQL State: 42P07 - Error Code: 0)
+backend-1  | 2026-12-01T05:46:18.490Z  INFO 1 --- [ticket] [           main] o.f.c.i.s.DefaultSqlScriptExecutor       : +--------+
+backend-1  | | setval |
+backend-1  | +--------+
+backend-1  | | 1      |
+backend-1  | +--------+
+backend-1  | 
+backend-1  | 2026-12-01T05:46:18.520Z  INFO 1 --- [ticket] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "5 - create orders and order items"
+backend-1  | 2026-12-01T05:46:18.560Z  INFO 1 --- [ticket] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "6 - create tickets"
+backend-1  | 2026-12-01T05:46:18.592Z  INFO 1 --- [ticket] [           main] o.f.core.internal.command.DbMigrate      : Successfully applied 6 migrations to schema "public", now at version v6 (execution time 00:00.179s)
+backend-1  | 2026-12-01T05:46:18.819Z  INFO 1 --- [ticket] [           main] org.hibernate.orm.jpa                    : HHH008540: Processing PersistenceUnitInfo [name: default]
+backend-1  | 2026-12-01T05:46:18.927Z  INFO 1 --- [ticket] [           main] org.hibernate.orm.core                   : HHH000001: Hibernate ORM core version 7.4.5.Final
+backend-1  | 2026-12-01T05:46:19.767Z  INFO 1 --- [ticket] [           main] o.s.o.j.p.SpringPersistenceUnitInfo      : No LoadTimeWeaver setup: ignoring JPA class transformer
+backend-1  | 2026-12-01T05:46:19.940Z  INFO 1 --- [ticket] [           main] org.hibernate.orm.connections.pooling    : HHH10001005: Database info:
+backend-1  | 	Database JDBC URL [jdbc:postgresql://postgres:5432/ticket]
+backend-1  | 	Database driver: PostgreSQL JDBC Driver
+backend-1  | 	Database dialect: PostgreSQLDialect
+backend-1  | 	Database version: 18.7
+backend-1  | 	Default catalog/schema: ticket/public
+backend-1  | 	Autocommit mode: undefined/unknown
+backend-1  | 	Isolation level: READ_COMMITTED [default READ_COMMITTED]
+backend-1  | 	JDBC fetch size: none
+backend-1  | 	Pool: DataSourceConnectionProvider
+backend-1  | 	Minimum pool size: undefined/unknown
+backend-1  | 	Maximum pool size: undefined/unknown
+backend-1  | 2026-12-01T05:46:21.756Z  INFO 1 --- [ticket] [           main] org.hibernate.orm.core                   : HHH000489: No JTA platform available (set 'hibernate.transaction.jta.platform' to enable JTA platform integration)
+backend-1  | 2026-12-01T05:46:21.835Z  INFO 1 --- [ticket] [           main] j.LocalContainerEntityManagerFactoryBean : Initialized JPA EntityManagerFactory for persistence unit 'default'
+backend-1  | 2026-12-01T05:46:21.984Z  INFO 1 --- [ticket] [           main] o.s.d.j.r.query.QueryEnhancerFactories   : Hibernate is in classpath; If applicable, HQL parser will be used.
+backend-1  | 2026-12-01T05:46:24.248Z  INFO 1 --- [ticket] [           main] r$InitializeUserDetailsManagerConfigurer : Global AuthenticationManager configured with UserDetailsService bean with name customUserDetailsService
+backend-1  | 2026-12-01T05:46:24.515Z  WARN 1 --- [ticket] [           main] JpaBaseConfiguration$JpaWebConfiguration : spring.jpa.open-in-view is enabled by default. Therefore, database queries may be performed during view rendering. Explicitly configure spring.jpa.open-in-view to disable this warning
+backend-1  | 2026-12-01T05:46:25.660Z  INFO 1 --- [ticket] [           main] o.s.b.a.e.web.EndpointLinksResolver      : Exposing 2 endpoints beneath base path '/actuator'
+backend-1  | 2026-12-01T05:46:25.763Z  INFO 1 --- [ticket] [           main] o.s.boot.tomcat.TomcatWebServer          : Tomcat started on port 8080 (http) with context path '/'
+backend-1  | 2026-12-01T05:46:25.777Z  INFO 1 --- [ticket] [           main] com.example.ticket.TicketApplication     : Started TicketApplication in 12.544 seconds (process running for 13.529)
+backend-1  | 2026-12-01T05:46:25.790Z  WARN 1 --- [ticket] [           main] o.s.core.events.SpringDocAppInitializer  : SpringDoc /v3/api-docs endpoint is enabled by default. To disable it in production, set the property 'springdoc.api-docs.enabled=false'
+backend-1  | 2026-12-01T05:46:25.790Z  WARN 1 --- [ticket] [           main] o.s.core.events.SpringDocAppInitializer  : SpringDoc /swagger-ui.html endpoint is enabled by default. To disable it in production, set the property 'springdoc.swagger-ui.enabled=false'
+backend-1  | 2026-12-01T05:46:26.565Z  INFO 1 --- [ticket] [nio-8080-exec-1] o.a.c.c.C.[Tomcat].[localhost].[/]       : Initializing Spring DispatcherServlet 'dispatcherServlet'
+backend-1  | 2026-12-01T05:46:26.566Z  INFO 1 --- [ticket] [nio-8080-exec-1] o.s.web.servlet.DispatcherServlet        : Initializing Servlet 'dispatcherServlet'
+backend-1  | 2026-12-01T05:46:26.569Z  INFO 1 --- [ticket] [nio-8080-exec-1] o.s.web.servlet.DispatcherServlet        : Completed initialization in 3 ms
+backend-1  | 2026-12-01T05:46:26.937Z  WARN 1 --- [ticket] [nio-8080-exec-1] ration$PageModule$WarningLoggingModifier : Serializing PageImpl instances as-is is not supported, meaning that there is no guarantee about the stability of the resulting JSON structure!
+backend-1  | 	For a stable JSON structure, please use Spring Data's PagedModel (globally via @EnableSpringDataWebSupport(pageSerializationMode = VIA_DTO))
+backend-1  | 	or Spring HATEOAS and Spring Data's PagedResourcesAssembler as documented in https://docs.spring.io/spring-data/commons/reference/repositories/core-extensions.html#core.web.pageables.
+backend-1  |

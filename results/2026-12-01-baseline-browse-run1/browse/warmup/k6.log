@@ -1,0 +1,23 @@
+     ✓ event list is 200
+     ✓ seat map is complete
+
+     checks.........................: 100.00% ✓ 3002       ✗ 0   
+     data_received..................: 103 MB  3.4 MB/s
+     data_sent......................: 301 kB  10 kB/s
+     http_req_blocked...............: avg=28.3µs   min=5.28µs  med=9.68µs   max=1.55ms   p(90)=12.45µs p(95)=15.14µs p(99)=923.09µs
+     http_req_connecting............: avg=14.92µs  min=0s      med=0s       max=1.24ms   p(90)=0s      p(95)=0s      p(99)=783.3µs 
+     http_req_duration..............: avg=23.9ms   min=4.16ms  med=22.51ms  max=646.11ms p(90)=27.73ms p(95)=37.56ms p(99)=261.58ms
+       { expected_response:true }...: avg=23.9ms   min=4.16ms  med=22.51ms  max=646.11ms p(90)=27.73ms p(95)=37.56ms p(99)=261.58ms
+     ✓ { phase:load }...............: avg=23.84ms  min=4.16ms  med=22.47ms  max=646.11ms p(90)=27.55ms p(95)=37ms    p(99)=262.54ms
+     http_req_failed................: 0.00%   ✓ 0          ✗ 3022
+     ✓ { phase:load }...............: 0.00%   ✓ 0          ✗ 3002
+     http_req_receiving.............: avg=729.23µs min=67.08µs med=264.24µs max=20.47ms  p(90)=1.31ms  p(95)=1.56ms  p(99)=6.79ms  
+     http_req_sending...............: avg=40.14µs  min=14.17µs med=41.88µs  max=957.92µs p(90)=61.61µs p(95)=71.73µs p(99)=100.86µs
+     http_req_tls_handshaking.......: avg=0s       min=0s      med=0s       max=0s       p(90)=0s      p(95)=0s      p(99)=0s      
+     http_req_waiting...............: avg=23.13ms  min=4ms     med=21.56ms  max=634.53ms p(90)=26.48ms p(95)=35.96ms p(99)=260.01ms
+     http_reqs......................: 3022    100.172054/s
+     ✓ { phase:load }...............: 3002    99.509102/s
+     iteration_duration.............: avg=54.92ms  min=30.67ms med=38.83ms  max=876.22ms p(90)=48.46ms p(95)=71.26ms p(99)=554.27ms
+     iterations.....................: 1501    49.754551/s
+     vus............................: 2       min=2        max=29
+     vus_max........................: 50      min=50       max=50

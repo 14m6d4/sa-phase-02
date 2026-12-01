@@ -1,0 +1,26 @@
+     ✓ viewer gets the seat map
+
+     checks.........................: 100.00% ✓ 952       ✗ 0    
+     data_received..................: 393 MB  13 MB/s
+     data_sent......................: 539 kB  18 kB/s
+     dropped_iterations.............: 59      1.923359/s
+     e2e_ms.........................: avg=2.29s    min=220ms   med=1.54s    max=9.16s    p(90)=5.3s    p(95)=6.2s     p(99)=7.89s   
+     http_req_blocked...............: avg=73.76µs  min=5.5µs   med=10.36µs  max=6.91ms   p(90)=16.59µs p(95)=794.34µs p(99)=1.2ms   
+     http_req_connecting............: avg=52.42µs  min=0s      med=0s       max=6.76ms   p(90)=0s      p(95)=616.52µs p(99)=1.03ms  
+     http_req_duration..............: avg=590.64ms min=6.66ms  med=337.52ms max=3.83s    p(90)=1.41s   p(95)=1.64s    p(99)=2.28s   
+       { expected_response:true }...: avg=590.64ms min=6.66ms  med=337.52ms max=3.83s    p(90)=1.41s   p(95)=1.64s    p(99)=2.28s   
+     ✓ { phase:load }...............: avg=591.04ms min=6.66ms  med=337.52ms max=3.83s    p(90)=1.41s   p(95)=1.64s    p(99)=2.28s   
+     http_req_failed................: 0.00%   ✓ 0         ✗ 1902 
+     ✓ { phase:load }...............: 0.00%   ✓ 0         ✗ 1900 
+     http_req_receiving.............: avg=4.28ms   min=61.61µs med=5.1ms    max=55.87ms  p(90)=8.1ms   p(95)=9.58ms   p(99)=18.39ms 
+     http_req_sending...............: avg=55.93µs  min=14.19µs med=48.75µs  max=688.72µs p(90)=78.76µs p(95)=95.56µs  p(99)=148.74µs
+     http_req_tls_handshaking.......: avg=0s       min=0s      med=0s       max=0s       p(90)=0s      p(95)=0s       p(99)=0s      
+     http_req_waiting...............: avg=586.29ms min=6.37ms  med=334.96ms max=3.83s    p(90)=1.41s   p(95)=1.63s    p(99)=2.27s   
+     http_reqs......................: 1902    62.003893/s
+     ✓ { phase:load }...............: 1900    61.938694/s
+     iteration_duration.............: avg=965.21ms min=71.45ms med=527.11ms max=9.16s    p(90)=2s      p(95)=3.79s    p(99)=6.2s    
+     iterations.....................: 1190    38.793182/s
+     outcome_abandoned..............: 23      0.749784/s
+     outcome_paid...................: 215     7.008852/s
+     vus............................: 7       min=0       max=105
+     vus_max........................: 109     min=50      max=109

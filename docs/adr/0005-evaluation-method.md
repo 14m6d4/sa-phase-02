@@ -65,6 +65,38 @@ about 7 GB of node 0.
 
 ## Results
 
-<!-- ponytail: pending until the owners hand in their numbers by 2026-12-10 (#40, #43); replace this section with them. -->
+<!-- ponytail: the drift check waits for the final session (#43); add it here. -->
 
-**Pending.** `pg_test_fsync` on the `sut` disk, the locked absolute spike rates from homelab session 1, the cpuset split, and the drift check of the final session. Owner: strycks.
+Homelab session 1 (#40, 2026-12-01), baseline `phase-01-baseline` (`1d9cfb1`), data in `results/`
+(what each directory is worth: `results/README.md`). The drift check of the final session is pending (#43).
+
+**Cpuset split of `sut`:** backend 0-8, PostgreSQL 9-12, exporters 13. k6 has 12 of `load`'s 14 CPUs.
+
+**Locked rates** (`results/spike-rates.json`): hot sale **400 it/s** (the `book` ceiling, equal in both
+runs), faults **200 it/s**. No rate for faults that crash PostgreSQL: the durable `book` run held no step.
+
+| Stepped run | Ceilings by run | Broke by |
+| --- | --- | --- |
+| `browse` | 200, 200 it/s | 300 it/s: p95 > 200 ms, dropped iterations |
+| `book` | 400, 400 it/s | 600 it/s: p95 > 200 ms, dropped iterations |
+| `contention` | 800, 1,200, 1,200 it/s | 1,200 (first run only) or 1,600 it/s: p95 > 200 ms, dropped iterations |
+| `login` | none, none | 50 it/s: p95 224 ms in both |
+| `book`, `synchronous_commit = on` | none (one run) | 50 it/s: p95 409 ms, 34 dropped |
+
+- **`contention` is noisy.** Runs 3, 4 and 5 spread beyond 10% because 1,200 it/s is at the edge: run 3
+  dropped 345 iterations (0.5%), the other two none. Runs 1 and 2 are not comparable: the script let one
+  Customer win all ten Seats and then counted its 400s for exceeding the Seat Cap as errors.
+- **`login` has no ceiling at 50 it/s or more** (BCrypt uses 7 of 9 cores), so the targets of #10 stated as
+  multiples of it have no number from this session.
+- **Hot sale at 400 arrivals/s, two runs:** about 99% of buyers have no outcome in 120 s; 102 and 104 of
+  5,000 Seats sold, 1,381 and 1,383 stale Pending Orders, SQL invariants pass. End-to-end percentiles cover
+  only the 64 and 55 buyers that finished, so they differ widely and mean little. k6 reached its 4,000 VU
+  limit and could not start about 194,000 arrivals per run, so the offered rate is below 400/s from then on.
+- **Races, two runs:** I1 to I4 violated in 100 of 100 rounds and the SQL invariants fail. I5 violated in
+  99 of 99 and 100 of 100 rounds with 100 5xx responses, and its SQL invariants pass.
+- **Disk:** `pg_test_fsync` (`fdatasync`) ranged from 12 to 65 ops/s (median 37) over 19 runs on the idle
+  disk, so durable numbers carry that noise.
+- **k6** grew to 15.5 GB in the hot sale, was killed on `load` in three attempts (kept, `-aborted`), and
+  is now capped with `GOMEMLIMIT=12GiB` and a script that keeps no parsed Seat Map while a buyer waits.
+  Runs of `browse`, `book`, `login`, `race` and durable `book` used harness `a6227d4`, the reruns
+  `d722b3a`; `meta.json` records it.

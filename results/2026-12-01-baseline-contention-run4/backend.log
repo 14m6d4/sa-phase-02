@@ -1,0 +1,300 @@
+backend-1  | 2026-12-01T08:27:28.869Z  WARN 1 --- [ticket] [io-8080-exec-99] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T08:27:28.869Z  WARN 1 --- [ticket] [io-8080-exec-99] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(420273) already exists.
+backend-1  | 2026-12-01T08:27:28.870Z  WARN 1 --- [ticket] [o-8080-exec-199] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T08:27:28.870Z  WARN 1 --- [ticket] [o-8080-exec-199] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(420267) already exists.
+backend-1  | 2026-12-01T08:27:28.871Z  WARN 1 --- [ticket] [o-8080-exec-135] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T08:27:28.871Z  WARN 1 --- [ticket] [o-8080-exec-135] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(420274) already exists.
+backend-1  | 2026-12-01T08:27:28.871Z  WARN 1 --- [ticket] [io-8080-exec-60] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T08:27:28.871Z  WARN 1 --- [ticket] [io-8080-exec-60] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(420267) already exists.
+backend-1  | 2026-12-01T08:27:28.871Z  WARN 1 --- [ticket] [io-8080-exec-29] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T08:27:28.871Z  WARN 1 --- [ticket] [io-8080-exec-29] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(420275) already exists.
+backend-1  | 2026-12-01T08:27:28.873Z  WARN 1 --- [ticket] [io-8080-exec-23] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T08:27:28.873Z  WARN 1 --- [ticket] [io-8080-exec-23] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(420275) already exists.
+backend-1  | 2026-12-01T08:27:28.874Z  WARN 1 --- [ticket] [io-8080-exec-70] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T08:27:28.874Z  WARN 1 --- [ticket] [io-8080-exec-70] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(420274) already exists.
+backend-1  | 2026-12-01T08:27:28.874Z  WARN 1 --- [ticket] [o-8080-exec-119] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T08:27:28.874Z  WARN 1 --- [ticket] [o-8080-exec-119] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(420266) already exists.
+backend-1  | 2026-12-01T08:27:28.875Z  WARN 1 --- [ticket] [io-8080-exec-82] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T08:27:28.875Z  WARN 1 --- [ticket] [io-8080-exec-82] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(420270) already exists.
+backend-1  | 2026-12-01T08:27:28.875Z  WARN 1 --- [ticket] [o-8080-exec-143] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T08:27:28.875Z  WARN 1 --- [ticket] [o-8080-exec-143] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(420271) already exists.
+backend-1  | 2026-12-01T08:27:28.875Z  WARN 1 --- [ticket] [o-8080-exec-167] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T08:27:28.875Z  WARN 1 --- [ticket] [o-8080-exec-167] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(420271) already exists.
+backend-1  | 2026-12-01T08:27:28.876Z  WARN 1 --- [ticket] [io-8080-exec-12] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T08:27:28.876Z  WARN 1 --- [ticket] [io-8080-exec-12] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(420270) already exists.
+backend-1  | 2026-12-01T08:27:28.877Z  WARN 1 --- [ticket] [o-8080-exec-131] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T08:27:28.877Z  WARN 1 --- [ticket] [o-8080-exec-131] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(420266) already exists.
+backend-1  | 2026-12-01T08:27:28.879Z  WARN 1 --- [ticket] [o-8080-exec-136] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T08:27:28.879Z  WARN 1 --- [ticket] [o-8080-exec-136] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(420273) already exists.
+backend-1  | 2026-12-01T08:27:28.879Z  WARN 1 --- [ticket] [o-8080-exec-200] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T08:27:28.879Z  WARN 1 --- [ticket] [o-8080-exec-200] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(420273) already exists.
+backend-1  | 2026-12-01T08:27:28.880Z  WARN 1 --- [ticket] [io-8080-exec-57] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T08:27:28.880Z  WARN 1 --- [ticket] [io-8080-exec-57] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(420268) already exists.
+backend-1  | 2026-12-01T08:27:28.880Z  WARN 1 --- [ticket] [o-8080-exec-100] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T08:27:28.880Z  WARN 1 --- [ticket] [o-8080-exec-100] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(420267) already exists.
+backend-1  | 2026-12-01T08:27:28.882Z  WARN 1 --- [ticket] [io-8080-exec-43] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T08:27:28.882Z  WARN 1 --- [ticket] [io-8080-exec-43] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(420266) already exists.
+backend-1  | 2026-12-01T08:27:28.882Z  WARN 1 --- [ticket] [o-8080-exec-108] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T08:27:28.882Z  WARN 1 --- [ticket] [o-8080-exec-108] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(420269) already exists.
+backend-1  | 2026-12-01T08:27:28.882Z  WARN 1 --- [ticket] [o-8080-exec-143] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T08:27:28.882Z  WARN 1 --- [ticket] [o-8080-exec-143] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(420268) already exists.
+backend-1  | 2026-12-01T08:27:28.883Z  WARN 1 --- [ticket] [io-8080-exec-82] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T08:27:28.883Z  WARN 1 --- [ticket] [io-8080-exec-82] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(420269) already exists.
+backend-1  | 2026-12-01T08:27:28.884Z  WARN 1 --- [ticket] [io-8080-exec-26] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T08:27:28.884Z  WARN 1 --- [ticket] [io-8080-exec-26] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(420266) already exists.
+backend-1  | 2026-12-01T08:27:28.885Z  WARN 1 --- [ticket] [o-8080-exec-196] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T08:27:28.885Z  WARN 1 --- [ticket] [o-8080-exec-196] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(420267) already exists.
+backend-1  | 2026-12-01T08:27:28.885Z  WARN 1 --- [ticket] [io-8080-exec-62] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T08:27:28.885Z  WARN 1 --- [ticket] [io-8080-exec-62] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(420271) already exists.
+backend-1  | 2026-12-01T08:27:28.886Z  WARN 1 --- [ticket] [o-8080-exec-132] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T08:27:28.886Z  WARN 1 --- [ticket] [o-8080-exec-132] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(420272) already exists.
+backend-1  | 2026-12-01T08:27:28.887Z  WARN 1 --- [ticket] [io-8080-exec-63] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T08:27:28.887Z  WARN 1 --- [ticket] [io-8080-exec-63] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(420272) already exists.
+backend-1  | 2026-12-01T08:27:28.887Z  WARN 1 --- [ticket] [o-8080-exec-114] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T08:27:28.888Z  WARN 1 --- [ticket] [o-8080-exec-114] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(420267) already exists.
+backend-1  | 2026-12-01T08:27:28.888Z  WARN 1 --- [ticket] [o-8080-exec-143] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T08:27:28.888Z  WARN 1 --- [ticket] [o-8080-exec-143] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(420275) already exists.
+backend-1  | 2026-12-01T08:27:28.890Z  WARN 1 --- [ticket] [o-8080-exec-198] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T08:27:28.890Z  WARN 1 --- [ticket] [o-8080-exec-198] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(420268) already exists.
+backend-1  | 2026-12-01T08:27:28.891Z  WARN 1 --- [ticket] [o-8080-exec-130] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T08:27:28.891Z  WARN 1 --- [ticket] [o-8080-exec-130] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(420273) already exists.
+backend-1  | 2026-12-01T08:27:28.892Z  WARN 1 --- [ticket] [o-8080-exec-125] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T08:27:28.892Z  WARN 1 --- [ticket] [o-8080-exec-125] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(420272) already exists.
+backend-1  | 2026-12-01T08:27:28.894Z  WARN 1 --- [ticket] [o-8080-exec-157] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T08:27:28.894Z  WARN 1 --- [ticket] [o-8080-exec-157] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(420273) already exists.
+backend-1  | 2026-12-01T08:27:28.894Z  WARN 1 --- [ticket] [o-8080-exec-145] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T08:27:28.894Z  WARN 1 --- [ticket] [o-8080-exec-145] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(420269) already exists.
+backend-1  | 2026-12-01T08:27:28.894Z  WARN 1 --- [ticket] [io-8080-exec-66] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T08:27:28.894Z  WARN 1 --- [ticket] [io-8080-exec-66] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(420273) already exists.
+backend-1  | 2026-12-01T08:27:28.894Z  WARN 1 --- [ticket] [o-8080-exec-132] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T08:27:28.895Z  WARN 1 --- [ticket] [o-8080-exec-132] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(420269) already exists.
+backend-1  | 2026-12-01T08:27:28.894Z  WARN 1 --- [ticket] [io-8080-exec-46] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T08:27:28.895Z  WARN 1 --- [ticket] [io-8080-exec-46] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(420272) already exists.
+backend-1  | 2026-12-01T08:27:28.896Z  WARN 1 --- [ticket] [o-8080-exec-197] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T08:27:28.896Z  WARN 1 --- [ticket] [o-8080-exec-197] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(420267) already exists.
+backend-1  | 2026-12-01T08:27:28.897Z  WARN 1 --- [ticket] [io-8080-exec-15] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T08:27:28.897Z  WARN 1 --- [ticket] [io-8080-exec-15] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(420269) already exists.
+backend-1  | 2026-12-01T08:27:28.900Z  WARN 1 --- [ticket] [o-8080-exec-146] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T08:27:28.900Z  WARN 1 --- [ticket] [o-8080-exec-146] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(420274) already exists.
+backend-1  | 2026-12-01T08:27:28.900Z  WARN 1 --- [ticket] [o-8080-exec-184] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T08:27:28.900Z  WARN 1 --- [ticket] [o-8080-exec-184] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(420275) already exists.
+backend-1  | 2026-12-01T08:27:28.900Z  WARN 1 --- [ticket] [io-8080-exec-92] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T08:27:28.900Z  WARN 1 --- [ticket] [io-8080-exec-92] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(420269) already exists.
+backend-1  | 2026-12-01T08:27:28.900Z  WARN 1 --- [ticket] [o-8080-exec-126] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T08:27:28.900Z  WARN 1 --- [ticket] [o-8080-exec-126] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(420270) already exists.
+backend-1  | 2026-12-01T08:27:28.901Z  WARN 1 --- [ticket] [io-8080-exec-20] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T08:27:28.901Z  WARN 1 --- [ticket] [io-8080-exec-20] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(420268) already exists.
+backend-1  | 2026-12-01T08:27:28.902Z  WARN 1 --- [ticket] [o-8080-exec-141] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T08:27:28.902Z  WARN 1 --- [ticket] [o-8080-exec-141] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(420270) already exists.
+backend-1  | 2026-12-01T08:27:28.903Z  WARN 1 --- [ticket] [o-8080-exec-162] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T08:27:28.903Z  WARN 1 --- [ticket] [o-8080-exec-162] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(420274) already exists.
+backend-1  | 2026-12-01T08:27:28.904Z  WARN 1 --- [ticket] [o-8080-exec-117] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T08:27:28.904Z  WARN 1 --- [ticket] [o-8080-exec-117] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(420272) already exists.
+backend-1  | 2026-12-01T08:27:28.905Z  WARN 1 --- [ticket] [o-8080-exec-173] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T08:27:28.905Z  WARN 1 --- [ticket] [o-8080-exec-173] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(420273) already exists.
+backend-1  | 2026-12-01T08:27:28.906Z  WARN 1 --- [ticket] [io-8080-exec-22] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T08:27:28.906Z  WARN 1 --- [ticket] [o-8080-exec-109] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T08:27:28.906Z  WARN 1 --- [ticket] [o-8080-exec-109] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(420273) already exists.
+backend-1  | 2026-12-01T08:27:28.906Z  WARN 1 --- [ticket] [io-8080-exec-22] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(420271) already exists.
+backend-1  | 2026-12-01T08:27:28.908Z  WARN 1 --- [ticket] [io-8080-exec-10] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T08:27:28.908Z  WARN 1 --- [ticket] [io-8080-exec-10] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(420275) already exists.
+backend-1  | 2026-12-01T08:27:28.909Z  WARN 1 --- [ticket] [o-8080-exec-102] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T08:27:28.909Z  WARN 1 --- [ticket] [o-8080-exec-102] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(420267) already exists.
+backend-1  | 2026-12-01T08:27:28.909Z  WARN 1 --- [ticket] [io-8080-exec-48] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T08:27:28.909Z  WARN 1 --- [ticket] [io-8080-exec-48] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(420266) already exists.
+backend-1  | 2026-12-01T08:27:28.909Z  WARN 1 --- [ticket] [o-8080-exec-141] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T08:27:28.909Z  WARN 1 --- [ticket] [o-8080-exec-141] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(420273) already exists.
+backend-1  | 2026-12-01T08:27:28.910Z  WARN 1 --- [ticket] [nio-8080-exec-5] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T08:27:28.910Z  WARN 1 --- [ticket] [nio-8080-exec-5] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(420267) already exists.
+backend-1  | 2026-12-01T08:27:28.912Z  WARN 1 --- [ticket] [io-8080-exec-22] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T08:27:28.912Z  WARN 1 --- [ticket] [io-8080-exec-22] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(420272) already exists.
+backend-1  | 2026-12-01T08:27:28.912Z  WARN 1 --- [ticket] [o-8080-exec-144] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T08:27:28.912Z  WARN 1 --- [ticket] [o-8080-exec-144] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(420268) already exists.
+backend-1  | 2026-12-01T08:27:28.914Z  WARN 1 --- [ticket] [o-8080-exec-104] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T08:27:28.914Z  WARN 1 --- [ticket] [o-8080-exec-104] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(420269) already exists.
+backend-1  | 2026-12-01T08:27:28.915Z  WARN 1 --- [ticket] [o-8080-exec-181] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T08:27:28.915Z  WARN 1 --- [ticket] [o-8080-exec-181] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(420275) already exists.
+backend-1  | 2026-12-01T08:27:28.916Z  WARN 1 --- [ticket] [o-8080-exec-159] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T08:27:28.916Z  WARN 1 --- [ticket] [o-8080-exec-159] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(420266) already exists.
+backend-1  | 2026-12-01T08:27:28.916Z  WARN 1 --- [ticket] [io-8080-exec-83] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T08:27:28.916Z  WARN 1 --- [ticket] [io-8080-exec-83] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(420273) already exists.
+backend-1  | 2026-12-01T08:27:28.917Z  WARN 1 --- [ticket] [o-8080-exec-171] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T08:27:28.917Z  WARN 1 --- [ticket] [o-8080-exec-171] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(420272) already exists.
+backend-1  | 2026-12-01T08:27:28.917Z  WARN 1 --- [ticket] [o-8080-exec-133] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T08:27:28.917Z  WARN 1 --- [ticket] [o-8080-exec-133] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(420273) already exists.
+backend-1  | 2026-12-01T08:27:28.917Z  WARN 1 --- [ticket] [o-8080-exec-141] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T08:27:28.917Z  WARN 1 --- [ticket] [o-8080-exec-141] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(420266) already exists.
+backend-1  | 2026-12-01T08:27:28.919Z  WARN 1 --- [ticket] [o-8080-exec-113] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T08:27:28.919Z  WARN 1 --- [ticket] [o-8080-exec-113] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(420274) already exists.
+backend-1  | 2026-12-01T08:27:28.920Z  WARN 1 --- [ticket] [o-8080-exec-124] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T08:27:28.920Z  WARN 1 --- [ticket] [o-8080-exec-124] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(420266) already exists.
+backend-1  | 2026-12-01T08:27:28.921Z  WARN 1 --- [ticket] [o-8080-exec-112] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T08:27:28.921Z  WARN 1 --- [ticket] [o-8080-exec-112] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(420270) already exists.
+backend-1  | 2026-12-01T08:27:28.922Z  WARN 1 --- [ticket] [nio-8080-exec-2] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T08:27:28.922Z  WARN 1 --- [ticket] [nio-8080-exec-2] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(420274) already exists.
+backend-1  | 2026-12-01T08:27:28.922Z  WARN 1 --- [ticket] [io-8080-exec-86] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T08:27:28.922Z  WARN 1 --- [ticket] [io-8080-exec-86] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(420267) already exists.
+backend-1  | 2026-12-01T08:27:28.923Z  WARN 1 --- [ticket] [io-8080-exec-21] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T08:27:28.924Z  WARN 1 --- [ticket] [io-8080-exec-21] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(420270) already exists.
+backend-1  | 2026-12-01T08:27:28.925Z  WARN 1 --- [ticket] [io-8080-exec-35] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T08:27:28.925Z  WARN 1 --- [ticket] [io-8080-exec-35] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(420271) already exists.
+backend-1  | 2026-12-01T08:27:28.926Z  WARN 1 --- [ticket] [io-8080-exec-51] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T08:27:28.926Z  WARN 1 --- [ticket] [io-8080-exec-51] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(420268) already exists.
+backend-1  | 2026-12-01T08:27:28.927Z  WARN 1 --- [ticket] [io-8080-exec-59] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T08:27:28.927Z  WARN 1 --- [ticket] [io-8080-exec-59] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(420272) already exists.
+backend-1  | 2026-12-01T08:27:28.928Z  WARN 1 --- [ticket] [io-8080-exec-96] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T08:27:28.928Z  WARN 1 --- [ticket] [io-8080-exec-96] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(420275) already exists.
+backend-1  | 2026-12-01T08:27:28.928Z  WARN 1 --- [ticket] [io-8080-exec-44] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T08:27:28.928Z  WARN 1 --- [ticket] [io-8080-exec-44] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(420270) already exists.
+backend-1  | 2026-12-01T08:27:28.929Z  WARN 1 --- [ticket] [io-8080-exec-86] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T08:27:28.929Z  WARN 1 --- [ticket] [io-8080-exec-86] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(420270) already exists.
+backend-1  | 2026-12-01T08:27:28.930Z  WARN 1 --- [ticket] [nio-8080-exec-4] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T08:27:28.930Z  WARN 1 --- [ticket] [nio-8080-exec-4] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(420273) already exists.
+backend-1  | 2026-12-01T08:27:28.930Z  WARN 1 --- [ticket] [io-8080-exec-21] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T08:27:28.930Z  WARN 1 --- [ticket] [io-8080-exec-21] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(420269) already exists.
+backend-1  | 2026-12-01T08:27:28.931Z  WARN 1 --- [ticket] [o-8080-exec-128] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T08:27:28.931Z  WARN 1 --- [ticket] [o-8080-exec-128] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(420267) already exists.
+backend-1  | 2026-12-01T08:27:28.932Z  WARN 1 --- [ticket] [o-8080-exec-165] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T08:27:28.932Z  WARN 1 --- [ticket] [o-8080-exec-165] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(420266) already exists.
+backend-1  | 2026-12-01T08:27:28.934Z  WARN 1 --- [ticket] [io-8080-exec-98] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T08:27:28.934Z  WARN 1 --- [ticket] [io-8080-exec-98] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(420268) already exists.
+backend-1  | 2026-12-01T08:27:28.936Z  WARN 1 --- [ticket] [o-8080-exec-189] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T08:27:28.936Z  WARN 1 --- [ticket] [o-8080-exec-189] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(420275) already exists.
+backend-1  | 2026-12-01T08:27:28.936Z  WARN 1 --- [ticket] [o-8080-exec-182] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T08:27:28.936Z  WARN 1 --- [ticket] [o-8080-exec-182] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(420274) already exists.
+backend-1  | 2026-12-01T08:27:28.937Z  WARN 1 --- [ticket] [io-8080-exec-96] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T08:27:28.937Z  WARN 1 --- [ticket] [io-8080-exec-96] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(420272) already exists.
+backend-1  | 2026-12-01T08:27:28.938Z  WARN 1 --- [ticket] [io-8080-exec-16] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T08:27:28.938Z  WARN 1 --- [ticket] [io-8080-exec-16] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(420271) already exists.
+backend-1  | 2026-12-01T08:27:28.938Z  WARN 1 --- [ticket] [io-8080-exec-19] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T08:27:28.938Z  WARN 1 --- [ticket] [io-8080-exec-19] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(420274) already exists.
+backend-1  | 2026-12-01T08:27:28.939Z  WARN 1 --- [ticket] [io-8080-exec-24] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T08:27:28.939Z  WARN 1 --- [ticket] [io-8080-exec-24] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(420269) already exists.
+backend-1  | 2026-12-01T08:27:28.939Z  WARN 1 --- [ticket] [o-8080-exec-160] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T08:27:28.939Z  WARN 1 --- [ticket] [o-8080-exec-160] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(420274) already exists.
+backend-1  | 2026-12-01T08:27:28.939Z  WARN 1 --- [ticket] [io-8080-exec-91] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T08:27:28.939Z  WARN 1 --- [ticket] [o-8080-exec-165] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T08:27:28.939Z  WARN 1 --- [ticket] [o-8080-exec-165] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(420267) already exists.
+backend-1  | 2026-12-01T08:27:28.939Z  WARN 1 --- [ticket] [io-8080-exec-91] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(420266) already exists.
+backend-1  | 2026-12-01T08:27:28.941Z  WARN 1 --- [ticket] [nio-8080-exec-9] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T08:27:28.941Z  WARN 1 --- [ticket] [nio-8080-exec-9] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(420272) already exists.
+backend-1  | 2026-12-01T08:27:28.942Z  WARN 1 --- [ticket] [io-8080-exec-67] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T08:27:28.942Z  WARN 1 --- [ticket] [io-8080-exec-67] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(420273) already exists.
+backend-1  | 2026-12-01T08:27:28.943Z  WARN 1 --- [ticket] [o-8080-exec-189] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T08:27:28.943Z  WARN 1 --- [ticket] [o-8080-exec-189] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(420271) already exists.
+backend-1  | 2026-12-01T08:27:28.943Z  WARN 1 --- [ticket] [o-8080-exec-122] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T08:27:28.943Z  WARN 1 --- [ticket] [o-8080-exec-122] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(420270) already exists.
+backend-1  | 2026-12-01T08:27:28.945Z  WARN 1 --- [ticket] [o-8080-exec-176] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T08:27:28.945Z  WARN 1 --- [ticket] [o-8080-exec-176] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(420274) already exists.
+backend-1  | 2026-12-01T08:27:28.946Z  WARN 1 --- [ticket] [o-8080-exec-183] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T08:27:28.947Z  WARN 1 --- [ticket] [o-8080-exec-183] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(420271) already exists.
+backend-1  | 2026-12-01T08:27:28.947Z  WARN 1 --- [ticket] [io-8080-exec-18] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T08:27:28.947Z  WARN 1 --- [ticket] [io-8080-exec-18] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(420269) already exists.
+backend-1  | 2026-12-01T08:27:28.947Z  WARN 1 --- [ticket] [o-8080-exec-152] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T08:27:28.947Z  WARN 1 --- [ticket] [o-8080-exec-152] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(420270) already exists.
+backend-1  | 2026-12-01T08:27:28.947Z  WARN 1 --- [ticket] [io-8080-exec-55] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T08:27:28.947Z  WARN 1 --- [ticket] [io-8080-exec-55] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(420272) already exists.
+backend-1  | 2026-12-01T08:27:28.948Z  WARN 1 --- [ticket] [o-8080-exec-115] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T08:27:28.948Z  WARN 1 --- [ticket] [o-8080-exec-115] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(420275) already exists.
+backend-1  | 2026-12-01T08:27:28.948Z  WARN 1 --- [ticket] [o-8080-exec-163] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T08:27:28.948Z  WARN 1 --- [ticket] [o-8080-exec-163] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(420275) already exists.

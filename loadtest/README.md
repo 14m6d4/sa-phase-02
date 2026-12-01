@@ -93,7 +93,8 @@ else to install). Every run is one command and one results directory:
 
 1. builds the service at its git SHA on `sut`, base images pinned by digest, actuator added for telemetry;
 2. `docker compose down -v`, `pg_test_fsync` on the idle disk, then the stack with its cpuset split
-   (`homelab-baseline.yml`: backend 0-8, PostgreSQL 9-12, exporters 13; `k6` has 0-11 of `load`);
+   (`homelab-baseline.yml`: backend 0-8, PostgreSQL 9-12, exporters 13; `k6` has 0-11 of `load` and
+   `GOMEMLIMIT=12GiB`, without which 4,000 hot-sale VUs run `load` out of memory);
 3. `seed.sql`, `VACUUM ANALYZE` and `CHECKPOINT`, so autovacuum does not land in a measured step;
 4. refuses to measure while any fact of `meta.json` is unknown, or PostgreSQL's live `synchronous_commit`
    is not the one asked for;
