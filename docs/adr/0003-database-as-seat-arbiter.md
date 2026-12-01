@@ -63,6 +63,33 @@ database clock decides time. The exact statements are the resolution of #23, ref
 
 ## Results
 
-<!-- ponytail: pending until the owners hand in their numbers by 2026-12-10 (#30, #43); replace this section with them. -->
+<!-- ponytail: the homelab half waits for the final session (#43); add it here. -->
 
-**Pending.** Violations over I1 to I13 on Docker Compose and on the homelab (target 0), the `contention` ceiling against the baseline, and the hot-sale integrity checks (all 5,000 Seats sold, 0 stale Pending Orders). Owner: 14m6d4.
+**Races on Docker Compose (#30, PR #92).** `loadtest/races.sh` runs I1 to I13 against phase 2, 100 rounds
+each with 20 concurrent clients, one sales instance, Grace 1 s and provider latency 1.2 s (`loadtest/races.yml`,
+so that rounds hit the Grace boundary). Run of 2026-11-30 on a developer machine, kept locally in
+the gitignored loadtest results (not committed); its `meta.json` records `1e82f42`, the HEAD before PR #92's
+commits, because `races.sh` records HEAD and not uncommitted changes. The run used the PR's uncommitted tree,
+so the voider fix below is not proven by the recorded SHA; the rerun on a clean `main` (#95) settles it.
+
+| Race | Baseline, homelab (ADR 0005) | Phase 2, Docker Compose |
+| --- | --- | --- |
+| I1 to I4 | 100/100 in both runs, SQL invariants fail | 0/100 each, SQL invariants pass |
+| I5 | 100/100 in both runs, 100 5xx, SQL invariants pass | 0/100, no 5xx, SQL invariants pass |
+| I6 to I13 | not run (the baseline harness runs I1 to I5 only) | 0/100 each, no 5xx, SQL invariants pass |
+
+- **Rules that differ from the baseline.** I1 counts a violation only when a pay and a cancel both succeed,
+  since a repeated pay of the same Order answers 200 by design. I11 is read as agreed on #23 (comment of
+  2026-11-30): no Order becomes Paid after the Event cancel, and no Pending Order remains after one sweeper
+  period; Orders Paid before the cancel stay Paid.
+- **I9 found a bug, fixed in `61eed96`.** With virtual threads every fixed-delay `@Scheduled` task shares
+  one scheduler thread. After sales was killed with 100 pays in flight, the orphan-charge voider voided one
+  charge per provider call and held the sweeper up the whole time: 39 Pending Orders past their Grace. The voider
+  now runs at a fixed rate on its own virtual thread; overlapping passes void different charges, each under
+  its own `voiding_until` lease.
+- **Known limitation.** Cancelling an Event does not refund Tickets already sold; that needs a refund flow
+  through the provider, which is outside phase 2 (#23).
+
+**Pending (#43).** Violations over I1 to I13 on the homelab, the `contention` ceiling against the baseline's
+1,600 it/s, and the hot-sale integrity checks (all 5,000 Seats sold, 0 stale Pending Orders; the baseline sold
+1,966 and 2,039 and left 128 and 114). Owner: 14m6d4.

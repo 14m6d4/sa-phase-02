@@ -275,7 +275,13 @@ bash loadtest/races.sh          # or: bash loadtest/races.sh I9 I10
 Results go to `loadtest/results/<date>-phase2-races/<race>/` (`summary.json`, `invariants.txt`,
 `k6.log`, `events.json`), and `report.py` prints the table at the end. The script exits non-zero on any
 violation, server error (except I9's, which the kill causes), round that could not be set up, or violated
-invariant, and I9 fails unless the kill left a charge to void. The homelab runner (#40) can call it as is.
+invariant, and I9 fails unless the kill left a charge to void.
+
+`homelab.py` does not call it yet (#43). It runs on the host of the compose stack (`sut`), since it drives the
+stack with `docker compose` (the `races.yml` overlay, killing sales for I9, psql, the stub's `GET /charges`) and
+runs k6 there too: races measure correctness, so k6 sharing `sut` does not skew them, but keep them out of the
+timed runs. On exit it brings the plain stack back up; run the races last, or before a fresh `up` for measured
+runs. The 13 races take about 25 minutes; copy `report.py`'s table into the repo-root `results/` with the session's metadata.
 
 ## Fault injection (#41)
 

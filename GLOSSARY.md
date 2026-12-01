@@ -21,7 +21,7 @@ An Event that is published but not yet On Sale.
 The state in which an Event's Seats can be ordered and paid. An Admin opens it; selling stops by itself once the Event has started.
 
 **Cancelled Event**:
-An Event an Admin called off. Final: its Pending Orders become Cancelled and its Tickets Cancelled; refunds are not part of the model.
+An Event an Admin called off. Final: its Pending Orders become Cancelled; Paid Orders and their Tickets stay valid, since refunds are not part of the model (#23).
 
 ### Buying
 
