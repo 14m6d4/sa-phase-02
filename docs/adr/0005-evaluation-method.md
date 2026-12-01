@@ -81,14 +81,18 @@ runs), faults **200 it/s**. No rate for faults that crash PostgreSQL: the durabl
 | `browse` | 200, 200 it/s | 300 it/s: p95 > 200 ms, dropped iterations |
 | `book` | 400, 400 it/s | 600 it/s: p95 > 200 ms, dropped iterations |
 | `contention` | 800, 1,200, 1,200 it/s | 1,200 (first run only) or 1,600 it/s: p95 > 200 ms, dropped iterations |
-| `login` | none, none | 50 it/s: p95 224 ms in both |
+| `login` | none, none (from 50); none, none (from 10) | 50 it/s: p95 224 ms; 10 it/s: p95 210 ms |
 | `book`, `synchronous_commit = on` | none (one run) | 50 it/s: p95 409 ms, 34 dropped |
 
 - **`contention` is noisy.** Runs 3, 4 and 5 spread beyond 10% because 1,200 it/s is at the edge: run 3
-  dropped 345 iterations (0.5%), the other two none. Runs 1 and 2 are not comparable: the script let one
+  dropped 345 iterations (0.5%), the other two none. Decided: **1,200 it/s** is the baseline that #10's
+  target compares against, the harder one for phase 2. Runs 1 and 2 are not comparable: the script let one
   Customer win all ten Seats and then counted its 400s for exceeding the Seat Cap as errors.
-- **`login` has no ceiling at 50 it/s or more** (BCrypt uses 7 of 9 cores), so the targets of #10 stated as
-  multiples of it have no number from this session.
+- **`login` has no ceiling, not even at 10 it/s**, so the targets of #10 stated as multiples of it have no
+  number from this session. One BCrypt check (cost 10) used about 141 ms of CPU at 50 it/s but 194 ms at
+  10 it/s, so light steps ran on a slower clock. Suspected, not yet proven: idle cores drop to 1.2 GHz under
+  the `performance` governor (`energy_perf_bias` 7 on the host). If proven, it makes low steps of every
+  scenario look slower than they are.
 - **Hot sale at 400 arrivals/s, two runs:** about 99% of buyers have no outcome in 120 s; 102 and 104 of
   5,000 Seats sold, 1,381 and 1,383 stale Pending Orders, SQL invariants pass. End-to-end percentiles cover
   only the 64 and 55 buyers that finished, so they differ widely and mean little. k6 reached its 4,000 VU

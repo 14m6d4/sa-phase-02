@@ -7,6 +7,7 @@ One directory per run, named `<date>-<version>-<scenario>[-durable]-run<n>` (ADR
 | --- | --- |
 | `2026-12-01-baseline-{browse,book,login,race,hot-sale}-run{1,2}`, `...-book-durable-run1` | session 1 (#40) |
 | `2026-12-01-baseline-contention-run{3,4,5}` | session 1, after the fix of `contention.js` |
+| `2026-12-01-baseline-login-run{3,4}` | session 1, the search started at 10 it/s; see the `login` note in ADR 0005 |
 | `2026-12-01-baseline-contention-run{1,2}` | not comparable: one Customer won all ten Seats and its Seat Cap 400s broke the first step |
 | `...-aborted-<time>` | not a result: k6 ran out of memory on `load` |
 | `spike-rates.json` | the locked rates of every later run; never edited by hand |

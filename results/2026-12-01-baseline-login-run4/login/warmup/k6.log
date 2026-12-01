@@ -1,0 +1,23 @@
+     ✓ login returns a token
+
+     checks.........................: 100.00% ✓ 1498     ✗ 0   
+     data_received..................: 1.6 MB  54 kB/s
+     data_sent......................: 321 kB  11 kB/s
+     dropped_iterations.............: 3       0.099419/s
+     http_req_blocked...............: avg=45.67µs  min=6.53µs   med=10.93µs  max=1.91ms   p(90)=15.45µs  p(95)=41.43µs  p(99)=988.19µs
+     http_req_connecting............: avg=27.95µs  min=0s       med=0s       max=1.76ms   p(90)=0s       p(95)=0s       p(99)=847.74µs
+     http_req_duration..............: avg=306.93ms min=122.54ms med=176.81ms max=1.9s     p(90)=827.35ms p(95)=979.46ms p(99)=1.28s   
+       { expected_response:true }...: avg=306.93ms min=122.54ms med=176.81ms max=1.9s     p(90)=827.35ms p(95)=979.46ms p(99)=1.28s   
+     ✓ { phase:load }...............: avg=306.93ms min=122.54ms med=176.81ms max=1.9s     p(90)=827.35ms p(95)=979.46ms p(99)=1.28s   
+     http_req_failed................: 0.00%   ✓ 0        ✗ 1498
+     ✓ { phase:load }...............: 0.00%   ✓ 0        ✗ 1498
+     http_req_receiving.............: avg=125.58µs min=55.51µs  med=115.48µs max=901.69µs p(90)=159.09µs p(95)=181.64µs p(99)=257.52µs
+     http_req_sending...............: avg=61.3µs   min=28.05µs  med=54.47µs  max=263.28µs p(90)=80.7µs   p(95)=94.32µs  p(99)=149.06µs
+     http_req_tls_handshaking.......: avg=0s       min=0s       med=0s       max=0s       p(90)=0s       p(95)=0s       p(99)=0s      
+     http_req_waiting...............: avg=306.74ms min=122.33ms med=176.63ms max=1.9s     p(90)=827.17ms p(95)=979.21ms p(99)=1.28s   
+     http_reqs......................: 1498    49.64303/s
+     ✓ { phase:load }...............: 1498    49.64303/s
+     iteration_duration.............: avg=307.48ms min=123.05ms med=177.35ms max=1.9s     p(90)=828.03ms p(95)=980.02ms p(99)=1.28s   
+     iterations.....................: 1498    49.64303/s
+     vus............................: 7       min=7      max=50
+     vus_max........................: 53      min=50     max=53
