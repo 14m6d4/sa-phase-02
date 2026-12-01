@@ -1,8 +1,12 @@
 #!/usr/bin/env python3
 """Checks report.py's verdicts on hand-made k6 summaries. Run: python3 loadtest/test_report.py"""
+import contextlib
+import io
+import tempfile
 import unittest
+from pathlib import Path
 
-from report import hot_sale, race, verdict
+from report import hot_sale, print_telemetry, race, verdict
 
 
 def summary(**metrics):
@@ -58,6 +62,24 @@ class Race(unittest.TestCase):
     def test_counts(self):
         r = race(summary(race_rounds={"count": 100}, race_violations={"count": 37}))
         self.assertEqual((r["rounds"], r["violations"], r["server_errors"]), (100, 37, 0))
+
+
+def k6_warning(telemetry):
+    with tempfile.TemporaryDirectory() as directory:
+        Path(directory, "telemetry.csv").write_text(telemetry)
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            print_telemetry(Path(directory))
+    return [line.strip() for line in out.getvalue().splitlines() if "WARNING" in line]
+
+
+class K6Saturation(unittest.TestCase):
+    def test_kaggle_gives_k6_one_core(self):
+        self.assertEqual(len(k6_warning("cpu_k6\n95\n")), 1)
+        self.assertEqual(k6_warning("cpu_k6\n60\n"), [])
+
+    def test_homelab_gives_k6_several_cores(self):
+        self.assertEqual(k6_warning("cpu_k6,k6_cores\n600,12\n"), [])
+        self.assertEqual(len(k6_warning("cpu_k6,k6_cores\n1100,12\n")), 1)
 
 
 if __name__ == "__main__":

@@ -16,7 +16,8 @@ MAX_P95_MS = 200
 MAX_ERROR_RATE = 0.01
 MIN_CHECK_RATE = 0.99
 MIN_ACHIEVED = 0.95
-# k6 has one core on Kaggle; near it, a break may be k6 falling behind rather than the service.
+# Percent of each core k6 has (one on Kaggle, the k6_cores column on the homelab); near it, a break may
+# be k6 falling behind rather than the service.
 K6_SATURATED = 90
 SCENARIOS = ["browse", "book", "contention", "login"]
 RACES = [f"I{n}" for n in range(1, 14)]
@@ -117,7 +118,8 @@ def telemetry(directory):
     peaks = {name: max(column(name), default=None) for name in ("hikari_pending", "tomcat_busy")}
     return {
         **{name: mean(column(name)) for name in ("cpu_java", "cpu_postgres", "cpu_k6", "iowait", "hikari_active",
-                                                 "pg_active", "pg_lock", "pg_lwlock", "pg_io", "pg_other")},
+                                                 "pg_active", "pg_lock", "pg_lwlock", "pg_io", "pg_other",
+                                                 "k6_cores")},
         **peaks,
         "acquire_ms": acquire_ms / acquires if acquires else None,
         "gc_ms": delta("gc_pause_total_ms"),
@@ -131,8 +133,10 @@ def print_telemetry(directory):
         return
     print(f"  CPU (% of one core): java {fmt(t['cpu_java'], '.0f')}, postgres {fmt(t['cpu_postgres'], '.0f')}, "
           f"k6 {fmt(t['cpu_k6'], '.0f')}; iowait {fmt(t['iowait'], '.1f')}%")
-    if t["cpu_k6"] is not None and t["cpu_k6"] >= K6_SATURATED:
-        print(f"  WARNING: k6 used {t['cpu_k6']:.0f}% of its core: this step may show k6's limit, not the service's")
+    cores = t["k6_cores"] or 1
+    if t["cpu_k6"] is not None and t["cpu_k6"] >= K6_SATURATED * cores:
+        print(f"  WARNING: k6 used {t['cpu_k6']:.0f}% of its {cores:.0f} core(s): this step may show k6's limit, "
+              "not the service's")
     print(f"  Hikari: active {fmt(t['hikari_active'], '.1f')}, peak pending {fmt(t['hikari_pending'], '.0f')}, "
           f"mean acquire {fmt(t['acquire_ms'], '.2f')} ms; Tomcat peak busy threads {fmt(t['tomcat_busy'], '.0f')}; "
           f"GC pause {fmt(t['gc_ms'], ',.0f')} ms")

@@ -1,0 +1,25 @@
+# The baseline on the homelab's sut VM (#40), over its own docker-compose.yml and the exporters that
+# both versions carry (deploy/observability/exporters.yml). homelab.py starts it; the cpuset split
+# covers all 14 vCPUs and is recorded with every result. Images are pinned by digest.
+services:
+  backend:
+    image: bench/baseline:${SERVICE_SHA:?}
+    cpuset: ${BACKEND_CPUS:-0-8}
+    ports: !override
+      - "${PRIVATE_IP:?}:8080:8080"
+    environment:
+      # Telemetry only, for the actuator that homelab.py adds to this build; the service config stays untouched.
+      MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE: health,metrics
+      SERVER_TOMCAT_MBEANREGISTRY_ENABLED: "true"
+  postgres:
+    image: postgres:18@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328
+    cpuset: ${POSTGRES_CPUS:-9-12}
+    command: ["postgres", "-c", "shared_preload_libraries=pg_stat_statements", "-c", "synchronous_commit=${SYNCHRONOUS_COMMIT:?}"]
+    # The baseline publishes PostgreSQL on every interface with a known password.
+    ports: !reset []
+  postgres-exporter:
+    image: quay.io/prometheuscommunity/postgres-exporter:v0.18.1@sha256:fb96c4413985d4b23ab02b19022b3d70a86c8e0a62f41ab15ebb6f4673781a5d
+    cpuset: ${POSTGRES_EXPORTER_CPUS:-13}
+  cadvisor:
+    image: gcr.io/cadvisor/cadvisor:v0.52.1@sha256:f40e65878e25c2e78ea037f73a449527a0fb994e303dc3e34cb6b187b4b91435
+    cpuset: ${CADVISOR_CPUS:-13}
