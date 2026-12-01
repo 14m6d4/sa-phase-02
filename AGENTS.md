@@ -13,6 +13,7 @@ as-is in `docs/archive/phase-1/`; the baseline code lives only at the tag.
 Every design decision is the resolution comment of a closed child ticket of
 the map issue "Phase 2: plan the quality improvements of the ticketing system"
 (#1); its body indexes them. Read the ticket before changing what it decided.
+A ticket comment that changes a decision updates `GLOSSARY.md` and the ADRs it touches in the same PR.
 Implementation work is tracked as sub-issues of "Phase 2 implementation" (#24).
 
 # Commands
@@ -28,7 +29,8 @@ JDK 25 is required: `./mvnw` uses `JAVA_HOME`. Docker is required for tests
 - A second stack beside the first: set `COMPOSE_PROJECT_NAME` and the host ports `GATEWAY_PORT`,
   `POSTGRES_PORT`, `SALES_MANAGEMENT_PORTS`, `IDENTITY_MANAGEMENT_PORT`, `CATALOGUE_MANAGEMENT_PORTS`,
   `WAITING_ROOM_MANAGEMENT_PORTS`, `PAYMENT_STUB_MANAGEMENT_PORT`, and point `GATEWAY_URL` at it for `deploy/smoke.sh`.
-- Repository guardrails (compose ports bind a host IP, `ponytail:` comments name a ticket): `bash deploy/lint.sh`.
+- Repository guardrails (compose ports bind a host IP, `ponytail:` comments name a ticket, run scripts
+  refuse uncommitted changes, ADRs cite committed `results/`): `bash deploy/lint.sh`.
 - Gateway config against stub upstreams: `bash gateway/test.sh`.
 - Load tests compare baseline and phase 2 with the same scripts: `loadtest/README.md`.
 

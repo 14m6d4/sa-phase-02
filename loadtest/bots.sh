@@ -20,6 +20,8 @@
 # whether the bot share met the target.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+# meta.json records HEAD as the commit that ran (lint.sh checks this guard is here).
+[ -z "$(git status --porcelain --untracked-files=no)" ] || { echo "uncommitted changes: commit them first, so meta.json's commit is the code that ran" >&2; exit 2; }
 
 HUMANS=${HUMANS:-450}
 BOT_CLIENTS=${BOT_CLIENTS:-50}
