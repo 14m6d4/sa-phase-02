@@ -68,7 +68,7 @@ database clock decides time. The exact statements are the resolution of #23, ref
 **Races on Docker Compose (#30, PR #92).** `loadtest/races.sh` runs I1 to I13 against phase 2, 100 rounds
 each with 20 concurrent clients, one sales instance, Grace 1 s and provider latency 1.2 s (`loadtest/races.yml`,
 so that rounds hit the Grace boundary). Run of 2026-11-30 on a developer machine, kept locally in
-`loadtest/results/final/` (not committed); its `meta.json` records `1e82f42`, the HEAD before PR #92's
+the gitignored loadtest results (not committed); its `meta.json` records `1e82f42`, the HEAD before PR #92's
 commits, because `races.sh` records HEAD and not uncommitted changes. The run used the PR's uncommitted tree,
 so the voider fix below is not proven by the recorded SHA; the homelab rerun on `main` (#43) settles it.
 
