@@ -166,7 +166,8 @@ PSQL="docker compose -p loadtest -f ../baseline/docker-compose.yml exec -T postg
 $PSQL -v ON_ERROR_STOP=1 -q < loadtest/seed.sql
 ```
 
-`loadtest/compose.yml` preloads `pg_stat_statements`. Then, from the repository root (k6 opens a
+`loadtest/results/` is gitignored: before an ADR cites a run, commit it under the repo-root `results/`
+(`deploy/lint.sh` rejects `loadtest/results/` in `docs/adr/`). `loadtest/compose.yml` preloads `pg_stat_statements`. Then, from the repository root (k6 opens a
 relative `TOKENS_FILE` from the script's directory, so pass an absolute path):
 
 ```sh

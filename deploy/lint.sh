@@ -3,7 +3,10 @@
 # 1. Every published port in docker-compose.yml and deploy/**/*.yml binds an explicit host IP
 #    (a literal or ${VAR...}), so nothing listens on every interface by accident. Only the
 #    gateway's public port is exempt.
-# 2. Every ponytail comment outside Markdown names its ticket (#<number>) somewhere in the comment.
+# 2. Every ponytail comment names its ticket (#<number>) somewhere in the comment; in Markdown, only
+#    HTML comments opened with <!-- count, so prose about the convention does not.
+# 3. Every script that records "commit": "$(git rev-parse HEAD)" refuses a tree with uncommitted changes.
+# 4. ADRs cite committed results (results/), not the gitignored loadtest/results/.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 fail=0
@@ -38,6 +41,30 @@ if [ "$ponytail_status" -eq 0 ]; then
     END { flush(); exit bad }
   ' || fail=1
 elif [ "$ponytail_status" -ne 1 ]; then
+  fail=1
+fi
+
+# In Markdown the comment runs from its opening <!-- to the next -->.
+md_status=0
+md_files=$(git grep -l '<!-- ponytai[l]:' -- '*.md') || md_status=$?
+if [ "$md_status" -eq 0 ]; then
+  printf '%s\n' "$md_files" | xargs -r awk '
+    FNR == 1 { block = "" }
+    /<!-- ponytai[l]:/ { block = " "; where = FILENAME ":" FNR }
+    block != "" { block = block " " $0; if (/-->/) { if (block !~ /#[0-9]+/) { print where ": ponytail comment names no ticket (#<number>)"; bad = 1 } block = "" } }
+    END { exit bad }
+  ' || fail=1
+elif [ "$md_status" -ne 1 ]; then
+  fail=1
+fi
+
+for script in $(git grep -l '"commit": "$(git rev-parse HEAD)"' || true); do
+  grep -q 'git status --porcelain' "$script" \
+    || { echo "$script: records HEAD as its commit but does not refuse uncommitted changes"; fail=1; }
+done
+
+if git grep -n 'loadtest/results' -- 'docs/adr/*.md'; then
+  echo "docs/adr: cite results committed under results/; loadtest/results/ is gitignored"
   fail=1
 fi
 
