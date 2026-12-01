@@ -50,6 +50,19 @@ on its own `cpuset`.
 
 ## Results
 
-<!-- ponytail: pending until the owners hand in their numbers by 2026-12-10 (#40, #41, #43); replace this section with them. -->
+<!-- ponytail: the phase 2 half waits for the final session (#43); add it here. -->
 
-**Pending.** Stepped `browse`/`book`/`contention`/`login` ceilings against the baseline, the login bulkhead (login at 2x its ceiling keeps `browse`/`book` p95 under SLO), the 1/2/4-instance scaling curve and the kill-one-instance fault, with the per-service cpuset split. Owners: 14m6d4 (performance), strycks (availability).
+**Baseline**, homelab session 1 (#40, ADR 0005): `phase-01-baseline`, one backend instance on cpuset 0-8,
+PostgreSQL on 9-12, data in `results/`.
+
+| Stepped run | Baseline ceiling (it/s) | Phase 2 |
+| --- | --- | --- |
+| `browse` | 400 | pending (#43) |
+| `book` | 300 | pending (#43) |
+| `contention` | 1,600 (runs: 2,400, 1,600, 1,600; ADR 0005 takes the lowest) | pending (#43) |
+| `login` | 60 | pending (#43) |
+| `book`, `synchronous_commit = on` | 30 | pending (#43) |
+
+**Pending (#43).** Phase 2's ceilings in the same steps, the login bulkhead (login at 2x its ceiling keeps
+`browse`/`book` p95 under SLO), the 1/2/4-instance scaling curve and the kill-one-instance fault, with the
+per-service cpuset split. Owners: 14m6d4 (performance), strycks (availability).
