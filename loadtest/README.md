@@ -106,7 +106,7 @@ else to install). Every run is one command and one results directory:
 | --- | --- |
 | `python3 loadtest/homelab.py run --scenario book --run 1` | one run; scenarios: browse, book, contention, login, hot-sale, race |
 | `... --sync on` | the same with `synchronous_commit = on`: the durable write ceiling |
-| `python3 loadtest/homelab.py lock <run 1> <run 2> --durable <run>` | `results/spike-rates.json`: hot sale at the lower `book` ceiling, faults at half of it |
+| `python3 loadtest/homelab.py lock <run 1> <run 2> --durable <run> <run>` | `results/spike-rates.json`: hot sale at the lower `book` ceiling, faults at half of it |
 | `bash loadtest/homelab-session1.sh` | all of session 1, in tmux; start it again to finish an interrupted one |
 | `python3 loadtest/report.py results/<run>` | the tables of a run |
 
@@ -115,6 +115,11 @@ A run with other settings (`--duration`, `--rate`, ...) needs a `--label`, and a
 cpusets or VM differ. The steps of the search lie 33% or more apart, so two ceilings either agree or are
 refused; measure `book` again (`--run 3`) and report all three. `hot-sale` reads the locked rate. The steps of one run share a database, so `book`
 moves on to unused Seats and `contention` to the next Event.
+
+Once, in the server's iLO or BIOS: HPE Power Regulator **Static High Performance**. Under Dynamic Power Savings
+the firmware ran lightly loaded cores at 1.2 GHz whatever the governor, so light steps looked 1.3 to 1.5 times
+slower. A run times a loop on `sut` with and without a 900 ms pause (`clockRatio` in `meta.json`) and is refused
+when the pause makes it more than 15% slower.
 
 Before a session, on the server: governor `performance` and OpenStack confined to CPUs 42-55, both lost
 on reboot.

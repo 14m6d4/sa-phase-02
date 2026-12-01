@@ -61,6 +61,10 @@ def book(ceiling, run=1, stopped="broke", **changes):
     return meta
 
 
+def durable_book(ceiling, run=1, **changes):
+    return book(ceiling, run, synchronousCommit="on", startRate=10, **changes)
+
+
 class Lock(unittest.TestCase):
     def test_the_lower_ceiling_is_the_hot_sale_rate_and_half_of_it_the_fault_rate(self):
         rates = lock([book(400, run=1), book(390, run=2)])
@@ -103,15 +107,15 @@ class Lock(unittest.TestCase):
             lock([book(400), book(400, run=2, duration="5s")])
 
     def test_a_durable_book_run_adds_the_rate_of_the_faults_that_crash_postgres(self):
-        rates = lock([book(400), book(400, run=2)], durable=book(100, run=1, synchronousCommit="on"))
-        self.assertEqual(rates["faultDurable"], 50)
+        rates = lock([book(400), book(400, run=2)], durable=[durable_book(100), durable_book(80, run=2)])
+        self.assertEqual(rates["faultDurable"], 40)
 
     def test_the_durable_run_must_have_commits_on(self):
         with self.assertRaisesRegex(Refused, "synchronousCommit"):
-            lock([book(400), book(400, run=2)], durable=book(100))
+            lock([book(400), book(400, run=2)], durable=[book(100)])
 
     def test_a_durable_run_that_broke_at_once_does_not_block_the_other_rates(self):
-        rates = lock([book(400), book(400, run=2)], durable=book(None, run=1, synchronousCommit="on"))
+        rates = lock([book(400), book(400, run=2)], durable=[durable_book(None), durable_book(80, run=2)])
         self.assertEqual((rates["hotSale"], rates["faultDurable"]), (400, None))
 
     def test_locked_rates_are_never_changed(self):
@@ -119,7 +123,7 @@ class Lock(unittest.TestCase):
             lock([book(400), book(400, run=2)], locked={"hotSale": 300, "fault": 150})
 
     def test_the_durable_rate_can_be_added_to_locked_rates(self):
-        rates = lock([book(400), book(400, run=2)], durable=book(100, synchronousCommit="on"),
+        rates = lock([book(400), book(400, run=2)], durable=[durable_book(100)],
                      locked={"hotSale": 400, "fault": 200})
         self.assertEqual(rates, {"hotSale": 400, "fault": 200, "faultDurable": 50})
 
@@ -132,6 +136,7 @@ FACTS = {
     "cpusets": {"backend": "0-8", "postgres": "9-12", "postgres-exporter": "13", "cadvisor": "13"},
     "images": {"backend": "sha256:01", "postgres": "sha256:02", "postgres-exporter": "sha256:03", "cadvisor": "sha256:04"},
     "sut": {"cpu": "Broadwell", "cpus": 14, "memoryMb": 19987, "kernel": "6.8.0-138-generic"},
+    "clockRatio": 1.0,
     "host": {"cpu": "2x Xeon E5-2660 v4", "disk": "2x 1 TB HDD, mdadm RAID1", "memory": "2x 32 GB DDR4-2133"},
     "pgTestFsync": {"fdatasync": 95.2},
     "liveSynchronousCommit": "off",
@@ -168,6 +173,11 @@ class Metadata(unittest.TestCase):
     def test_postgres_must_run_with_the_commit_setting_the_run_claims(self):
         with self.assertRaisesRegex(Refused, "synchronous_commit"):
             metadata(RUN, {**FACTS, "liveSynchronousCommit": "on"})
+
+    def test_a_server_whose_clock_follows_the_load_is_refused(self):
+        self.assertEqual(metadata(RUN, {**FACTS, "clockRatio": 1.02})["clockRatio"], 1.02)
+        with self.assertRaisesRegex(Refused, "clock"):
+            metadata(RUN, {**FACTS, "clockRatio": 1.5})
 
     def test_an_uninstrumented_service_is_a_fact_not_a_gap(self):
         self.assertIs(metadata(RUN, {**FACTS, "instrumented": False})["instrumented"], False)

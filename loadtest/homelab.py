@@ -34,7 +34,14 @@ from report import SCENARIOS as STEPPED
 from report import metric, seconds, verdict
 
 START_RATE, MAX_RATE, WARMUP_S = 50, 6400, 30
-START_RATES = {"login": 10}  # BCrypt breaks the baseline at 50/s; the other scenarios start at START_RATE
+MAX_CLOCK_RATIO = 1.15  # of work after an idle pause to the same work without one
+
+
+def start_rate(scenario, sync):
+    """The first step: lower where the baseline breaks at START_RATE (BCrypt, the HDD's fsync)."""
+    return 10 if scenario == "login" or (scenario, sync) == ("book", "on") else START_RATE
+
+
 BASELINE_REF = "phase-01-baseline"
 MAX_SPREAD = 0.10  # two runs of one version further apart than this are noise (ADR 0005)
 
@@ -85,20 +92,20 @@ def require_ceiling(run):
                       f"with {run['outcome']['ceiling']}")
 
 
-def lock(runs, durable=None, locked=None):
+def lock(runs, durable=(), locked=None):
     """The absolute rates of every later run (#2, #10), from the baseline's two book runs with
-    synchronous_commit off: hot sale at the lower ceiling, faults at half of it. durable is the book run
-    with synchronous_commit on; half its ceiling is the rate of the faults that crash PostgreSQL (#9), None when it broke at the
-    first step. locked are rates locked earlier: they are reused unchanged, so only adding is allowed."""
+    synchronous_commit off: hot sale at the lower ceiling, faults at half of it. durable are the book runs
+    with synchronous_commit on; half their lowest ceiling is the rate of the faults that crash PostgreSQL (#9),
+    None when one broke at the first step (the disk is too noisy to ask for a 10% spread). locked are rates locked earlier: they are reused unchanged, so only adding is allowed."""
     if len({run["run"] for run in runs}) != 2 or len(runs) != 2:
         raise Refused("the rates are locked from exactly two runs")
-    expected = {"version": "baseline", "scenario": "book", "tracing": "off", "duration": "60s", "startRate": START_RATE}
+    expected = {"version": "baseline", "scenario": "book", "tracing": "off", "duration": "60s"}
     for run in runs:
-        require(run, **expected, synchronousCommit="off")
+        require(run, **expected, synchronousCommit="off", startRate=start_rate("book", "off"))
         require_ceiling(run)
-    if durable:
-        require(durable, **expected, synchronousCommit="on")
-    for run in [runs[1]] + ([durable] if durable else []):
+    for run in durable:
+        require(run, **expected, synchronousCommit="on", startRate=start_rate("book", "on"))
+    for run in [runs[1], *durable]:
         for key in CONDITIONS:
             if run[key] != runs[0][key]:
                 raise Refused(f"{key} differs between the runs: {runs[0][key]!r} and {run[key]!r}")
@@ -106,11 +113,12 @@ def lock(runs, durable=None, locked=None):
     if high - low > MAX_SPREAD * low:
         raise Refused(f"the ceilings {low} and {high} it/s are more than 10% apart: noise, run book again")
     rates = {"hotSale": low, "fault": low // 2}
+    for run in durable:
+        if run["outcome"]["stopped"] != "broke":
+            require_ceiling(run)
     if durable:
-        if durable["outcome"]["stopped"] != "broke":
-            require_ceiling(durable)
-        ceiling = durable["outcome"]["ceiling"]
-        rates["faultDurable"] = None if ceiling is None else ceiling // 2
+        ceilings = [run["outcome"]["ceiling"] for run in durable]
+        rates["faultDurable"] = None if None in ceilings else min(ceilings) // 2
     for name, rate in (locked or {}).items():
         if rates.get(name, rate) != rate:
             raise Refused(f"{name} is already locked at {rate} it/s; these runs give {rates[name]}")
@@ -118,7 +126,7 @@ def lock(runs, durable=None, locked=None):
 
 
 FACTS = ["service", "harness", "instrumented", "cpusets", "images", "sut", "host", "pgTestFsync",
-         "liveSynchronousCommit", "k6"]
+         "liveSynchronousCommit", "k6", "clockRatio"]
 
 
 def empty(path, value):
@@ -140,6 +148,9 @@ def metadata(run, facts):
     if facts["liveSynchronousCommit"] != run["synchronousCommit"]:
         raise Refused(f"PostgreSQL runs with synchronous_commit={facts['liveSynchronousCommit']}, "
                       f"the run claims {run['synchronousCommit']}")
+    if facts["clockRatio"] > MAX_CLOCK_RATIO:
+        raise Refused(f"sut is {facts['clockRatio']} times slower after an idle pause: the server's clock follows "
+                      "the load (set HPE Power Regulator to Static High Performance)")
     return {**run, **facts}
 
 
@@ -166,6 +177,7 @@ HOST = {
     "memory": "2x 32 GB DDR4-2133 LRDIMM, one DIMM per socket",
     "disk": "2x 1 TB HDD (7200 and 5900 rpm), mdadm RAID1, drive write caches off, shared with OpenStack; "
             "VM disk qcow2, cache=none",
+    "power": "HPE Power Regulator: Static High Performance (Dynamic ran idle cores at 1.2 GHz)",
 }
 # What a reboot of the server resets (governor, OpenStack's CPUs), copied here before a session: README.
 HOST_STATE = Path.home() / "host-state.txt"
@@ -174,6 +186,23 @@ ACTUATOR = """<dependencies>
 \t\t\t<groupId>org.springframework.boot</groupId>
 \t\t\t<artifactId>spring-boot-starter-actuator</artifactId>
 \t\t</dependency>"""
+CLOCK_CHECK = """
+import statistics, time
+def work():
+    x = 0
+    for i in range(1_000_000): x = (x * 31 + i) & 0xffffffff
+def median(pause):
+    times = []
+    for _ in range(9):
+        time.sleep(pause)
+        begin = time.perf_counter()
+        work()
+        times.append(time.perf_counter() - begin)
+    return statistics.median(times)
+work()
+fast = median(0)
+print(round(median(0.9) / fast, 2))
+"""
 HOLD_S = 60  # of a hot-sale Event in seed.sql
 RACES = {"I1": "Loadtest Race I1", "I2": "Loadtest Race I2", "I3": "Loadtest Race I3", "I4": "Loadtest Race I4%",
          "I5": "Loadtest Race I5"}
@@ -287,6 +316,11 @@ def fsync(sut, out):
     return {name: float(ops) for name, ops in re.findall(r"^\s+(\w+)\s+([\d.]+) ops/sec", single, re.M)}
 
 
+def clock_ratio(sut):
+    """How much slower a fixed loop on sut is after 900 ms of idling than without a pause: 1.0 on a fixed clock."""
+    return float(sut.sh("taskset -c 3 python3 -", input=CLOCK_CHECK.encode()))
+
+
 def start(sut):
     sut.dc("up -d --quiet-pull")
     wait_until("the service answers", sut.responds, 240, pause=2)
@@ -298,7 +332,7 @@ def start(sut):
     sut.psql("CHECKPOINT")
 
 
-def facts(sut, service, fsync_ops):
+def facts(sut, service, fsync_ops, clock):
     cpusets, images = {}, {}
     inspect = "'{{index .Config.Labels \"com.docker.compose.service\"}} {{.HostConfig.CpusetCpus}} {{.Image}}'"
     for line in sut.dc(f"ps -q | xargs docker inspect -f {inspect}").splitlines():
@@ -324,6 +358,7 @@ def facts(sut, service, fsync_ops):
         "pgTestFsync": fsync_ops,
         "liveSynchronousCommit": sut.psql("SHOW synchronous_commit"),
         "k6": {"image": K6_IMAGE, "cpus": K6_CPUS, "memoryLimit": K6_MEMORY},
+        "clockRatio": clock,
     }
 
 
@@ -500,7 +535,7 @@ def run_stepped(sut, scenario, out, options):
             f"{result['status']} {', '.join(result['reasons'])}")
         return result["status"]
 
-    outcome = search(run_step, START_RATES.get(scenario, START_RATE), options.max_rate)
+    outcome = search(run_step, start_rate(scenario, options.sync), options.max_rate)
     if scenario == "contention":
         outcome["unverifiedSteps"] = unverified
     return outcome
@@ -576,13 +611,14 @@ def run(options):
     try:
         service = build_baseline(sut, options.ref, options.sync)
         fsync_ops = fsync(sut, out)
+        clock = clock_ratio(sut)
         start(sut)
         meta = metadata({"version": options.version, "scenario": options.scenario, "run": options.run,
                          "tracing": "off", "synchronousCommit": options.sync,  # the baseline traces nothing
                          "startedAt": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"),
-                         "startRate": START_RATES.get(options.scenario, START_RATE), "maxRate": options.max_rate, "duration": options.duration,
+                         "startRate": start_rate(options.scenario, options.sync), "maxRate": options.max_rate, "duration": options.duration,
                          "warmupSeconds": WARMUP_S, "hotSaleDuration": options.hot_sale_duration or "600s"},
-                        facts(sut, service, fsync_ops))
+                        facts(sut, service, fsync_ops, clock))
         if options.scenario in STEPPED:
             meta["outcome"] = run_stepped(sut, options.scenario, out, options)
         elif options.scenario == "hot-sale":
@@ -613,10 +649,10 @@ def run(options):
 def lock_command(options):
     paths = [Path(p) for p in options.runs]
     runs = [json.loads((p / "meta.json").read_text()) for p in paths]
-    durable = json.loads((Path(options.durable) / "meta.json").read_text()) if options.durable else None
+    durable = [json.loads((Path(p) / "meta.json").read_text()) for p in options.durable]
     locked = json.loads(RATES.read_text()) if RATES.exists() else {"rates": {}, "from": []}
     rates = lock(runs, durable, locked["rates"])
-    names = [p.resolve().name for p in paths] + ([Path(options.durable).resolve().name] if options.durable else [])
+    names = [p.resolve().name for p in paths] + ([Path(p).resolve().name for p in options.durable])
     sources = list(dict.fromkeys(locked["from"] + names))
     RATES.write_text(json.dumps({"rates": rates, "from": sources, "service": runs[0]["service"]}, indent=2) + "\n")
     print(RATES.read_text())
@@ -639,7 +675,7 @@ def main():
     p.add_argument("--hot-sale-duration", help="shortens the hot sale's 590 s plateau for a smoke run")
     p = commands.add_parser("lock", help="writes results/spike-rates.json")
     p.add_argument("runs", nargs=2, help="results directories of the two baseline book runs")
-    p.add_argument("--durable", help="results directory of the book run with synchronous_commit on")
+    p.add_argument("--durable", nargs="+", default=[], help="results directories of the book runs with synchronous_commit on")
     options = parser.parse_args()
     try:
         run(options) if options.command == "run" else lock_command(options)
