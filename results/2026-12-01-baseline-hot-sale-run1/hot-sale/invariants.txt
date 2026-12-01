@@ -1,0 +1,15 @@
+PASS SQL invariants
+SELECT 1
+SELECT 7
+                 name                  | violations 
+---------------------------------------+------------
+ events checked                        |          1
+ seat sold twice                       |          0
+ PAID order without CONVERTED hold     |          0
+ CONVERTED hold without PAID order     |          0
+ hold with several PENDING/PAID orders |          0
+ per-user cap exceeded                 |          0
+ hold on an event not ON_SALE          |          0
+(7 rows)
+
+DO

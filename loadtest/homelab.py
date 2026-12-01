@@ -38,7 +38,7 @@ MAX_CLOCK_RATIO = 1.15  # of work after an idle pause to the same work without o
 
 
 def start_rate(scenario, sync):
-    """The first step: lower where the baseline breaks at START_RATE (BCrypt, the HDD's fsync)."""
+    """The first step: lower where the baseline's ceiling is near START_RATE (BCrypt, the HDD's fsync)."""
     return 10 if scenario == "login" or (scenario, sync) == ("book", "on") else START_RATE
 
 

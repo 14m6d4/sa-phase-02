@@ -1,0 +1,22 @@
+     ✓ login returns a token
+
+     checks.........................: 100.00% ✓ 2401     ✗ 0   
+     data_received..................: 2.6 MB  43 kB/s
+     data_sent......................: 515 kB  8.6 kB/s
+     http_req_blocked...............: avg=18.85µs min=4.28µs  med=5.86µs  max=748.54µs p(90)=8.51µs   p(95)=21.9µs   p(99)=574.25µs
+     http_req_connecting............: avg=10.17µs min=0s      med=0s      max=649.38µs p(90)=0s       p(95)=0s       p(99)=485.3µs 
+     http_req_duration..............: avg=93.7ms  min=88.11ms med=92.49ms max=121.52ms p(90)=98.2ms   p(95)=100.41ms p(99)=108.71ms
+       { expected_response:true }...: avg=93.7ms  min=88.11ms med=92.49ms max=121.52ms p(90)=98.2ms   p(95)=100.41ms p(99)=108.71ms
+     ✓ { phase:load }...............: avg=93.7ms  min=88.11ms med=92.49ms max=121.52ms p(90)=98.2ms   p(95)=100.41ms p(99)=108.71ms
+     http_req_failed................: 0.00%   ✓ 0        ✗ 2401
+     ✓ { phase:load }...............: 0.00%   ✓ 0        ✗ 2401
+     http_req_receiving.............: avg=86.3µs  min=44.33µs med=82.72µs max=296.89µs p(90)=116.64µs p(95)=128.69µs p(99)=161.37µs
+     http_req_sending...............: avg=43.18µs min=13.98µs med=43.05µs max=191.12µs p(90)=60.53µs  p(95)=70.79µs  p(99)=89.93µs 
+     http_req_tls_handshaking.......: avg=0s      min=0s      med=0s      max=0s       p(90)=0s       p(95)=0s       p(99)=0s      
+     http_req_waiting...............: avg=93.57ms min=87.86ms med=92.36ms max=121.4ms  p(90)=98.07ms  p(95)=100.31ms p(99)=108.58ms
+     http_reqs......................: 2401    39.95622/s
+     ✓ { phase:load }...............: 2401    39.95622/s
+     iteration_duration.............: avg=94.02ms min=89.26ms med=92.81ms max=121.83ms p(90)=98.52ms  p(95)=100.74ms p(99)=109.09ms
+     iterations.....................: 2401    39.95622/s
+     vus............................: 4       min=4      max=4 
+     vus_max........................: 50      min=50     max=50

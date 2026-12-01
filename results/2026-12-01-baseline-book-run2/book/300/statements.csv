@@ -1,0 +1,50 @@
+calls,total_ms,mean_ms,query
+18001,9450,0.525,select count(she1_0.id) from seat_holds she1_0 join event_seats s1_0 on s1_0.id=she1_0.seat_id where s1_0.event_id=$1 and she1_0.user_id=$2 and (she1_0.status='CONVERTED' or (she1_0.status='ACTIVE' and she1_0.expires_at>$3))
+400,5705,14.263,"SELECT
+    s.id AS id,
+    s.zone_id AS zoneId,
+    s.row_index AS rowIndex,
+    s.seat_number AS seatNumber,
+    CASE
+        WHEN h.status = $3                       THEN $4
+        WHEN h.user_id IS NOT NULL AND h.user_id = $1 THEN $5
+        WHEN h.id IS NOT NULL                             THEN $6
+        ELSE                                                   $7
+    END AS status
+FROM event_seats s
+LEFT JOIN seat_holds h ON h.seat_id = s.id
+                      AND (
+                        h.status = $8
+                        OR                      --- only 1 hold can ever be CONVERTED/ACTIVE due to UNIQUE INDEX ux_seat_holds_taken_seat
+                        (h.status = $9 AND h.expires_at > now())
+                      ) --- ignore RELEASED (inactive) holds
+WHERE s.event_id = $2
+ORDER BY s.zone_id, s.row_index, s.seat_number"
+17949,3811,0.212,"insert into orders (event_id,expires_at,hold_id,order_code,paid_at,status,total_amount,user_id) values ($1,$2,$3,$4,$5,$6,$7,$8)
+RETURNING *"
+18001,3483,0.194,"insert into seat_holds (expires_at,seat_id,status,user_id) values ($1,$2,$3,$4)
+RETURNING *"
+17949,2313,0.129,"update orders set event_id=$1,expires_at=$2,hold_id=$3,order_code=$4,paid_at=$5,status=$6,total_amount=$7,user_id=$8 where id=$9"
+17949,2016,0.112,"insert into order_items (order_id,row_label,seat_id,seat_number,unit_price,zone_name) values ($1,$2,$3,$4,$5,$6)
+RETURNING *"
+17949,1615,0.090,"update seat_holds set seat_id=$1,status=$2,user_id=$3 where id=$4"
+53899,818,0.015,"select ee1_0.id,ee1_0.category,ee1_0.city,ee1_0.created_at,ee1_0.created_by,ee1_0.description,ee1_0.ends_at,ee1_0.hold_duration_minutes,ee1_0.image_url,ee1_0.max_seats_per_user,ee1_0.name,ee1_0.starts_at,ee1_0.status,ee1_0.updated_at,ee1_0.venue from events ee1_0 where ee1_0.id=$1"
+35950,556,0.015,"select she1_0.id,she1_0.expires_at,she1_0.held_at,she1_0.seat_id,she1_0.status,she1_0.user_id from seat_holds she1_0 where she1_0.id=$1"
+17949,513,0.029,"select oe1_0.id,oe1_0.created_at,oe1_0.event_id,oe1_0.expires_at,oe1_0.hold_id,i1_0.order_id,i1_0.id,i1_0.created_at,i1_0.row_label,i1_0.seat_id,i1_0.seat_number,i1_0.unit_price,i1_0.zone_name,oe1_0.order_code,oe1_0.paid_at,oe1_0.status,oe1_0.total_amount,oe1_0.updated_at,oe1_0.user_id from orders oe1_0 left join order_items i1_0 on oe1_0.id=i1_0.order_id where oe1_0.id=$1 and oe1_0.user_id=$2"
+36002,458,0.013,"select se1_0.id,se1_0.created_at,se1_0.event_id,se1_0.row_index,se1_0.seat_number,se1_0.zone_id from event_seats se1_0 where se1_0.id=$1"
+400,225,0.563,"SELECT *
+FROM events e
+WHERE (CAST($1 AS TEXT) IS NULL OR e.name ILIKE '%' || $2 || '%')
+AND (CAST($3 AS TEXT) IS NULL OR e.city ILIKE '%' || $4 || '%')
+AND (CAST($5 AS TIMESTAMPTZ) IS NULL OR e.starts_at <= $6)
+AND (CAST($7 AS TIMESTAMPTZ) IS NULL OR e.starts_at >= $8)
+AND (CAST($9 AS TIMESTAMPTZ) IS NULL OR e.ends_at <= $10)
+AND (CAST($11 AS TIMESTAMPTZ) IS NULL OR e.ends_at >= $12) fetch first $13 rows only"
+18001,216,0.012,"select ue1_0.id,ue1_0.created_at,ue1_0.email,ue1_0.full_name,ue1_0.password,ue1_0.role,ue1_0.updated_at from users ue1_0 where ue1_0.id=$1"
+18001,211,0.012,"select sze1_0.id,sze1_0.created_at,sze1_0.event_id,sze1_0.name,sze1_0.price from seat_zones sze1_0 where sze1_0.id=$1"
+18001,173,0.010,update seat_holds she1_0 set status='RELEASED' where she1_0.seat_id=$1 and she1_0.status='ACTIVE' and she1_0.expires_at<$2
+18001,158,0.009,select oe1_0.id from orders oe1_0 where oe1_0.hold_id=$1 and oe1_0.status=$2 fetch first $3 rows only
+60,85,1.417,SELECT pg_database_size($1)
+53951,36,0.001,BEGIN
+15,26,1.727,"SELECT name, setting, COALESCE(unit, $1), short_desc, vartype FROM pg_settings WHERE vartype IN ($2 /*, ... */) AND name != $3"
+400,8,0.019,"select sze1_0.id,sze1_0.created_at,sze1_0.event_id,sze1_0.name,sze1_0.price from seat_zones sze1_0 where sze1_0.event_id=$1"

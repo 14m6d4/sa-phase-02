@@ -1,0 +1,36 @@
+2 seconds per test
+O_DIRECT supported on this platform for open_datasync and open_sync.
+
+Compare file sync methods using one 8kB write:
+(in "wal_sync_method" preference order, except fdatasync is Linux's default)
+        open_datasync                        17.441 ops/sec   57338 usecs/op
+        fdatasync                            41.762 ops/sec   23945 usecs/op
+        fsync                                17.527 ops/sec   57054 usecs/op
+        fsync_writethrough                              n/a
+        open_sync                            20.933 ops/sec   47771 usecs/op
+
+Compare file sync methods using two 8kB writes:
+(in "wal_sync_method" preference order, except fdatasync is Linux's default)
+        open_datasync                        16.341 ops/sec   61196 usecs/op
+        fdatasync                            52.416 ops/sec   19078 usecs/op
+        fsync                                20.508 ops/sec   48761 usecs/op
+        fsync_writethrough                              n/a
+        open_sync                            10.209 ops/sec   97954 usecs/op
+
+Compare open_sync with different write sizes:
+(This is designed to compare the cost of writing 16kB in different write
+open_sync sizes.)
+         1 * 16kB open_sync write            18.855 ops/sec   53035 usecs/op
+         2 *  8kB open_sync writes            7.922 ops/sec  126230 usecs/op
+         4 *  4kB open_sync writes            3.678 ops/sec  271912 usecs/op
+         8 *  2kB open_sync writes            0.564 ops/sec  1772580 usecs/op
+        16 *  1kB open_sync writes            0.999 ops/sec  1001348 usecs/op
+
+Test if fsync on non-write file descriptor is honored:
+(If the times are similar, fsync() can sync data written on a different
+descriptor.)
+        write, fsync, close                  14.844 ops/sec   67366 usecs/op
+        write, close, fsync                  16.485 ops/sec   60660 usecs/op
+
+Non-sync'ed 8kB writes:
+        write                            776054.396 ops/sec       1 usecs/op

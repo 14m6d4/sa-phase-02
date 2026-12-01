@@ -1,0 +1,11 @@
+rate: 300 arrivals/s
+             measure              | value 
+----------------------------------+-------
+ holds still ACTIVE and unexpired |     0
+ stale PENDING orders             |   128
+ orders PAID                      |  1966
+ seats                            |  5000
+ seats sold                       |  1966
+ seats unsold                     |  3034
+(6 rows)
+

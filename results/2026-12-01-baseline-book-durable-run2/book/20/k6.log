@@ -1,0 +1,24 @@
+     ✓ seat claimed
+     ✓ order is 201 PENDING
+     ✓ pay is 200 PAID
+
+     checks.........................: 100.00% ✓ 3603      ✗ 0   
+     data_received..................: 28 MB   426 kB/s
+     data_sent......................: 1.8 MB  27 kB/s
+     http_req_blocked...............: avg=16.58µs  min=2.65µs  med=4.88µs  max=1.03ms   p(90)=9.04µs   p(95)=20.68µs  p(99)=661.91µs
+     http_req_connecting............: avg=8.73µs   min=0s      med=0s      max=950.85µs p(90)=0s       p(95)=0s       p(99)=532.81µs
+     http_req_duration..............: avg=37.51ms  min=2.06ms  med=19.82ms max=825.86ms p(90)=81.22ms  p(95)=110.54ms p(99)=268.14ms
+       { expected_response:true }...: avg=37.51ms  min=2.06ms  med=19.82ms max=825.86ms p(90)=81.22ms  p(95)=110.54ms p(99)=268.14ms
+     ✓ { phase:load }...............: avg=43.59ms  min=7.01ms  med=20.49ms max=825.86ms p(90)=91.2ms   p(95)=122.91ms p(99)=299.92ms
+     http_req_failed................: 0.00%   ✓ 0         ✗ 4403
+     ✓ { phase:load }...............: 0.00%   ✓ 0         ✗ 3603
+     http_req_receiving.............: avg=129.55µs min=26.06µs med=77.94µs max=11.62ms  p(90)=165.55µs p(95)=532.76µs p(99)=761.46µs
+     http_req_sending...............: avg=29.15µs  min=6.58µs  med=25.49µs max=441µs    p(90)=48.56µs  p(95)=59.42µs  p(99)=80.44µs 
+     http_req_tls_handshaking.......: avg=0s       min=0s      med=0s      max=0s       p(90)=0s       p(95)=0s       p(99)=0s      
+     http_req_waiting...............: avg=37.35ms  min=1.98ms  med=19.71ms max=825.76ms p(90)=81.06ms  p(95)=110.45ms p(99)=268.05ms
+     http_reqs......................: 4403    66.97845/s
+     ✓ { phase:load }...............: 3603    54.808847/s
+     iteration_duration.............: avg=131.61ms min=27.34ms med=95ms    max=1.18s    p(90)=244.61ms p(95)=338.42ms p(99)=733.37ms
+     iterations.....................: 1201    18.269616/s
+     vus............................: 2       min=0       max=22
+     vus_max........................: 50      min=50      max=50

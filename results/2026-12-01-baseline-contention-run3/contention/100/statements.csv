@@ -1,0 +1,109 @@
+calls,total_ms,mean_ms,query
+6001,102,0.017,"select ee1_0.id,ee1_0.category,ee1_0.city,ee1_0.created_at,ee1_0.created_by,ee1_0.description,ee1_0.ends_at,ee1_0.hold_duration_minutes,ee1_0.image_url,ee1_0.max_seats_per_user,ee1_0.name,ee1_0.starts_at,ee1_0.status,ee1_0.updated_at,ee1_0.venue from events ee1_0 where ee1_0.id=$1"
+6001,77,0.013,"select se1_0.id,se1_0.created_at,se1_0.event_id,se1_0.row_index,se1_0.seat_number,se1_0.zone_id from event_seats se1_0 where se1_0.id=$1"
+6001,68,0.011,"select ue1_0.id,ue1_0.created_at,ue1_0.email,ue1_0.full_name,ue1_0.password,ue1_0.role,ue1_0.updated_at from users ue1_0 where ue1_0.id=$1"
+52,62,1.196,SELECT pg_database_size($1)
+6001,62,0.010,select count(she1_0.id) from seat_holds she1_0 join event_seats s1_0 on s1_0.id=she1_0.seat_id where s1_0.event_id=$1 and she1_0.user_id=$2 and (she1_0.status='CONVERTED' or (she1_0.status='ACTIVE' and she1_0.expires_at>$3))
+6001,53,0.009,update seat_holds she1_0 set status='RELEASED' where she1_0.seat_id=$1 and she1_0.status='ACTIVE' and she1_0.expires_at<$2
+13,22,1.657,"SELECT name, setting, COALESCE(unit, $1), short_desc, vartype FROM pg_settings WHERE vartype IN ($2 /*, ... */) AND name != $3"
+13,4,0.318,"SELECT 
+		  pg_database.datname as datname,
+		  tmp.mode as mode,
+		  COALESCE(count, $1) as count 
+		FROM 
+		  (
+		    VALUES 
+		      ($2), 
+		      ($3), 
+		      ($4), 
+		      ($5), 
+		      ($6), 
+		      ($7), 
+		      ($8), 
+		      ($9), 
+		      ($10)
+		  ) AS tmp(mode)
+		  CROSS JOIN pg_database 
+		  LEFT JOIN (
+		    SELECT 
+		      database, 
+		      lower(mode) AS mode, 
+		      count(*) AS count 
+		    FROM 
+		      pg_locks 
+		    WHERE 
+		      database IS NOT NULL 
+		    GROUP BY 
+		      database, 
+		      lower(mode)
+		  ) AS tmp2 ON tmp.mode = tmp2.mode 
+		  and pg_database.oid = tmp2.database 
+		ORDER BY 
+		  1"
+6001,4,0.001,BEGIN
+10,3,0.253,"insert into seat_holds (expires_at,seat_id,status,user_id) values ($1,$2,$3,$4)
+RETURNING *"
+13,2,0.151,"SELECT
+			COUNT(*) AS segments,
+			SUM(size) AS size
+		FROM pg_ls_waldir()
+		WHERE name ~ $1"
+1,1,0.529,"SELECT *
+FROM events e
+WHERE (CAST($1 AS TEXT) IS NULL OR e.name ILIKE $14 || $2 || $15)
+AND (CAST($3 AS TEXT) IS NULL OR e.city ILIKE $16 || $4 || $17)
+AND (CAST($5 AS TIMESTAMPTZ) IS NULL OR e.starts_at <= $6)
+AND (CAST($7 AS TIMESTAMPTZ) IS NULL OR e.starts_at >= $8)
+AND (CAST($9 AS TIMESTAMPTZ) IS NULL OR e.ends_at <= $10)
+AND (CAST($11 AS TIMESTAMPTZ) IS NULL OR e.ends_at >= $12) fetch first $13 rows only"
+13,0,0.017,"SELECT
+		slot_name,
+		slot_type,
+		CASE WHEN pg_is_in_recovery() THEN
+		    pg_last_wal_receive_lsn() - $1
+		ELSE
+		    pg_current_wal_lsn() - $2
+		END AS current_wal_lsn,
+		COALESCE(confirmed_flush_lsn, $3) - $4 AS confirmed_flush_lsn,
+		active,
+		safe_wal_size,
+		wal_status
+	FROM pg_replication_slots"
+26,0,0.008,SELECT version()
+13,0,0.014,"SELECT pg_roles.rolname, pg_roles.rolconnlimit FROM pg_roles"
+13,0,0.013,"SELECT pg_database.datname, pg_database.datconnlimit FROM pg_database"
+13,0,0.012,"SELECT
+	CASE
+		WHEN NOT pg_is_in_recovery() THEN $1
+                WHEN pg_last_wal_receive_lsn () = pg_last_wal_replay_lsn () THEN $2
+		ELSE GREATEST ($3, EXTRACT($4 FROM (now() - pg_last_xact_replay_timestamp())))
+	END AS lag,
+	CASE
+		WHEN pg_is_in_recovery() THEN $5
+		ELSE $6
+	END as is_replica,
+	GREATEST ($7, EXTRACT($8 FROM (now() - pg_last_xact_replay_timestamp()))) as last_replay"
+1,0,0.142,"SELECT
+    s.id AS id,
+    s.zone_id AS zoneId,
+    s.row_index AS rowIndex,
+    s.seat_number AS seatNumber,
+    CASE
+        WHEN h.status = $3                       THEN $4
+        WHEN h.user_id IS NOT NULL AND h.user_id = $1 THEN $5
+        WHEN h.id IS NOT NULL                             THEN $6
+        ELSE                                                   $7
+    END AS status
+FROM event_seats s
+LEFT JOIN seat_holds h ON h.seat_id = s.id
+                      AND (
+                        h.status = $8
+                        OR                      --- only 1 hold can ever be CONVERTED/ACTIVE due to UNIQUE INDEX ux_seat_holds_taken_seat
+                        (h.status = $9 AND h.expires_at > now())
+                      ) --- ignore RELEASED (inactive) holds
+WHERE s.event_id = $2
+ORDER BY s.zone_id, s.row_index, s.seat_number"
+13,0,0.010,"SELECT slot_name, database, active,
+				(case pg_is_in_recovery() when $1 then pg_wal_lsn_diff(pg_last_wal_receive_lsn(), restart_lsn) else pg_wal_lsn_diff(pg_current_wal_lsn(), restart_lsn) end) as pg_wal_lsn_diff
+			FROM pg_replication_slots"
+1,0,0.046,"select ue1_0.id,ue1_0.created_at,ue1_0.email,ue1_0.full_name,ue1_0.password,ue1_0.role,ue1_0.updated_at from users ue1_0 where ue1_0.email=$1"

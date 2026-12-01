@@ -5,8 +5,8 @@ baseline (tag `phase-01-baseline`) and phase 2, on the same hardware, under the 
 Changing a rule invalidates every baseline measured under the old one.
 
 - **Stepped runs** (`browse`, `book`, `contention`, `login`) keep `se-phase-01` ADR 0007: 60 s
-  per constant arrival rate, doubling from 50 it/s (`login` from 10: BCrypt breaks the baseline at
-  50), then the midpoint. A step breaks on
+  per constant arrival rate, doubling from 50 it/s (`login` and durable `book` from 10: BCrypt and the
+  HDD's fsync put their baseline ceilings near 50), then the midpoint. A step breaks on
   p95 > 200 ms, > 1% unexpected failures, < 99% checks, **any** dropped iteration, or < 95% of
   the target rate. Two runs per version; more than 10% spread is noise. Tokens are minted in
   setup, so login is measured only in its own scenario.
@@ -68,40 +68,40 @@ about 7 GB of node 0.
 
 <!-- ponytail: the drift check waits for the final session (#43); add it here. -->
 
-Homelab session 1 (#40, 2026-12-01), baseline `phase-01-baseline` (`1d9cfb1`), data in `results/`
-(what each directory is worth: `results/README.md`). The drift check of the final session is pending (#43).
+Homelab session 1 (#40, 2026-12-01), baseline `phase-01-baseline` (`1d9cfb1`), harness `5e16937`, data in
+`results/` (`results/README.md` says which directories count). The drift check of the final session is
+pending (#43).
 
 **Cpuset split of `sut`:** backend 0-8, PostgreSQL 9-12, exporters 13. k6 has 12 of `load`'s 14 CPUs.
 
-**Locked rates** (`results/spike-rates.json`): hot sale **400 it/s** (the `book` ceiling, equal in both
-runs), faults **200 it/s**. No rate for faults that crash PostgreSQL: the durable `book` run held no step.
+**Locked rates** (`results/spike-rates.json`): hot sale **300 it/s** (the `book` ceiling, equal in both runs),
+faults **150 it/s**, faults that crash PostgreSQL **15 it/s** (half the durable `book` ceiling).
 
-| Stepped run | Ceilings by run | Broke by |
+| Stepped run | Ceilings by run (it/s) | Broke by |
 | --- | --- | --- |
-| `browse` | 200, 200 it/s | 300 it/s: p95 > 200 ms, dropped iterations |
-| `book` | 400, 400 it/s | 600 it/s: p95 > 200 ms, dropped iterations |
-| `contention` | 800, 1,200, 1,200 it/s | 1,200 (first run only) or 1,600 it/s: p95 > 200 ms, dropped iterations |
-| `login` | none, none (from 50); none, none (from 10) | 50 it/s: p95 224 ms; 10 it/s: p95 210 ms |
-| `book`, `synchronous_commit = on` | none (one run) | 50 it/s: p95 409 ms, 34 dropped |
+| `browse` | 400, 400 | 600: p95 2.1 s, dropped, < 95% of target (about 550 achieved) |
+| `book` | 300, 300 | 400: p95 777 and 486 ms, dropped |
+| `contention` | 2,400, 1,600, 1,600 | 3,200 (run 1) or 2,400: p95 608 and 761 ms |
+| `login` (from 10) | 60, 60 | 80: p95 1,105 and 295 ms |
+| `book`, `synchronous_commit = on` (from 10) | 30, 30 | 40: p95 302 and 211 ms, dropped |
 
-- **`contention` is noisy.** Runs 3, 4 and 5 spread beyond 10% because 1,200 it/s is at the edge: run 3
-  dropped 345 iterations (0.5%), the other two none. Decided: **1,200 it/s** is the baseline that #10's
-  target compares against, the harder one for phase 2. Runs 1 and 2 are not comparable: the script let one
-  Customer win all ten Seats and then counted its 400s for exceeding the Seat Cap as errors.
-- **`login` has no ceiling, not even at 10 it/s**, so the targets of #10 stated as multiples of it have no
-  number from this session. One BCrypt check (cost 10) used about 141 ms of CPU at 50 it/s but 194 ms at
-  10 it/s, so light steps ran on a slower clock. Suspected, not yet proven: idle cores drop to 1.2 GHz under
-  the `performance` governor (`energy_perf_bias` 7 on the host). If proven, it makes low steps of every
-  scenario look slower than they are.
-- **Hot sale at 400 arrivals/s, two runs:** about 99% of buyers have no outcome in 120 s; 102 and 104 of
-  5,000 Seats sold, 1,381 and 1,383 stale Pending Orders, SQL invariants pass. End-to-end percentiles cover
-  only the 64 and 55 buyers that finished, so they differ widely and mean little. k6 reached its 4,000 VU
-  limit and could not start about 194,000 arrivals per run, so the offered rate is below 400/s from then on.
-- **Races, two runs:** I1 to I4 violated in 100 of 100 rounds and the SQL invariants fail. I5 violated in
-  99 of 99 and 100 of 100 rounds with 100 5xx responses, and its SQL invariants pass.
-- **Disk:** `pg_test_fsync` (`fdatasync`) ranged from 12 to 65 ops/s (median 37) over 19 runs on the idle
-  disk, so durable numbers carry that noise.
-- **k6** grew to 15.5 GB in the hot sale, was killed on `load` in three attempts (kept, `-aborted`), and
-  is now capped with `GOMEMLIMIT=12GiB` and a script that keeps no parsed Seat Map while a buyer waits.
-  Runs of `browse`, `book`, `login`, `race` and durable `book` used harness `a6227d4`, the reruns
-  `d722b3a`; `meta.json` records it.
+- **Clock.** The first attempt ran on a server whose firmware (HPE Power Regulator, Dynamic Power Savings)
+  kept lightly loaded cores at 1.2 GHz, whatever the Linux governor said. It made low steps look slow and is void
+  (`results/2026-12-01-slow-clock/`). With Static High Performance a loop takes the same time after a pause as
+  without one (`clockRatio` 0.99 to 1.02 in every run); `homelab.py` refuses to run above 1.15.
+- **`contention` is noisy near its ceiling.** Runs 1 and 2 differ by more than 10%, so there is a third. At
+  2,400 it/s the connection pool queued for 0, 11 and 45 seconds of the step in runs 1 to 3. The number that
+  #10's target compares against is still to be decided.
+- **`book` at 400 it/s** runs lightly for 34 to 42 s, then PostgreSQL uses all four of its CPUs for 14 to
+  20 s, until the queue drains. The Seat Cap count query dominates the SQL time of the step: 6.3 and 4.7 ms
+  mean, against 0.5 ms at 300 it/s. Suspected, not verified: the planner keeps a bad plan for the growing
+  `seat_holds` until the next autoanalyze. Both runs broke the same way, so 300 it/s is the ceiling by the
+  rules above, and not a CPU limit.
+- **Hot sale at 300 arrivals/s, two runs:** 1,966 and 2,039 of 5,000 Seats sold, never sold out; 77% of buyers
+  had no outcome in 120 s; 128 and 114 stale Pending Orders; SQL invariants pass. k6 reached its 4,000 VU
+  limit and could not start about 127,000 arrivals per run, so the offered rate is below 300/s from then on.
+- **Races, two runs:** I1 to I4 violated in 100 of 100 rounds and the SQL invariants fail. I5 violated in 100 of
+  100 rounds with 100 5xx responses, and its SQL invariants pass.
+- **Disk:** `pg_test_fsync` (`fdatasync`) ranged from 5 to 51 ops/s (median 33) over 15 runs on the idle disk, so
+  durable numbers carry that noise.
+- **k6** is capped with `GOMEMLIMIT=12GiB`: the hot sale grew to 15.5 GB without it and was killed on `load`.

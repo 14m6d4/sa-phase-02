@@ -1,0 +1,220 @@
+{
+  "root_group": {
+    "path": "",
+    "id": "d41d8cd98f00b204e9800998ecf8427e",
+    "groups": [],
+    "checks": [],
+    "name": ""
+  },
+  "options": {
+    "summaryTrendStats": [
+      "avg",
+      "min",
+      "med",
+      "max",
+      "p(95)",
+      "p(99)"
+    ],
+    "summaryTimeUnit": "",
+    "noColor": false
+  },
+  "state": {
+    "testRunDurationMs": 1236.458224,
+    "isStdOutTTY": false,
+    "isStdErrTTY": false
+  },
+  "metrics": {
+    "http_req_blocked": {
+      "type": "trend",
+      "contains": "time",
+      "values": {
+        "p(95)": 0.71488575,
+        "p(99)": 0.87943742,
+        "avg": 0.3242962617382618,
+        "min": 0.001712,
+        "med": 0.4584075,
+        "max": 1.117738
+      }
+    },
+    "http_req_waiting": {
+      "contains": "time",
+      "values": {
+        "avg": 6.989638486513492,
+        "min": 3.401894,
+        "med": 6.828165,
+        "max": 70.506804,
+        "p(95)": 9.428677549999994,
+        "p(99)": 12.842390490000001
+      },
+      "type": "trend"
+    },
+    "data_received": {
+      "values": {
+        "count": 1064254,
+        "rate": 860727.8267413587
+      },
+      "type": "counter",
+      "contains": "data"
+    },
+    "http_req_duration{expected_response:true}": {
+      "type": "trend",
+      "contains": "time",
+      "values": {
+        "p(99)": 12.96099309,
+        "avg": 7.084215069430563,
+        "min": 3.465255,
+        "med": 6.930497000000001,
+        "max": 76.096193,
+        "p(95)": 9.536067049999994
+      }
+    },
+    "http_req_tls_handshaking": {
+      "type": "trend",
+      "contains": "time",
+      "values": {
+        "avg": 0,
+        "min": 0,
+        "med": 0,
+        "max": 0,
+        "p(95)": 0,
+        "p(99)": 0
+      }
+    },
+    "data_sent": {
+      "type": "counter",
+      "contains": "data",
+      "values": {
+        "count": 962220,
+        "rate": 778206.6400004793
+      }
+    },
+    "http_reqs": {
+      "contains": "default",
+      "values": {
+        "count": 2002,
+        "rate": 1619.1408339890666
+      },
+      "type": "counter"
+    },
+    "http_req_connecting": {
+      "type": "trend",
+      "contains": "time",
+      "values": {
+        "avg": 0.28437347702297633,
+        "min": 0,
+        "med": 0.39854,
+        "max": 0.922731,
+        "p(95)": 0.6311329999999999,
+        "p(99)": 0.7963182400000001
+      }
+    },
+    "iterations": {
+      "contains": "default",
+      "values": {
+        "count": 100,
+        "rate": 80.8761655339194
+      },
+      "type": "counter"
+    },
+    "vus_max": {
+      "type": "gauge",
+      "contains": "default",
+      "values": {
+        "value": 1,
+        "min": 1,
+        "max": 1
+      }
+    },
+    "http_req_sending": {
+      "type": "trend",
+      "contains": "time",
+      "values": {
+        "avg": 0.022944796203796185,
+        "min": 0.005146,
+        "med": 0.0181755,
+        "max": 0.550514,
+        "p(95)": 0.052705899999999986,
+        "p(99)": 0.08682439000000002
+      }
+    },
+    "vus": {
+      "values": {
+        "value": 1,
+        "min": 1,
+        "max": 1
+      },
+      "type": "gauge",
+      "contains": "default"
+    },
+    "http_req_duration": {
+      "type": "trend",
+      "contains": "time",
+      "values": {
+        "avg": 7.084215069430563,
+        "min": 3.465255,
+        "med": 6.930497000000001,
+        "max": 76.096193,
+        "p(95)": 9.536067049999994,
+        "p(99)": 12.96099309
+      }
+    },
+    "race_violations": {
+      "type": "counter",
+      "contains": "default",
+      "values": {
+        "count": 100,
+        "rate": 80.8761655339194
+      }
+    },
+    "iteration_duration": {
+      "contains": "time",
+      "values": {
+        "avg": 10.85504539,
+        "min": 9.238684,
+        "med": 10.50058,
+        "max": 16.62909,
+        "p(95)": 13.33684025,
+        "p(99)": 16.179174600000003
+      },
+      "type": "trend"
+    },
+    "race_rounds": {
+      "contains": "default",
+      "values": {
+        "count": 100,
+        "rate": 80.8761655339194
+      },
+      "type": "counter"
+    },
+    "http_req_receiving": {
+      "type": "trend",
+      "contains": "time",
+      "values": {
+        "med": 0.0635965,
+        "max": 5.56709,
+        "p(95)": 0.12138159999999996,
+        "p(99)": 0.18386795000000003,
+        "avg": 0.07163178671328677,
+        "min": 0.017719
+      }
+    },
+    "http_req_failed": {
+      "type": "rate",
+      "contains": "default",
+      "values": {
+        "rate": 0,
+        "passes": 0,
+        "fails": 2002
+      }
+    }
+  },
+  "load": {
+    "rate": 50,
+    "duration": "60s"
+  },
+  "race": {
+    "race": "I3",
+    "rounds": 100,
+    "concurrency": 20
+  }
+}

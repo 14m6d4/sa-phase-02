@@ -1,0 +1,24 @@
+     ✓ seat claimed
+     ✓ order is 201 PENDING
+     ✓ pay is 200 PAID
+
+     checks.........................: 100.00% ✓ 5400      ✗ 0   
+     data_received..................: 29 MB   447 kB/s
+     data_sent......................: 2.6 MB  41 kB/s
+     http_req_blocked...............: avg=17.38µs  min=2.32µs  med=4.91µs   max=1ms      p(90)=9.27µs   p(95)=20.78µs  p(99)=586.28µs
+     http_req_connecting............: avg=9.5µs    min=0s      med=0s       max=889.61µs p(90)=0s       p(95)=0s       p(99)=492.6µs 
+     http_req_duration..............: avg=47.12ms  min=2.02ms  med=20.21ms  max=902.83ms p(90)=89.16ms  p(95)=143.55ms p(99)=377.68ms
+       { expected_response:true }...: avg=47.12ms  min=2.02ms  med=20.21ms  max=902.83ms p(90)=89.16ms  p(95)=143.55ms p(99)=377.68ms
+     ✓ { phase:load }...............: avg=52.64ms  min=7.77ms  med=22.61ms  max=902.83ms p(90)=97.53ms  p(95)=174.8ms  p(99)=397.29ms
+     http_req_failed................: 0.00%   ✓ 0         ✗ 6200
+     ✓ { phase:load }...............: 0.00%   ✓ 0         ✗ 5400
+     http_req_receiving.............: avg=103.37µs min=23.52µs med=71.24µs  max=4.77ms   p(90)=131.01µs p(95)=374.5µs  p(99)=629.86µs
+     http_req_sending...............: avg=27.48µs  min=6.05µs  med=24.99µs  max=376.41µs p(90)=45.27µs  p(95)=57.4µs   p(99)=80.92µs 
+     http_req_tls_handshaking.......: avg=0s       min=0s      med=0s       max=0s       p(90)=0s       p(95)=0s       p(99)=0s      
+     http_req_waiting...............: avg=46.98ms  min=1.96ms  med=20.08ms  max=902.63ms p(90)=89.07ms  p(95)=143.47ms p(99)=377.59ms
+     http_reqs......................: 6200    95.627785/s
+     ✓ { phase:load }...............: 5400    83.288716/s
+     iteration_duration.............: avg=158.74ms min=30.62ms med=103.18ms max=1.53s    p(90)=263.46ms p(95)=449.68ms p(99)=1.09s   
+     iterations.....................: 1800    27.762905/s
+     vus............................: 1       min=0       max=33
+     vus_max........................: 50      min=50      max=50

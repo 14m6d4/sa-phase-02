@@ -1,0 +1,88 @@
+{
+  "version": "baseline",
+  "scenario": "race",
+  "run": 2,
+  "tracing": "off",
+  "synchronousCommit": "off",
+  "startedAt": "2026-12-01T13:52:19+00:00",
+  "startRate": 50,
+  "maxRate": 6400,
+  "duration": "60s",
+  "warmupSeconds": 30,
+  "hotSaleDuration": "600s",
+  "service": {
+    "ref": "phase-01-baseline",
+    "sha": "1d9cfb18453bf629712c45c1cafb4d20fb86fe10"
+  },
+  "harness": "5e16937322d7f0d4b70a0681a7e91faee1b95cb6",
+  "instrumented": true,
+  "cpusets": {
+    "backend": "0-8",
+    "cadvisor": "13",
+    "postgres": "9-12",
+    "postgres-exporter": "13"
+  },
+  "images": {
+    "backend": "sha256:9e61f576a6cabd8217ab3f8c47d478e252ca557282a2a396d20c37501f306bde",
+    "cadvisor": "sha256:de1f4a4d7753c17e3434de26a9473fc95743267c9010e572bbdeb90df11c050e",
+    "postgres": "sha256:71351f08f4be0e8675d0c8c35c7613b37a8e247e1a346e87ae06592cfa6e2b63",
+    "postgres-exporter": "sha256:519a5596d17c97cbdbe55bdabd93a0bde051be384540fe696ebb26650688f869"
+  },
+  "sut": {
+    "cpu": "Intel Core Processor (Broadwell, IBRS)",
+    "cpus": 14,
+    "memoryMb": 19997,
+    "kernel": "6.8.0-138-generic",
+    "docker": "29.10.1",
+    "postgres": "PostgreSQL 18.7 (Debian 18.7-1.pgdg13+5) on x86_64-pc-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+  },
+  "host": {
+    "server": "HPE ProLiant DL380 Gen9",
+    "cpu": "2x Xeon E5-2660 v4; sut pinned to CPUs 0-13 (node 0), load to 14-27 (node 1), their QEMU threads on 28-55",
+    "memory": "2x 32 GB DDR4-2133 LRDIMM, one DIMM per socket",
+    "disk": "2x 1 TB HDD (7200 and 5900 rpm), mdadm RAID1, drive write caches off, shared with OpenStack; VM disk qcow2, cache=none",
+    "power": "HPE Power Regulator: Static High Performance (Dynamic ran idle cores at 1.2 GHz)",
+    "state": "booted 2026-12-01 00:15:18; governor performance; system.slice 42-55, user.slice 42-55; turbo off=0"
+  },
+  "pgTestFsync": {
+    "open_datasync": 51.89,
+    "fdatasync": 21.411,
+    "fsync": 15.842,
+    "open_sync": 10.298
+  },
+  "liveSynchronousCommit": "off",
+  "k6": {
+    "image": "grafana/k6:2.3.0@sha256:2dd4756ec6e14e62778916e1eb850108e4b499304c02df56760fa0bdb0fba0b8",
+    "cpus": "0-11",
+    "memoryLimit": "12GiB"
+  },
+  "clockRatio": 0.99,
+  "outcome": {
+    "I1": {
+      "violations": 100,
+      "rounds": 100,
+      "invariants": "FAIL"
+    },
+    "I2": {
+      "violations": 100,
+      "rounds": 100,
+      "invariants": "FAIL"
+    },
+    "I3": {
+      "violations": 100,
+      "rounds": 100,
+      "invariants": "FAIL"
+    },
+    "I4": {
+      "violations": 100,
+      "rounds": 100,
+      "invariants": "FAIL"
+    },
+    "I5": {
+      "violations": 100,
+      "rounds": 100,
+      "invariants": "PASS"
+    }
+  },
+  "finishedAt": "2026-12-01T13:54:02+00:00"
+}
