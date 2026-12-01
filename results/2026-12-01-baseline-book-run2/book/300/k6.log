@@ -1,0 +1,25 @@
+     ✓ seat claimed
+     ✗ order is 201 PENDING
+      ↳  99% — ✓ 17949 / ✗ 52
+     ✓ pay is 200 PAID
+
+     checks.........................: 99.90% ✓ 53899      ✗ 52   
+     data_received..................: 56 MB  851 kB/s
+     data_sent......................: 26 MB  393 kB/s
+     http_req_blocked...............: avg=11.42µs min=2.53µs  med=4.65µs  max=6.23ms   p(90)=7.92µs  p(95)=20.3µs   p(99)=315.49µs
+     http_req_connecting............: avg=4.53µs  min=0s      med=0s      max=6.12ms   p(90)=0s      p(95)=0s       p(99)=250.12µs
+     http_req_duration..............: avg=3.7ms   min=2.03ms  med=3.37ms  max=102.15ms p(90)=4.39ms  p(95)=4.75ms   p(99)=9.22ms  
+       { expected_response:true }...: avg=3.69ms  min=2.03ms  med=3.37ms  max=102.15ms p(90)=4.38ms  p(95)=4.74ms   p(99)=9.29ms  
+     ✓ { phase:load }...............: avg=3.52ms  min=2.03ms  med=3.37ms  max=102.15ms p(90)=4.36ms  p(95)=4.68ms   p(99)=5.86ms  
+     http_req_failed................: 0.09%  ✓ 52         ✗ 54699
+     ✓ { phase:load }...............: 0.09%  ✓ 52         ✗ 53899
+     http_req_receiving.............: avg=66.2µs  min=19.16µs med=56.97µs max=3.22ms   p(90)=92.97µs p(95)=113.24µs p(99)=235.98µs
+     http_req_sending...............: avg=25.74µs min=5.18µs  med=23.27µs max=3.18ms   p(90)=41.34µs p(95)=50.3µs   p(99)=70.71µs 
+     http_req_tls_handshaking.......: avg=0s      min=0s      med=0s      max=0s       p(90)=0s      p(95)=0s       p(99)=0s      
+     http_req_waiting...............: avg=3.6ms   min=1.98ms  med=3.29ms  max=102.05ms p(90)=4.29ms  p(95)=4.66ms   p(99)=9.15ms  
+     http_reqs......................: 54751  835.821623/s
+     ✓ { phase:load }...............: 53951  823.608927/s
+     iteration_duration.............: avg=11.21ms min=8.83ms  med=10.78ms max=110.67ms p(90)=12.23ms p(95)=13.02ms  p(99)=15.56ms 
+     iterations.....................: 18001  274.800917/s
+     vus............................: 4      min=0        max=5  
+     vus_max........................: 300    min=300      max=300

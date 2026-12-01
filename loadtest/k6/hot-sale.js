@@ -75,9 +75,24 @@ function serverError(res) {
 }
 
 function viewer(eventId) {
-	const res = seatMap(eventId, null, { ...load('GET /events/{id}/seats'), responseCallback: EXPECTED });
+	const res = seatMap(eventId, null,
+		{ ...load('GET /events/{id}/seats'), responseCallback: EXPECTED, responseType: 'none' });
 	serverError(res);
 	check(res, { 'viewer gets the seat map': (r) => r.status === 200 || retryAfter(r) > 0 });
+}
+
+// What a buyer reads off the seat map: {seat} to try, {soldOut}, or {wait} seconds. A parsed map is megabytes
+// and thousands of buyers are in flight, so it must not outlive this call (k6 ran out of memory on #40).
+function look(eventId, token, params) {
+	const map = seatMap(eventId, token, params);
+	serverError(map);
+	const wait = retryAfter(map);
+	if (wait || map.status !== 200) return { wait: wait || 1 };
+	const seats = flatSeats(map);
+	const free = seats.filter((s) => s.status === 'AVAILABLE').slice(0, BEST);
+	if (free.length > 0) return { seat: free[Math.floor(Math.random() * free.length)] };
+	// held seats may come back when their holds expire
+	return seats.every((s) => s.status === 'SOLD') ? { soldOut: true } : { wait: 1 };
 }
 
 // One buyer's journey; returns its outcome name.
@@ -88,25 +103,16 @@ function buyer(eventId, startedAt, token, abandons) {
 	if (admission === null) return 'timeout';
 	const params = (name) => ({ ...gate(name), ...admission });
 	while (Date.now() - arrived < DEADLINE_MS) {
-		const map = seatMap(eventId, token, params('GET /events/{id}/seats'));
-		serverError(map);
-		const wait = retryAfter(map);
-		if (wait || map.status !== 200) {
-			sleep(wait || 1);
+		const { seat, soldOut, wait } = look(eventId, token, params('GET /events/{id}/seats'));
+		if (soldOut) {
+			soldOutAfter.add((Date.now() - startedAt) / 1000);
+			endToEnd.add(Date.now() - arrived);
+			return 'soldOut';
+		}
+		if (wait) {
+			sleep(wait);
 			continue;
 		}
-		const seats = flatSeats(map);
-		const free = seats.filter((s) => s.status === 'AVAILABLE').slice(0, BEST);
-		if (free.length === 0) {
-			if (seats.every((s) => s.status === 'SOLD')) {
-				soldOutAfter.add((Date.now() - startedAt) / 1000);
-				endToEnd.add(Date.now() - arrived);
-				return 'soldOut';
-			}
-			sleep(1); // held seats may come back when their holds expire
-			continue;
-		}
-		const seat = free[Math.floor(Math.random() * free.length)];
 		const held = claim(eventId, seat.id, token, params);
 		serverError(held);
 		if (held.status === 409) continue; // someone else got it: look again

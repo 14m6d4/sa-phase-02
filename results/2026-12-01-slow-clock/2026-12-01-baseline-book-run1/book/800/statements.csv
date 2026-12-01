@@ -1,0 +1,83 @@
+calls,total_ms,mean_ms,query
+31346,12706,0.405,select count(she1_0.id) from seat_holds she1_0 join event_seats s1_0 on s1_0.id=she1_0.seat_id where s1_0.event_id=$1 and she1_0.user_id=$2 and (she1_0.status=$4 or (she1_0.status=$5 and she1_0.expires_at>$3))
+31346,11863,0.378,"insert into seat_holds (expires_at,seat_id,status,user_id) values ($1,$2,$3,$4)
+RETURNING *"
+31257,11336,0.363,"insert into orders (event_id,expires_at,hold_id,order_code,paid_at,status,total_amount,user_id) values ($1,$2,$3,$4,$5,$6,$7,$8)
+RETURNING *"
+400,10815,27.037,"SELECT
+    s.id AS id,
+    s.zone_id AS zoneId,
+    s.row_index AS rowIndex,
+    s.seat_number AS seatNumber,
+    CASE
+        WHEN h.status = $3                       THEN $4
+        WHEN h.user_id IS NOT NULL AND h.user_id = $1 THEN $5
+        WHEN h.id IS NOT NULL                             THEN $6
+        ELSE                                                   $7
+    END AS status
+FROM event_seats s
+LEFT JOIN seat_holds h ON h.seat_id = s.id
+                      AND (
+                        h.status = $8
+                        OR                      --- only 1 hold can ever be CONVERTED/ACTIVE due to UNIQUE INDEX ux_seat_holds_taken_seat
+                        (h.status = $9 AND h.expires_at > now())
+                      ) --- ignore RELEASED (inactive) holds
+WHERE s.event_id = $2
+ORDER BY s.zone_id, s.row_index, s.seat_number"
+31257,8952,0.286,"update orders set event_id=$1,expires_at=$2,hold_id=$3,order_code=$4,paid_at=$5,status=$6,total_amount=$7,user_id=$8 where id=$9"
+31257,7796,0.249,"insert into order_items (order_id,row_label,seat_id,seat_number,unit_price,zone_name) values ($1,$2,$3,$4,$5,$6)
+RETURNING *"
+31257,7401,0.237,"update seat_holds set seat_id=$1,status=$2,user_id=$3 where id=$4"
+93860,2888,0.031,"select ee1_0.id,ee1_0.category,ee1_0.city,ee1_0.created_at,ee1_0.created_by,ee1_0.description,ee1_0.ends_at,ee1_0.hold_duration_minutes,ee1_0.image_url,ee1_0.max_seats_per_user,ee1_0.name,ee1_0.starts_at,ee1_0.status,ee1_0.updated_at,ee1_0.venue from events ee1_0 where ee1_0.id=$1"
+62603,2238,0.036,"select she1_0.id,she1_0.expires_at,she1_0.held_at,she1_0.seat_id,she1_0.status,she1_0.user_id from seat_holds she1_0 where she1_0.id=$1"
+31257,2121,0.068,"select oe1_0.id,oe1_0.created_at,oe1_0.event_id,oe1_0.expires_at,oe1_0.hold_id,i1_0.order_id,i1_0.id,i1_0.created_at,i1_0.row_label,i1_0.seat_id,i1_0.seat_number,i1_0.unit_price,i1_0.zone_name,oe1_0.order_code,oe1_0.paid_at,oe1_0.status,oe1_0.total_amount,oe1_0.updated_at,oe1_0.user_id from orders oe1_0 left join order_items i1_0 on oe1_0.id=i1_0.order_id where oe1_0.id=$1 and oe1_0.user_id=$2"
+62692,1659,0.026,"select se1_0.id,se1_0.created_at,se1_0.event_id,se1_0.row_index,se1_0.seat_number,se1_0.zone_id from event_seats se1_0 where se1_0.id=$1"
+31346,866,0.028,update seat_holds she1_0 set status=$3 where she1_0.seat_id=$1 and she1_0.status=$4 and she1_0.expires_at<$2
+31346,813,0.026,"select ue1_0.id,ue1_0.created_at,ue1_0.email,ue1_0.full_name,ue1_0.password,ue1_0.role,ue1_0.updated_at from users ue1_0 where ue1_0.id=$1"
+31346,774,0.025,"select sze1_0.id,sze1_0.created_at,sze1_0.event_id,sze1_0.name,sze1_0.price from seat_zones sze1_0 where sze1_0.id=$1"
+31346,568,0.018,select oe1_0.id from orders oe1_0 where oe1_0.hold_id=$1 and oe1_0.status=$2 fetch first $3 rows only
+400,429,1.071,"SELECT *
+FROM events e
+WHERE (CAST($1 AS TEXT) IS NULL OR e.name ILIKE '%' || $2 || '%')
+AND (CAST($3 AS TEXT) IS NULL OR e.city ILIKE '%' || $4 || '%')
+AND (CAST($5 AS TIMESTAMPTZ) IS NULL OR e.starts_at <= $6)
+AND (CAST($7 AS TIMESTAMPTZ) IS NULL OR e.starts_at >= $8)
+AND (CAST($9 AS TIMESTAMPTZ) IS NULL OR e.ends_at <= $10)
+AND (CAST($11 AS TIMESTAMPTZ) IS NULL OR e.ends_at >= $12) fetch first $13 rows only"
+64,180,2.812,SELECT pg_database_size($1)
+93949,112,0.001,BEGIN
+16,61,3.786,"SELECT name, setting, COALESCE(unit, $1), short_desc, vartype FROM pg_settings WHERE vartype IN ($2 /*, ... */) AND name != $3"
+16,15,0.923,"SELECT 
+		  pg_database.datname as datname,
+		  tmp.mode as mode,
+		  COALESCE(count, $1) as count 
+		FROM 
+		  (
+		    VALUES 
+		      ($2), 
+		      ($3), 
+		      ($4), 
+		      ($5), 
+		      ($6), 
+		      ($7), 
+		      ($8), 
+		      ($9), 
+		      ($10)
+		  ) AS tmp(mode)
+		  CROSS JOIN pg_database 
+		  LEFT JOIN (
+		    SELECT 
+		      database, 
+		      lower(mode) AS mode, 
+		      count(*) AS count 
+		    FROM 
+		      pg_locks 
+		    WHERE 
+		      database IS NOT NULL 
+		    GROUP BY 
+		      database, 
+		      lower(mode)
+		  ) AS tmp2 ON tmp.mode = tmp2.mode 
+		  and pg_database.oid = tmp2.database 
+		ORDER BY 
+		  1"

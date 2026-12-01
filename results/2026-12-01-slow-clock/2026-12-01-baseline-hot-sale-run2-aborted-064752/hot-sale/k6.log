@@ -1,0 +1,1 @@
+time="2026-12-01T06:45:46Z" level=warning msg="Insufficient VUs, reached 4000 active VUs and cannot initialize more" executor=ramping-arrival-rate scenario=hot_sale

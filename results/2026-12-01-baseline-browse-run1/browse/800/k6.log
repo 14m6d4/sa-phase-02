@@ -1,0 +1,25 @@
+time="2026-12-01T11:32:07Z" level=warning msg="Insufficient VUs, reached 2000 active VUs and cannot initialize more" executor=constant-arrival-rate scenario=browse
+     ✓ event list is 200
+     ✓ seat map is complete
+
+     checks.........................: 100.00% ✓ 66120       ✗ 0     
+     data_received..................: 2.3 GB  36 MB/s
+     data_sent......................: 6.6 MB  103 kB/s
+     dropped_iterations.............: 14941   234.667375/s
+     http_req_blocked...............: avg=19.96µs  min=2.59µs  med=4.75µs   max=8.84ms  p(90)=7.68µs   p(95)=20.87µs p(99)=445.58µs
+     http_req_connecting............: avg=12.24µs  min=0s      med=0s       max=8.8ms   p(90)=0s       p(95)=0s      p(99)=370.58µs
+     http_req_duration..............: avg=1.73s    min=1.64ms  med=1.79s    max=3.73s   p(90)=2.13s    p(95)=2.25s   p(99)=2.47s   
+       { expected_response:true }...: avg=1.73s    min=1.64ms  med=1.79s    max=3.73s   p(90)=2.13s    p(95)=2.25s   p(99)=2.47s   
+     ✓ { phase:load }...............: avg=1.73s    min=1.64ms  med=1.79s    max=3.73s   p(90)=2.13s    p(95)=2.25s   p(99)=2.47s   
+     http_req_failed................: 0.00%   ✓ 0           ✗ 66140 
+     ✓ { phase:load }...............: 0.00%   ✓ 0           ✗ 66120 
+     http_req_receiving.............: avg=403.33µs min=30.8µs  med=307.88µs max=14.43ms p(90)=812.82µs p(95)=947.6µs p(99)=1.98ms  
+     http_req_sending...............: avg=20.88µs  min=7.65µs  med=19.07µs  max=2.16ms  p(90)=34.46µs  p(95)=40.09µs p(99)=64.6µs  
+     http_req_tls_handshaking.......: avg=0s       min=0s      med=0s       max=0s      p(90)=0s       p(95)=0s      p(99)=0s      
+     http_req_waiting...............: avg=1.72s    min=1.55ms  med=1.79s    max=3.73s   p(90)=2.13s    p(95)=2.25s   p(99)=2.47s   
+     http_reqs......................: 66140   1038.812675/s
+     ✓ { phase:load }...............: 66120   1038.49855/s
+     iteration_duration.............: avg=3.46s    min=17.95ms med=3.66s    max=5.53s   p(90)=4.16s    p(95)=4.24s   p(99)=4.56s   
+     iterations.....................: 33060   519.249275/s
+     vus............................: 459     min=306       max=2000
+     vus_max........................: 2000    min=800       max=2000

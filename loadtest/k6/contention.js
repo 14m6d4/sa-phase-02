@@ -34,7 +34,9 @@ export function setup() {
 export default function ({ eventId, seatIds }) {
 	const token = tokens[__VU - 1];
 	if (!token) fail(`VU ${__VU} has no Customer`);
-	const res = claim(eventId, seatIds[__ITER % seatIds.length], token,
+	// Shifted by VU: with __ITER alone the first VU in turn wins all ten Seats, reaches the Event's Seat Cap
+	// and then gets a 400 from the baseline on every attempt.
+	const res = claim(eventId, seatIds[(__VU + __ITER) % seatIds.length], token,
 		(name) => ({ ...load(name), responseCallback: CLAIM_STATUSES }));
 	if (claimed(res)) holdsWon.add(1);
 	else if (res.status === 409) seatConflicts.add(1);

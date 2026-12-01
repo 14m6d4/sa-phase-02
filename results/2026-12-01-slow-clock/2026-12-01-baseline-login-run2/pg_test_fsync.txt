@@ -1,0 +1,36 @@
+2 seconds per test
+O_DIRECT supported on this platform for open_datasync and open_sync.
+
+Compare file sync methods using one 8kB write:
+(in "wal_sync_method" preference order, except fdatasync is Linux's default)
+        open_datasync                        30.441 ops/sec   32851 usecs/op
+        fdatasync                            30.395 ops/sec   32900 usecs/op
+        fsync                                22.195 ops/sec   45054 usecs/op
+        fsync_writethrough                              n/a
+        open_sync                            20.691 ops/sec   48331 usecs/op
+
+Compare file sync methods using two 8kB writes:
+(in "wal_sync_method" preference order, except fdatasync is Linux's default)
+        open_datasync                        35.213 ops/sec   28399 usecs/op
+        fdatasync                            61.642 ops/sec   16223 usecs/op
+        fsync                                20.179 ops/sec   49557 usecs/op
+        fsync_writethrough                              n/a
+        open_sync                            11.165 ops/sec   89564 usecs/op
+
+Compare open_sync with different write sizes:
+(This is designed to compare the cost of writing 16kB in different write
+open_sync sizes.)
+         1 * 16kB open_sync write            17.064 ops/sec   58604 usecs/op
+         2 *  8kB open_sync writes            5.621 ops/sec  177908 usecs/op
+         4 *  4kB open_sync writes            3.461 ops/sec  288928 usecs/op
+         8 *  2kB open_sync writes            2.296 ops/sec  435587 usecs/op
+        16 *  1kB open_sync writes            0.902 ops/sec  1108484 usecs/op
+
+Test if fsync on non-write file descriptor is honored:
+(If the times are similar, fsync() can sync data written on a different
+descriptor.)
+        write, fsync, close                  20.212 ops/sec   49475 usecs/op
+        write, close, fsync                  19.456 ops/sec   51399 usecs/op
+
+Non-sync'ed 8kB writes:
+        write                            622289.322 ops/sec       2 usecs/op

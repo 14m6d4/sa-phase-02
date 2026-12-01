@@ -1,0 +1,17 @@
+{
+  "rates": {
+    "hotSale": 300,
+    "fault": 150,
+    "faultDurable": 15
+  },
+  "from": [
+    "2026-12-01-baseline-book-run1",
+    "2026-12-01-baseline-book-run2",
+    "2026-12-01-baseline-book-durable-run1",
+    "2026-12-01-baseline-book-durable-run2"
+  ],
+  "service": {
+    "ref": "phase-01-baseline",
+    "sha": "1d9cfb18453bf629712c45c1cafb4d20fb86fe10"
+  }
+}

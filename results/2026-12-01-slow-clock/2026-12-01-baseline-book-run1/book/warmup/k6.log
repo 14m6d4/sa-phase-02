@@ -1,0 +1,24 @@
+     ✓ seat claimed
+     ✓ order is 201 PENDING
+     ✓ pay is 200 PAID
+
+     checks.........................: 100.00% ✓ 4500       ✗ 0   
+     data_received..................: 29 MB   731 kB/s
+     data_sent......................: 2.2 MB  57 kB/s
+     http_req_blocked...............: avg=21.26µs min=5.36µs  med=8.89µs  max=1.23ms   p(90)=12.51µs  p(95)=14.54µs p(99)=819.97µs
+     http_req_connecting............: avg=9.51µs  min=0s      med=0s      max=1.04ms   p(90)=0s       p(95)=0s      p(99)=700.77µs
+     http_req_duration..............: avg=13.8ms  min=5.08ms  med=8.39ms  max=399.58ms p(90)=18.18ms  p(95)=40.55ms p(99)=118.81ms
+       { expected_response:true }...: avg=13.8ms  min=5.08ms  med=8.39ms  max=399.58ms p(90)=18.18ms  p(95)=40.55ms p(99)=118.81ms
+     ✓ { phase:load }...............: avg=11.13ms min=5.08ms  med=8.21ms  max=399.58ms p(90)=11.21ms  p(95)=13.33ms p(99)=117.86ms
+     http_req_failed................: 0.00%   ✓ 0          ✗ 5300
+     ✓ { phase:load }...............: 0.00%   ✓ 0          ✗ 4500
+     http_req_receiving.............: avg=255.1µs min=56.37µs med=99.71µs max=13.85ms  p(90)=178.94µs p(95)=1.2ms   p(99)=2.57ms  
+     http_req_sending...............: avg=45.42µs min=12.25µs med=47.56µs max=474.24µs p(90)=64.82µs  p(95)=73.62µs p(99)=108.78µs
+     http_req_tls_handshaking.......: avg=0s      min=0s      med=0s      max=0s       p(90)=0s       p(95)=0s      p(99)=0s      
+     http_req_waiting...............: avg=13.5ms  min=4.92ms  med=8.23ms  max=399.32ms p(90)=18.04ms  p(95)=38.66ms p(99)=118.63ms
+     http_reqs......................: 5300    136.043984/s
+     ✓ { phase:load }...............: 4500    115.509043/s
+     iteration_duration.............: avg=34.52ms min=19.74ms med=25.58ms max=686.54ms p(90)=34.26ms  p(95)=39.21ms p(99)=369.03ms
+     iterations.....................: 1500    38.503014/s
+     vus............................: 1       min=0        max=2 
+     vus_max........................: 50      min=50       max=50

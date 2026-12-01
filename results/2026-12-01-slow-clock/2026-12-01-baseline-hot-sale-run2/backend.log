@@ -1,0 +1,300 @@
+backend-1  | 2026-12-01T07:59:46.061Z  WARN 1 --- [ticket] [o-8080-exec-167] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T07:59:46.061Z  WARN 1 --- [ticket] [o-8080-exec-167] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(421097) already exists.
+backend-1  | 2026-12-01T07:59:46.062Z  WARN 1 --- [ticket] [o-8080-exec-101] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T07:59:46.062Z  WARN 1 --- [ticket] [o-8080-exec-101] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(420971) already exists.
+backend-1  | 2026-12-01T07:59:46.064Z  WARN 1 --- [ticket] [io-8080-exec-69] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T07:59:46.065Z  WARN 1 --- [ticket] [io-8080-exec-69] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(421078) already exists.
+backend-1  | 2026-12-01T07:59:46.072Z  WARN 1 --- [ticket] [o-8080-exec-168] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T07:59:46.072Z  WARN 1 --- [ticket] [o-8080-exec-168] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(421078) already exists.
+backend-1  | 2026-12-01T07:59:46.074Z  WARN 1 --- [ticket] [io-8080-exec-23] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T07:59:46.074Z  WARN 1 --- [ticket] [io-8080-exec-23] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(421109) already exists.
+backend-1  | 2026-12-01T07:59:46.074Z  WARN 1 --- [ticket] [io-8080-exec-32] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T07:59:46.074Z  WARN 1 --- [ticket] [io-8080-exec-32] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(421220) already exists.
+backend-1  | 2026-12-01T07:59:46.082Z  WARN 1 --- [ticket] [io-8080-exec-20] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T07:59:46.082Z  WARN 1 --- [ticket] [io-8080-exec-20] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(421032) already exists.
+backend-1  | 2026-12-01T07:59:46.083Z  WARN 1 --- [ticket] [o-8080-exec-163] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T07:59:46.083Z  WARN 1 --- [ticket] [o-8080-exec-163] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(421031) already exists.
+backend-1  | 2026-12-01T07:59:46.083Z  WARN 1 --- [ticket] [io-8080-exec-15] .w.s.m.s.DefaultHandlerExceptionResolver : Ignoring exception, response committed already: org.springframework.http.converter.HttpMessageNotWritableException: Could not write JSON: ServletOutputStream failed to write: java.io.IOException: Broken pipe
+backend-1  | 2026-12-01T07:59:46.086Z  WARN 1 --- [ticket] [o-8080-exec-177] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T07:59:46.086Z  WARN 1 --- [ticket] [o-8080-exec-177] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(421035) already exists.
+backend-1  | 2026-12-01T07:59:46.092Z  WARN 1 --- [ticket] [nio-8080-exec-6] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T07:59:46.092Z  WARN 1 --- [ticket] [nio-8080-exec-6] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(421213) already exists.
+backend-1  | 2026-12-01T07:59:46.101Z  WARN 1 --- [ticket] [o-8080-exec-154] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T07:59:46.101Z  WARN 1 --- [ticket] [o-8080-exec-154] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(421046) already exists.
+backend-1  | 2026-12-01T07:59:46.101Z  WARN 1 --- [ticket] [o-8080-exec-136] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T07:59:46.101Z  WARN 1 --- [ticket] [o-8080-exec-136] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(421109) already exists.
+backend-1  | 2026-12-01T07:59:46.109Z  WARN 1 --- [ticket] [o-8080-exec-144] .w.s.m.s.DefaultHandlerExceptionResolver : Ignoring exception, response committed already: org.springframework.http.converter.HttpMessageNotWritableException: Could not write JSON: ServletOutputStream failed to write: java.io.IOException: Broken pipe
+backend-1  | 2026-12-01T07:59:46.110Z  WARN 1 --- [ticket] [nio-8080-exec-3] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T07:59:46.110Z  WARN 1 --- [ticket] [nio-8080-exec-3] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(420956) already exists.
+backend-1  | 2026-12-01T07:59:46.115Z  WARN 1 --- [ticket] [o-8080-exec-192] .w.s.m.s.DefaultHandlerExceptionResolver : Ignoring exception, response committed already: org.springframework.http.converter.HttpMessageNotWritableException: Could not write JSON: ServletOutputStream failed to write: java.io.IOException: Broken pipe
+backend-1  | 2026-12-01T07:59:46.117Z  WARN 1 --- [ticket] [o-8080-exec-190] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T07:59:46.117Z  WARN 1 --- [ticket] [o-8080-exec-190] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(421088) already exists.
+backend-1  | 2026-12-01T07:59:46.118Z  WARN 1 --- [ticket] [o-8080-exec-197] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T07:59:46.118Z  WARN 1 --- [ticket] [o-8080-exec-197] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(421097) already exists.
+backend-1  | 2026-12-01T07:59:46.121Z  WARN 1 --- [ticket] [io-8080-exec-34] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T07:59:46.122Z  WARN 1 --- [ticket] [io-8080-exec-34] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(421220) already exists.
+backend-1  | 2026-12-01T07:59:46.140Z  WARN 1 --- [ticket] [o-8080-exec-171] .w.s.m.s.DefaultHandlerExceptionResolver : Ignoring exception, response committed already: org.springframework.http.converter.HttpMessageNotWritableException: Could not write JSON: ServletOutputStream failed to write: java.io.IOException: Broken pipe
+backend-1  | 2026-12-01T07:59:46.143Z  WARN 1 --- [ticket] [o-8080-exec-186] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T07:59:46.143Z  WARN 1 --- [ticket] [o-8080-exec-186] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(421039) already exists.
+backend-1  | 2026-12-01T07:59:46.149Z  WARN 1 --- [ticket] [io-8080-exec-61] .w.s.m.s.DefaultHandlerExceptionResolver : Ignoring exception, response committed already: org.springframework.http.converter.HttpMessageNotWritableException: Could not write JSON: ServletOutputStream failed to write: java.io.IOException: Broken pipe
+backend-1  | 2026-12-01T07:59:46.158Z  WARN 1 --- [ticket] [o-8080-exec-126] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T07:59:46.158Z  WARN 1 --- [ticket] [o-8080-exec-126] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(421079) already exists.
+backend-1  | 2026-12-01T07:59:46.161Z  WARN 1 --- [ticket] [nio-8080-exec-9] .w.s.m.s.DefaultHandlerExceptionResolver : Ignoring exception, response committed already: org.springframework.http.converter.HttpMessageNotWritableException: Could not write JSON: ServletOutputStream failed to write: java.io.IOException: Broken pipe
+backend-1  | 2026-12-01T07:59:46.198Z  WARN 1 --- [ticket] [o-8080-exec-146] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T07:59:46.199Z  WARN 1 --- [ticket] [o-8080-exec-146] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(421219) already exists.
+backend-1  | 2026-12-01T07:59:46.200Z  WARN 1 --- [ticket] [o-8080-exec-100] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T07:59:46.200Z  WARN 1 --- [ticket] [o-8080-exec-100] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(420951) already exists.
+backend-1  | 2026-12-01T07:59:46.219Z  WARN 1 --- [ticket] [o-8080-exec-152] .w.s.m.s.DefaultHandlerExceptionResolver : Ignoring exception, response committed already: org.springframework.http.converter.HttpMessageNotWritableException: Could not write JSON: ServletOutputStream failed to write: java.io.IOException: Broken pipe
+backend-1  | 2026-12-01T07:59:46.230Z  WARN 1 --- [ticket] [io-8080-exec-98] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T07:59:46.230Z  WARN 1 --- [ticket] [io-8080-exec-98] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(420971) already exists.
+backend-1  | 2026-12-01T07:59:46.234Z  WARN 1 --- [ticket] [o-8080-exec-176] .w.s.m.s.DefaultHandlerExceptionResolver : Ignoring exception, response committed already: org.springframework.http.converter.HttpMessageNotWritableException: Could not write JSON: ServletOutputStream failed to write: java.io.IOException: Broken pipe
+backend-1  | 2026-12-01T07:59:46.237Z  WARN 1 --- [ticket] [io-8080-exec-27] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T07:59:46.237Z  WARN 1 --- [ticket] [io-8080-exec-27] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(421202) already exists.
+backend-1  | 2026-12-01T07:59:46.251Z  WARN 1 --- [ticket] [io-8080-exec-92] .w.s.m.s.DefaultHandlerExceptionResolver : Ignoring exception, response committed already: org.springframework.http.converter.HttpMessageNotWritableException: Could not write JSON: ServletOutputStream failed to write: java.io.IOException: Broken pipe
+backend-1  | 2026-12-01T07:59:46.258Z  WARN 1 --- [ticket] [o-8080-exec-145] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T07:59:46.258Z  WARN 1 --- [ticket] [o-8080-exec-145] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(421084) already exists.
+backend-1  | 2026-12-01T07:59:46.268Z  WARN 1 --- [ticket] [io-8080-exec-68] .w.s.m.s.DefaultHandlerExceptionResolver : Ignoring exception, response committed already: org.springframework.http.converter.HttpMessageNotWritableException: Could not write JSON: ServletOutputStream failed to write: java.io.IOException: Broken pipe
+backend-1  | 2026-12-01T07:59:46.274Z  WARN 1 --- [ticket] [o-8080-exec-133] .w.s.m.s.DefaultHandlerExceptionResolver : Ignoring exception, response committed already: org.springframework.http.converter.HttpMessageNotWritableException: Could not write JSON: ServletOutputStream failed to write: java.io.IOException: Broken pipe
+backend-1  | 2026-12-01T07:59:46.274Z  WARN 1 --- [ticket] [o-8080-exec-106] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T07:59:46.274Z  WARN 1 --- [ticket] [o-8080-exec-106] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(421021) already exists.
+backend-1  | 2026-12-01T07:59:46.277Z  WARN 1 --- [ticket] [o-8080-exec-181] .w.s.m.s.DefaultHandlerExceptionResolver : Ignoring exception, response committed already: org.springframework.http.converter.HttpMessageNotWritableException: Could not write JSON: ServletOutputStream failed to write: java.io.IOException: Broken pipe
+backend-1  | 2026-12-01T07:59:46.280Z  WARN 1 --- [ticket] [io-8080-exec-12] .w.s.m.s.DefaultHandlerExceptionResolver : Ignoring exception, response committed already: org.springframework.http.converter.HttpMessageNotWritableException: Could not write JSON: ServletOutputStream failed to write: java.io.IOException: Broken pipe
+backend-1  | 2026-12-01T07:59:46.283Z  WARN 1 --- [ticket] [io-8080-exec-22] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T07:59:46.283Z  WARN 1 --- [ticket] [io-8080-exec-22] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(421033) already exists.
+backend-1  | 2026-12-01T07:59:46.285Z  WARN 1 --- [ticket] [io-8080-exec-29] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T07:59:46.285Z  WARN 1 --- [ticket] [io-8080-exec-29] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(421207) already exists.
+backend-1  | 2026-12-01T07:59:46.292Z  WARN 1 --- [ticket] [io-8080-exec-91] .w.s.m.s.DefaultHandlerExceptionResolver : Ignoring exception, response committed already: org.springframework.http.converter.HttpMessageNotWritableException: Could not write JSON: ServletOutputStream failed to write: java.io.IOException: Broken pipe
+backend-1  | 2026-12-01T07:59:46.298Z  WARN 1 --- [ticket] [io-8080-exec-73] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T07:59:46.298Z  WARN 1 --- [ticket] [io-8080-exec-73] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(421025) already exists.
+backend-1  | 2026-12-01T07:59:46.309Z  WARN 1 --- [ticket] [o-8080-exec-158] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T07:59:46.309Z  WARN 1 --- [ticket] [o-8080-exec-158] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(421025) already exists.
+backend-1  | 2026-12-01T07:59:46.314Z  WARN 1 --- [ticket] [io-8080-exec-33] .w.s.m.s.DefaultHandlerExceptionResolver : Ignoring exception, response committed already: org.springframework.http.converter.HttpMessageNotWritableException: Could not write JSON: ServletOutputStream failed to write: java.io.IOException: Broken pipe
+backend-1  | 2026-12-01T07:59:46.315Z  WARN 1 --- [ticket] [io-8080-exec-83] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T07:59:46.315Z  WARN 1 --- [ticket] [io-8080-exec-83] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(420924) already exists.
+backend-1  | 2026-12-01T07:59:46.321Z  WARN 1 --- [ticket] [o-8080-exec-119] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T07:59:46.321Z  WARN 1 --- [ticket] [o-8080-exec-119] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(421065) already exists.
+backend-1  | 2026-12-01T07:59:46.321Z  WARN 1 --- [ticket] [o-8080-exec-193] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T07:59:46.321Z  WARN 1 --- [ticket] [o-8080-exec-193] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(421011) already exists.
+backend-1  | 2026-12-01T07:59:46.336Z  WARN 1 --- [ticket] [io-8080-exec-87] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T07:59:46.336Z  WARN 1 --- [ticket] [io-8080-exec-87] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(420976) already exists.
+backend-1  | 2026-12-01T07:59:46.339Z  WARN 1 --- [ticket] [o-8080-exec-191] .w.s.m.s.DefaultHandlerExceptionResolver : Ignoring exception, response committed already: org.springframework.http.converter.HttpMessageNotWritableException: Could not write JSON: ServletOutputStream failed to write: java.io.IOException: Broken pipe
+backend-1  | 2026-12-01T07:59:46.343Z  WARN 1 --- [ticket] [o-8080-exec-151] .w.s.m.s.DefaultHandlerExceptionResolver : Ignoring exception, response committed already: org.springframework.http.converter.HttpMessageNotWritableException: Could not write JSON: ServletOutputStream failed to write: java.io.IOException: Broken pipe
+backend-1  | 2026-12-01T07:59:46.345Z  WARN 1 --- [ticket] [io-8080-exec-94] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T07:59:46.345Z  WARN 1 --- [ticket] [io-8080-exec-94] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(420945) already exists.
+backend-1  | 2026-12-01T07:59:46.346Z  WARN 1 --- [ticket] [io-8080-exec-25] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T07:59:46.346Z  WARN 1 --- [ticket] [o-8080-exec-142] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T07:59:46.346Z  WARN 1 --- [ticket] [io-8080-exec-25] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(421090) already exists.
+backend-1  | 2026-12-01T07:59:46.346Z  WARN 1 --- [ticket] [o-8080-exec-142] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(421204) already exists.
+backend-1  | 2026-12-01T07:59:46.353Z  WARN 1 --- [ticket] [io-8080-exec-57] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T07:59:46.353Z  WARN 1 --- [ticket] [o-8080-exec-156] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T07:59:46.353Z  WARN 1 --- [ticket] [io-8080-exec-57] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(420968) already exists.
+backend-1  | 2026-12-01T07:59:46.353Z  WARN 1 --- [ticket] [o-8080-exec-156] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(421000) already exists.
+backend-1  | 2026-12-01T07:59:46.353Z  WARN 1 --- [ticket] [o-8080-exec-160] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T07:59:46.353Z  WARN 1 --- [ticket] [o-8080-exec-160] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(421083) already exists.
+backend-1  | 2026-12-01T07:59:46.355Z  WARN 1 --- [ticket] [io-8080-exec-77] .w.s.m.s.DefaultHandlerExceptionResolver : Ignoring exception, response committed already: org.springframework.http.converter.HttpMessageNotWritableException: Could not write JSON: ServletOutputStream failed to write: java.io.IOException: Broken pipe
+backend-1  | 2026-12-01T07:59:46.356Z  WARN 1 --- [ticket] [io-8080-exec-30] .w.s.m.s.DefaultHandlerExceptionResolver : Ignoring exception, response committed already: org.springframework.http.converter.HttpMessageNotWritableException: Could not write JSON: ServletOutputStream failed to write: java.io.IOException: Broken pipe
+backend-1  | 2026-12-01T07:59:46.359Z  WARN 1 --- [ticket] [io-8080-exec-45] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T07:59:46.359Z  WARN 1 --- [ticket] [io-8080-exec-45] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(421203) already exists.
+backend-1  | 2026-12-01T07:59:46.360Z  WARN 1 --- [ticket] [o-8080-exec-155] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T07:59:46.360Z  WARN 1 --- [ticket] [o-8080-exec-155] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(420979) already exists.
+backend-1  | 2026-12-01T07:59:46.361Z  WARN 1 --- [ticket] [io-8080-exec-18] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T07:59:46.361Z  WARN 1 --- [ticket] [io-8080-exec-18] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(420962) already exists.
+backend-1  | 2026-12-01T07:59:46.361Z  WARN 1 --- [ticket] [io-8080-exec-99] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T07:59:46.361Z  WARN 1 --- [ticket] [io-8080-exec-99] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(421216) already exists.
+backend-1  | 2026-12-01T07:59:46.363Z  WARN 1 --- [ticket] [o-8080-exec-173] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T07:59:46.363Z  WARN 1 --- [ticket] [o-8080-exec-173] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(421113) already exists.
+backend-1  | 2026-12-01T07:59:46.368Z  WARN 1 --- [ticket] [o-8080-exec-150] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T07:59:46.368Z  WARN 1 --- [ticket] [o-8080-exec-150] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(421073) already exists.
+backend-1  | 2026-12-01T07:59:46.368Z  WARN 1 --- [ticket] [o-8080-exec-140] .w.s.m.s.DefaultHandlerExceptionResolver : Ignoring exception, response committed already: org.springframework.http.converter.HttpMessageNotWritableException: Could not write JSON: ServletOutputStream failed to write: java.io.IOException: Broken pipe
+backend-1  | 2026-12-01T07:59:46.371Z  WARN 1 --- [ticket] [o-8080-exec-116] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T07:59:46.371Z  WARN 1 --- [ticket] [o-8080-exec-116] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(421045) already exists.
+backend-1  | 2026-12-01T07:59:46.374Z  WARN 1 --- [ticket] [o-8080-exec-196] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T07:59:46.374Z  WARN 1 --- [ticket] [o-8080-exec-196] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(421217) already exists.
+backend-1  | 2026-12-01T07:59:46.378Z  WARN 1 --- [ticket] [o-8080-exec-135] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T07:59:46.378Z  WARN 1 --- [ticket] [o-8080-exec-135] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(421046) already exists.
+backend-1  | 2026-12-01T07:59:46.380Z  WARN 1 --- [ticket] [io-8080-exec-72] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T07:59:46.380Z  WARN 1 --- [ticket] [io-8080-exec-72] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(420949) already exists.
+backend-1  | 2026-12-01T07:59:46.382Z  WARN 1 --- [ticket] [nio-8080-exec-4] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T07:59:46.382Z  WARN 1 --- [ticket] [nio-8080-exec-4] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(421069) already exists.
+backend-1  | 2026-12-01T07:59:46.383Z  WARN 1 --- [ticket] [io-8080-exec-56] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T07:59:46.383Z  WARN 1 --- [ticket] [io-8080-exec-56] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(421021) already exists.
+backend-1  | 2026-12-01T07:59:46.389Z  WARN 1 --- [ticket] [io-8080-exec-42] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T07:59:46.389Z  WARN 1 --- [ticket] [io-8080-exec-42] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(420979) already exists.
+backend-1  | 2026-12-01T07:59:46.392Z  WARN 1 --- [ticket] [o-8080-exec-179] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T07:59:46.392Z  WARN 1 --- [ticket] [o-8080-exec-179] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(421078) already exists.
+backend-1  | 2026-12-01T07:59:46.409Z  WARN 1 --- [ticket] [io-8080-exec-74] .w.s.m.s.DefaultHandlerExceptionResolver : Ignoring exception, response committed already: org.springframework.http.converter.HttpMessageNotWritableException: Could not write JSON: ServletOutputStream failed to write: java.io.IOException: Broken pipe
+backend-1  | 2026-12-01T07:59:46.418Z  WARN 1 --- [ticket] [nio-8080-exec-2] .w.s.m.s.DefaultHandlerExceptionResolver : Ignoring exception, response committed already: org.springframework.http.converter.HttpMessageNotWritableException: Could not write JSON: ServletOutputStream failed to write: java.io.IOException: Broken pipe
+backend-1  | 2026-12-01T07:59:46.425Z  WARN 1 --- [ticket] [io-8080-exec-90] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T07:59:46.425Z  WARN 1 --- [ticket] [io-8080-exec-90] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(420994) already exists.
+backend-1  | 2026-12-01T07:59:46.427Z  WARN 1 --- [ticket] [o-8080-exec-183] .w.s.m.s.DefaultHandlerExceptionResolver : Ignoring exception, response committed already: org.springframework.http.converter.HttpMessageNotWritableException: Could not write JSON: ServletOutputStream failed to write: java.io.IOException: Broken pipe
+backend-1  | 2026-12-01T07:59:46.438Z  WARN 1 --- [ticket] [o-8080-exec-127] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T07:59:46.438Z  WARN 1 --- [ticket] [o-8080-exec-127] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(421219) already exists.
+backend-1  | 2026-12-01T07:59:46.444Z  WARN 1 --- [ticket] [io-8080-exec-46] .w.s.m.s.DefaultHandlerExceptionResolver : Ignoring exception, response committed already: org.springframework.http.converter.HttpMessageNotWritableException: Could not write JSON: ServletOutputStream failed to write: java.io.IOException: Broken pipe
+backend-1  | 2026-12-01T07:59:46.446Z  WARN 1 --- [ticket] [o-8080-exec-134] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T07:59:46.446Z  WARN 1 --- [ticket] [o-8080-exec-134] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(421029) already exists.
+backend-1  | 2026-12-01T07:59:46.448Z  WARN 1 --- [ticket] [o-8080-exec-139] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T07:59:46.448Z  WARN 1 --- [ticket] [o-8080-exec-139] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(421037) already exists.
+backend-1  | 2026-12-01T07:59:46.451Z  WARN 1 --- [ticket] [o-8080-exec-114] .w.s.m.s.DefaultHandlerExceptionResolver : Ignoring exception, response committed already: org.springframework.http.converter.HttpMessageNotWritableException: Could not write JSON: ServletOutputStream failed to write: java.io.IOException: Broken pipe
+backend-1  | 2026-12-01T07:59:46.451Z  WARN 1 --- [ticket] [io-8080-exec-21] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T07:59:46.451Z  WARN 1 --- [ticket] [io-8080-exec-21] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(421072) already exists.
+backend-1  | 2026-12-01T07:59:46.461Z  WARN 1 --- [ticket] [io-8080-exec-55] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T07:59:46.462Z  WARN 1 --- [ticket] [io-8080-exec-55] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(421084) already exists.
+backend-1  | 2026-12-01T07:59:46.467Z  WARN 1 --- [ticket] [o-8080-exec-169] .w.s.m.s.DefaultHandlerExceptionResolver : Ignoring exception, response committed already: org.springframework.http.converter.HttpMessageNotWritableException: Could not write JSON: ServletOutputStream failed to write: java.io.IOException: Broken pipe
+backend-1  | 2026-12-01T07:59:46.467Z  WARN 1 --- [ticket] [io-8080-exec-49] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T07:59:46.467Z  WARN 1 --- [ticket] [io-8080-exec-49] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(421032) already exists.
+backend-1  | 2026-12-01T07:59:46.470Z  WARN 1 --- [ticket] [o-8080-exec-180] .w.s.m.s.DefaultHandlerExceptionResolver : Ignoring exception, response committed already: org.springframework.http.converter.HttpMessageNotWritableException: Could not write JSON: ServletOutputStream failed to write: java.io.IOException: Broken pipe
+backend-1  | 2026-12-01T07:59:46.471Z  WARN 1 --- [ticket] [o-8080-exec-112] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T07:59:46.471Z  WARN 1 --- [ticket] [o-8080-exec-112] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(420952) already exists.
+backend-1  | 2026-12-01T07:59:46.474Z  WARN 1 --- [ticket] [o-8080-exec-128] .w.s.m.s.DefaultHandlerExceptionResolver : Ignoring exception, response committed already: org.springframework.http.converter.HttpMessageNotWritableException: Could not write JSON: ServletOutputStream failed to write: java.io.IOException: Broken pipe
+backend-1  | 2026-12-01T07:59:46.475Z  WARN 1 --- [ticket] [o-8080-exec-129] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T07:59:46.475Z  WARN 1 --- [ticket] [o-8080-exec-129] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(421202) already exists.
+backend-1  | 2026-12-01T07:59:46.484Z  WARN 1 --- [ticket] [o-8080-exec-188] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T07:59:46.484Z  WARN 1 --- [ticket] [o-8080-exec-188] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(421203) already exists.
+backend-1  | 2026-12-01T07:59:46.504Z  WARN 1 --- [ticket] [io-8080-exec-76] .w.s.m.s.DefaultHandlerExceptionResolver : Ignoring exception, response committed already: org.springframework.http.converter.HttpMessageNotWritableException: Could not write JSON: ServletOutputStream failed to write: java.io.IOException: Broken pipe
+backend-1  | 2026-12-01T07:59:46.517Z  WARN 1 --- [ticket] [o-8080-exec-108] .w.s.m.s.DefaultHandlerExceptionResolver : Ignoring exception, response committed already: org.springframework.http.converter.HttpMessageNotWritableException: Could not write JSON: ServletOutputStream failed to write: java.io.IOException: Broken pipe
+backend-1  | 2026-12-01T07:59:46.537Z  WARN 1 --- [ticket] [o-8080-exec-162] .w.s.m.s.DefaultHandlerExceptionResolver : Ignoring exception, response committed already: org.springframework.http.converter.HttpMessageNotWritableException: Could not write JSON: ServletOutputStream failed to write: java.io.IOException: Broken pipe
+backend-1  | 2026-12-01T07:59:46.541Z  WARN 1 --- [ticket] [o-8080-exec-110] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T07:59:46.541Z  WARN 1 --- [ticket] [o-8080-exec-110] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(420951) already exists.
+backend-1  | 2026-12-01T07:59:46.548Z  WARN 1 --- [ticket] [io-8080-exec-17] .w.s.m.s.DefaultHandlerExceptionResolver : Ignoring exception, response committed already: org.springframework.http.converter.HttpMessageNotWritableException: Could not write JSON: ServletOutputStream failed to write: java.io.IOException: Broken pipe
+backend-1  | 2026-12-01T07:59:46.548Z  WARN 1 --- [ticket] [o-8080-exec-200] .w.s.m.s.DefaultHandlerExceptionResolver : Ignoring exception, response committed already: org.springframework.http.converter.HttpMessageNotWritableException: Could not write JSON: ServletOutputStream failed to write: java.io.IOException: Broken pipe
+backend-1  | 2026-12-01T07:59:46.551Z  WARN 1 --- [ticket] [io-8080-exec-71] .w.s.m.s.DefaultHandlerExceptionResolver : Ignoring exception, response committed already: org.springframework.http.converter.HttpMessageNotWritableException: Could not write JSON: ServletOutputStream failed to write: java.io.IOException: Broken pipe
+backend-1  | 2026-12-01T07:59:46.554Z  WARN 1 --- [ticket] [o-8080-exec-164] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T07:59:46.554Z  WARN 1 --- [ticket] [o-8080-exec-164] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(421069) already exists.
+backend-1  | 2026-12-01T07:59:46.573Z  WARN 1 --- [ticket] [o-8080-exec-198] .w.s.m.s.DefaultHandlerExceptionResolver : Ignoring exception, response committed already: org.springframework.http.converter.HttpMessageNotWritableException: Could not write JSON: ServletOutputStream failed to write: java.io.IOException: Broken pipe
+backend-1  | 2026-12-01T07:59:46.583Z  WARN 1 --- [ticket] [o-8080-exec-141] .w.s.m.s.DefaultHandlerExceptionResolver : Ignoring exception, response committed already: org.springframework.http.converter.HttpMessageNotWritableException: Could not write JSON: ServletOutputStream failed to write: java.io.IOException: Broken pipe
+backend-1  | 2026-12-01T07:59:46.616Z  WARN 1 --- [ticket] [io-8080-exec-89] .w.s.m.s.DefaultHandlerExceptionResolver : Ignoring exception, response committed already: org.springframework.http.converter.HttpMessageNotWritableException: Could not write JSON: ServletOutputStream failed to write: java.io.IOException: Broken pipe
+backend-1  | 2026-12-01T07:59:46.617Z  WARN 1 --- [ticket] [o-8080-exec-117] .w.s.m.s.DefaultHandlerExceptionResolver : Ignoring exception, response committed already: org.springframework.http.converter.HttpMessageNotWritableException: Could not write JSON: ServletOutputStream failed to write: java.io.IOException: Broken pipe
+backend-1  | 2026-12-01T07:59:46.619Z  WARN 1 --- [ticket] [o-8080-exec-161] .w.s.m.s.DefaultHandlerExceptionResolver : Ignoring exception, response committed already: org.springframework.http.converter.HttpMessageNotWritableException: Could not write JSON: ServletOutputStream failed to write: java.io.IOException: Broken pipe
+backend-1  | 2026-12-01T07:59:46.628Z  WARN 1 --- [ticket] [o-8080-exec-185] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T07:59:46.628Z  WARN 1 --- [ticket] [o-8080-exec-185] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(420957) already exists.
+backend-1  | 2026-12-01T07:59:46.632Z  WARN 1 --- [ticket] [io-8080-exec-80] .w.s.m.s.DefaultHandlerExceptionResolver : Ignoring exception, response committed already: org.springframework.http.converter.HttpMessageNotWritableException: Could not write JSON: ServletOutputStream failed to write: java.io.IOException: Broken pipe
+backend-1  | 2026-12-01T07:59:46.633Z  WARN 1 --- [ticket] [io-8080-exec-70] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T07:59:46.633Z  WARN 1 --- [ticket] [io-8080-exec-70] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(420994) already exists.
+backend-1  | 2026-12-01T07:59:46.635Z  WARN 1 --- [ticket] [io-8080-exec-84] .w.s.m.s.DefaultHandlerExceptionResolver : Ignoring exception, response committed already: org.springframework.http.converter.HttpMessageNotWritableException: Could not write JSON: ServletOutputStream failed to write: java.io.IOException: Broken pipe
+backend-1  | 2026-12-01T07:59:46.638Z  WARN 1 --- [ticket] [io-8080-exec-14] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T07:59:46.638Z  WARN 1 --- [ticket] [io-8080-exec-14] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(421203) already exists.
+backend-1  | 2026-12-01T07:59:46.640Z  WARN 1 --- [ticket] [nio-8080-exec-8] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T07:59:46.640Z  WARN 1 --- [ticket] [nio-8080-exec-8] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(421202) already exists.
+backend-1  | 2026-12-01T07:59:46.640Z  WARN 1 --- [ticket] [o-8080-exec-122] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T07:59:46.640Z  WARN 1 --- [ticket] [o-8080-exec-122] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(421064) already exists.
+backend-1  | 2026-12-01T07:59:46.643Z  WARN 1 --- [ticket] [o-8080-exec-174] .w.s.m.s.DefaultHandlerExceptionResolver : Ignoring exception, response committed already: org.springframework.http.converter.HttpMessageNotWritableException: Could not write JSON: ServletOutputStream failed to write: java.io.IOException: Broken pipe
+backend-1  | 2026-12-01T07:59:46.643Z  WARN 1 --- [ticket] [io-8080-exec-48] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T07:59:46.643Z  WARN 1 --- [ticket] [io-8080-exec-48] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(421203) already exists.
+backend-1  | 2026-12-01T07:59:46.649Z  WARN 1 --- [ticket] [o-8080-exec-148] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T07:59:46.650Z  WARN 1 --- [ticket] [o-8080-exec-148] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(421074) already exists.
+backend-1  | 2026-12-01T07:59:46.653Z  WARN 1 --- [ticket] [o-8080-exec-149] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T07:59:46.653Z  WARN 1 --- [ticket] [o-8080-exec-149] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(421207) already exists.
+backend-1  | 2026-12-01T07:59:46.659Z  WARN 1 --- [ticket] [io-8080-exec-40] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T07:59:46.659Z  WARN 1 --- [ticket] [io-8080-exec-40] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(421216) already exists.
+backend-1  | 2026-12-01T07:59:46.661Z  WARN 1 --- [ticket] [o-8080-exec-104] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T07:59:46.661Z  WARN 1 --- [ticket] [o-8080-exec-104] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(420951) already exists.
+backend-1  | 2026-12-01T07:59:46.666Z  WARN 1 --- [ticket] [o-8080-exec-115] .w.s.m.s.DefaultHandlerExceptionResolver : Ignoring exception, response committed already: org.springframework.http.converter.HttpMessageNotWritableException: Could not write JSON: ServletOutputStream failed to write: java.io.IOException: Broken pipe
+backend-1  | 2026-12-01T07:59:46.666Z  WARN 1 --- [ticket] [o-8080-exec-137] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T07:59:46.667Z  WARN 1 --- [ticket] [o-8080-exec-137] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(421074) already exists.
+backend-1  | 2026-12-01T07:59:46.669Z  WARN 1 --- [ticket] [o-8080-exec-189] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T07:59:46.669Z  WARN 1 --- [ticket] [o-8080-exec-189] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(421221) already exists.
+backend-1  | 2026-12-01T07:59:46.670Z  WARN 1 --- [ticket] [io-8080-exec-66] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T07:59:46.670Z  WARN 1 --- [ticket] [io-8080-exec-66] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(421025) already exists.
+backend-1  | 2026-12-01T07:59:46.674Z  WARN 1 --- [ticket] [io-8080-exec-65] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T07:59:46.674Z  WARN 1 --- [ticket] [io-8080-exec-65] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(421051) already exists.
+backend-1  | 2026-12-01T07:59:46.678Z  WARN 1 --- [ticket] [o-8080-exec-102] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T07:59:46.678Z  WARN 1 --- [ticket] [o-8080-exec-102] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(421003) already exists.
+backend-1  | 2026-12-01T07:59:46.680Z  WARN 1 --- [ticket] [io-8080-exec-78] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T07:59:46.680Z  WARN 1 --- [ticket] [io-8080-exec-78] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(421065) already exists.
+backend-1  | 2026-12-01T07:59:46.684Z  WARN 1 --- [ticket] [io-8080-exec-10] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T07:59:46.684Z  WARN 1 --- [ticket] [io-8080-exec-10] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(421062) already exists.
+backend-1  | 2026-12-01T07:59:46.686Z  WARN 1 --- [ticket] [nio-8080-exec-1] .w.s.m.s.DefaultHandlerExceptionResolver : Ignoring exception, response committed already: org.springframework.http.converter.HttpMessageNotWritableException: Could not write JSON: ServletOutputStream failed to write: java.io.IOException: Broken pipe
+backend-1  | 2026-12-01T07:59:46.690Z  WARN 1 --- [ticket] [o-8080-exec-195] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T07:59:46.690Z  WARN 1 --- [ticket] [o-8080-exec-195] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(421102) already exists.
+backend-1  | 2026-12-01T07:59:46.692Z  WARN 1 --- [ticket] [o-8080-exec-172] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23505
+backend-1  | 2026-12-01T07:59:46.692Z  WARN 1 --- [ticket] [o-8080-exec-172] org.hibernate.orm.jdbc.error             : ERROR: duplicate key value violates unique constraint "ux_seat_holds_taken_seat"
+backend-1  |   Detail: Key (seat_id)=(421009) already exists.
+backend-1  | 2026-12-01T07:59:46.707Z  WARN 1 --- [ticket] [o-8080-exec-170] .w.s.m.s.DefaultHandlerExceptionResolver : Ignoring exception, response committed already: org.springframework.http.converter.HttpMessageNotWritableException: Could not write JSON: ServletOutputStream failed to write: java.io.IOException: Broken pipe
+backend-1  | 2026-12-01T07:59:46.710Z  WARN 1 --- [ticket] [o-8080-exec-107] .w.s.m.s.DefaultHandlerExceptionResolver : Ignoring exception, response committed already: org.springframework.http.converter.HttpMessageNotWritableException: Could not write JSON: ServletOutputStream failed to write: java.io.IOException: Broken pipe
+backend-1  | 2026-12-01T07:59:46.712Z  WARN 1 --- [ticket] [o-8080-exec-143] .w.s.m.s.DefaultHandlerExceptionResolver : Ignoring exception, response committed already: org.springframework.http.converter.HttpMessageNotWritableException: Could not write JSON: ServletOutputStream failed to write: java.io.IOException: Broken pipe
+backend-1  | 2026-12-01T07:59:46.732Z  WARN 1 --- [ticket] [io-8080-exec-16] .w.s.m.s.DefaultHandlerExceptionResolver : Ignoring exception, response committed already: org.springframework.http.converter.HttpMessageNotWritableException: Could not write JSON: ServletOutputStream failed to write: java.io.IOException: Broken pipe
+backend-1  | 2026-12-01T07:59:46.749Z  WARN 1 --- [ticket] [io-8080-exec-37] .w.s.m.s.DefaultHandlerExceptionResolver : Ignoring exception, response committed already: org.springframework.http.converter.HttpMessageNotWritableException: Could not write JSON: ServletOutputStream failed to write: java.io.IOException: Broken pipe
+backend-1  | 2026-12-01T07:59:46.750Z  WARN 1 --- [ticket] [o-8080-exec-147] .w.s.m.s.DefaultHandlerExceptionResolver : Ignoring exception, response committed already: org.springframework.http.converter.HttpMessageNotWritableException: Could not write JSON: ServletOutputStream failed to write: java.io.IOException: Broken pipe
+backend-1  | 2026-12-01T07:59:46.755Z  WARN 1 --- [ticket] [o-8080-exec-113] .w.s.m.s.DefaultHandlerExceptionResolver : Ignoring exception, response committed already: org.springframework.http.converter.HttpMessageNotWritableException: Could not write JSON: ServletOutputStream failed to write: java.io.IOException: Broken pipe

@@ -1,0 +1,24 @@
+     ✓ event list is 200
+     ✓ seat map is complete
+
+     checks.........................: 100.00% ✓ 35282      ✗ 0    
+     data_received..................: 1.2 GB  20 MB/s
+     data_sent......................: 3.5 MB  57 kB/s
+     dropped_iterations.............: 360     5.791283/s
+     http_req_blocked...............: avg=26.71µs  min=4.17µs  med=9.24µs   max=9.22ms  p(90)=13.04µs p(95)=20.83µs p(99)=791.82µs
+     http_req_connecting............: avg=13.79µs  min=0s      med=0s       max=9ms     p(90)=0s      p(95)=0s      p(99)=649.79µs
+     http_req_duration..............: avg=688.17ms min=3.03ms  med=648.14ms max=2.9s    p(90)=1.26s   p(95)=1.41s   p(99)=1.77s   
+       { expected_response:true }...: avg=688.17ms min=3.03ms  med=648.14ms max=2.9s    p(90)=1.26s   p(95)=1.41s   p(99)=1.77s   
+     ✓ { phase:load }...............: avg=688.56ms min=3.03ms  med=648.6ms  max=2.9s    p(90)=1.26s   p(95)=1.41s   p(99)=1.77s   
+     http_req_failed................: 0.00%   ✓ 0          ✗ 35302
+     ✓ { phase:load }...............: 0.00%   ✓ 0          ✗ 35282
+     http_req_receiving.............: avg=711.39µs min=47.82µs med=643.69µs max=18.75ms p(90)=1.44ms  p(95)=1.7ms   p(99)=3.21ms  
+     http_req_sending...............: avg=38.32µs  min=11.39µs med=37.72µs  max=3.13ms  p(90)=57.57µs p(95)=66.59µs p(99)=113.89µs
+     http_req_tls_handshaking.......: avg=0s       min=0s      med=0s       max=0s      p(90)=0s      p(95)=0s      p(99)=0s      
+     http_req_waiting...............: avg=687.42ms min=2.85ms  med=647.23ms max=2.89s   p(90)=1.26s   p(95)=1.41s   p(99)=1.77s   
+     http_reqs......................: 35302   567.899642/s
+     ✓ { phase:load }...............: 35282   567.577904/s
+     iteration_duration.............: avg=1.38s    min=33.34ms med=1.4s     max=4.5s    p(90)=2.27s   p(95)=2.54s   p(99)=3.09s   
+     iterations.....................: 17641   283.788952/s
+     vus............................: 90      min=40       max=641
+     vus_max........................: 644     min=300      max=644

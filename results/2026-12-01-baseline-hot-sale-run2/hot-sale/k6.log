@@ -1,0 +1,28 @@
+time="2026-12-01T13:38:46Z" level=warning msg="Insufficient VUs, reached 4000 active VUs and cannot initialize more" executor=ramping-arrival-rate scenario=hot_sale
+     ✓ viewer gets the seat map
+
+     checks.........................: 100.00% ✓ 41331      ✗ 0     
+     data_received..................: 22 GB   34 MB/s
+     data_sent......................: 31 MB   49 kB/s
+     dropped_iterations.............: 126832  200.602728/s
+     e2e_ms.........................: avg=2m11s    min=104ms   med=2m23s   max=3m37s    p(90)=3m22s   p(95)=3m25s    p(99)=3m30s   
+     http_req_blocked...............: avg=36.83µs  min=2.86µs  med=6.88µs  max=54.53ms  p(90)=21.68µs p(95)=71.37µs  p(99)=718.48µs
+     http_req_connecting............: avg=21.74µs  min=0s      med=0s      max=11.12ms  p(90)=0s      p(95)=0s       p(99)=627.87µs
+     http_req_duration..............: avg=24.35s   min=4.22ms  med=25.05s  max=36.05s   p(90)=27.54s  p(95)=29.02s   p(99)=31.61s  
+       { expected_response:true }...: avg=24.35s   min=4.22ms  med=25.05s  max=36.05s   p(90)=27.54s  p(95)=29.01s   p(99)=31.61s  
+     ✓ { phase:load }...............: avg=24.35s   min=4.22ms  med=25.05s  max=36.05s   p(90)=27.54s  p(95)=29.02s   p(99)=31.61s  
+     http_req_failed................: 0.03%   ✓ 30         ✗ 97626 
+     ✓ { phase:load }...............: 0.03%   ✓ 30         ✗ 97624 
+     http_req_receiving.............: avg=11.6ms   min=27.63µs med=3.78ms  max=2.81s    p(90)=35.21ms p(95)=64.7ms   p(99)=110.16ms
+     http_req_sending...............: avg=169.86µs min=8.57µs  med=34.65µs max=205.48ms p(90)=95.64µs p(95)=163.19µs p(99)=1.07ms  
+     http_req_tls_handshaking.......: avg=0s       min=0s      med=0s      max=0s       p(90)=0s      p(95)=0s       p(99)=0s      
+     http_req_waiting...............: avg=24.34s   min=4.14ms  med=25.04s  max=36.04s   p(90)=27.54s  p(95)=29.02s   p(99)=31.61s  
+     http_reqs......................: 97656   154.456762/s
+     ✓ { phase:load }...............: 97654   154.453599/s
+     iteration_duration.............: avg=45.02s   min=50.78ms med=25.31s  max=3m37s    p(90)=2m30s   p(95)=2m33s    p(99)=2m45s   
+     iterations.....................: 50038   79.142167/s
+     outcome_abandoned..............: 256     0.4049/s
+     outcome_paid...................: 1956    3.09369/s
+     outcome_timeout................: 6425    10.162045/s
+     vus............................: 859     min=3        max=4000
+     vus_max........................: 4000    min=300      max=4000
