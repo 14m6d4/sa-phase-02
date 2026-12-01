@@ -22,11 +22,16 @@ Changing a rule invalidates every baseline measured under the old one.
 VMs (`hw:cpu_policy=dedicated`, one NUMA node each): `sut` (14 vCPU, 32 GB) runs the system
 under Docker Compose with one cpuset per container; `load` (14 vCPU, 16 GB) runs k6,
 Prometheus and Grafana. Both versions get all of `sut`, and every result states the cpuset
-split. PostgreSQL runs on HDD RAID0 with no write cache, so stepped, spike and race runs and
+split. PostgreSQL runs on HDD RAID1 with no write cache, so stepped, spike and race runs and
 faults that do not crash PostgreSQL use `synchronous_commit = off`, identically for both
 versions; tests that crash PostgreSQL or its VM use `on`. Each run's rate comes from a `book` run
 under the same setting, plus one fully durable `book` run per version. Kaggle is used only for
 the baseline verification (`docs/phase-1-verification.md`).
+
+**Hardware**, read from the server on 2026-12-01 (corrects #4): 2x Xeon E5-2660 v4 (14 cores and
+28 threads each, one NUMA node per socket); 2x 32 GB DDR4-2133 LRDIMM, one DIMM per socket, so
+each node has a single memory channel and about 31.3 GiB; 2x 1 TB HDD (Toshiba DT01ACA100 at
+7200 rpm, Seagate ST1000VX005 at 5900 rpm) in mdadm RAID1, drive write caches off.
 
 **Repeatability.** One script per run: build by git SHA or tag with images pinned by digest,
 `docker compose down -v`, fixed seed, 30 s discarded warm-up, then results with their metadata
