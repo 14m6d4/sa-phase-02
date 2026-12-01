@@ -151,6 +151,8 @@ TOKENS_DIR = Path("/tmp/bench-tokens")  # outside results: never committed
 K6_IMAGE = "grafana/k6:2.3.0@sha256:2dd4756ec6e14e62778916e1eb850108e4b499304c02df56760fa0bdb0fba0b8"
 K6_CORES = 12
 K6_CPUS = f"0-{K6_CORES - 1}"  # 12-13 stay with Prometheus and this script (homelab-load.yml)
+# Where k6's garbage collector works harder instead of growing: 4,000 hot-sale VUs overran load's 16 GB.
+K6_MEMORY = "12GiB"
 POSTGRES_IMAGE = "postgres:18@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328"
 BASE_IMAGES = {  # pinned in the Dockerfile of the copy that is built
     "eclipse-temurin:25-jdk": "sha256:ce2ef9d2d67a68de5e196d4de9d743327c44a10b57fe02ec39f572c652cacfd3",
@@ -320,7 +322,7 @@ def facts(sut, service, fsync_ops):
         "host": {**HOST, "state": HOST_STATE.read_text().strip() if HOST_STATE.exists() else ""},
         "pgTestFsync": fsync_ops,
         "liveSynchronousCommit": sut.psql("SHOW synchronous_commit"),
-        "k6": {"image": K6_IMAGE, "cpus": K6_CPUS},
+        "k6": {"image": K6_IMAGE, "cpus": K6_CPUS, "memoryLimit": K6_MEMORY},
     }
 
 
@@ -331,7 +333,7 @@ def k6(sut, script, results, env, allow=()):
     # A k6 left by an interrupted run would load the next one.
     subprocess.run(["docker", "rm", "-f", "bench-k6"], capture_output=True)
     args = ["docker", "run", "--rm", "--name", "bench-k6", "--quiet", "--network", "host", "--user", f"{os.getuid()}:{os.getgid()}",
-            "--cpuset-cpus", K6_CPUS, "--ulimit", "nofile=1048576:1048576", "-v", f"{REPO}:{REPO}",
+            "--cpuset-cpus", K6_CPUS, "-e", f"GOMEMLIMIT={K6_MEMORY}", "--ulimit", "nofile=1048576:1048576", "-v", f"{REPO}:{REPO}",
             "-v", f"{TOKENS_DIR}:{TOKENS_DIR}", "-w", str(REPO), K6_IMAGE, "run", "--quiet",
             "-e", f"BASE_URL={sut.base_url}", "-e", f"RESULTS_DIR={results}"]
     for name, value in env.items():
