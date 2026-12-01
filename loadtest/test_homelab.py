@@ -105,6 +105,19 @@ class Lock(unittest.TestCase):
         with self.assertRaisesRegex(Refused, "synchronousCommit"):
             lock([book(400), book(400, run=2)], durable=book(100))
 
+    def test_a_durable_run_that_broke_at_once_does_not_block_the_other_rates(self):
+        rates = lock([book(400), book(400, run=2)], durable=book(None, run=1, synchronousCommit="on"))
+        self.assertEqual((rates["hotSale"], rates["faultDurable"]), (400, None))
+
+    def test_locked_rates_are_never_changed(self):
+        with self.assertRaisesRegex(Refused, "already locked"):
+            lock([book(400), book(400, run=2)], locked={"hotSale": 300, "fault": 150})
+
+    def test_the_durable_rate_can_be_added_to_locked_rates(self):
+        rates = lock([book(400), book(400, run=2)], durable=book(100, synchronousCommit="on"),
+                     locked={"hotSale": 400, "fault": 200})
+        self.assertEqual(rates, {"hotSale": 400, "fault": 200, "faultDurable": 50})
+
 
 RUN = {"version": "baseline", "scenario": "book", "run": 1, "tracing": "off", "synchronousCommit": "off"}
 FACTS = {

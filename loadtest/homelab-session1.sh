@@ -7,10 +7,15 @@
 set -uo pipefail
 cd "$(dirname "$0")/.." || exit
 : "${SUT_HOST:?}"
+curl -sf -o /dev/null localhost:9090/-/ready || { echo "start Prometheus first (homelab-load.yml)" >&2; exit 1; }
 
 failed=()
-# The results directory of a finished run, whatever its date.
-finished() { compgen -G "results/*-baseline-$1-run$2/meta.json" | head -n1 | xargs -r dirname; }
+head=$(git rev-parse HEAD)
+# The results directory of a run this harness finished, whatever its date.
+finished() {
+	compgen -G "results/*-baseline-$1-run$2/meta.json" | xargs -r grep -l "\"harness\": \"$head\"" \
+		| head -n1 | xargs -r dirname
+}
 measure() { # scenario run [options]
 	local scenario=$1 run=$2 name=$1
 	shift 2
@@ -25,10 +30,9 @@ done
 measure book 1 --sync on
 
 durable=$(finished book-durable 1)
-if [ ! -f results/spike-rates.json ]; then
-	python3 loadtest/homelab.py lock "$(finished book 1)" "$(finished book 2)" ${durable:+--durable "$durable"} \
-		|| failed+=(lock)
-fi
+# Refused when the two ceilings differ: measure book a third time and lock by hand (loadtest/README.md).
+python3 loadtest/homelab.py lock "$(finished book 1)" "$(finished book 2)" ${durable:+--durable "$durable"} \
+	|| failed+=(lock)
 for run in 1 2; do
 	[ -f results/spike-rates.json ] && measure hot-sale "$run"
 	measure race "$run"

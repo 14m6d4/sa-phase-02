@@ -109,8 +109,10 @@ else to install). Every run is one command and one results directory:
 | `bash loadtest/homelab-session1.sh` | all of session 1, in tmux; start it again to finish an interrupted one |
 | `python3 loadtest/report.py results/<run>` | the tables of a run |
 
-`lock` refuses ceilings more than 10% apart, runs that did not end in a break, and runs whose SHA, images,
-cpusets or VM differ. `hot-sale` reads the locked rate. The steps of one run share a database, so `book`
+A run with other settings (`--duration`, `--rate`, ...) needs a `--label`, and an aborted run is kept as
+`...-aborted-<time>`. `lock` never changes a locked rate, and refuses ceilings more than 10% apart, runs that did not end in a break, and runs whose SHA, images,
+cpusets or VM differ. The steps of the search lie 33% or more apart, so two ceilings either agree or are
+refused; measure `book` again (`--run 3`) and report all three. `hot-sale` reads the locked rate. The steps of one run share a database, so `book`
 moves on to unused Seats and `contention` to the next Event.
 
 Before a session, on the server: governor `performance` and OpenStack confined to CPUs 42-55, both lost
@@ -121,6 +123,16 @@ echo performance | sudo tee /sys/devices/system/cpu/cpu*/cpufreq/scaling_governo
 sudo systemctl set-property --runtime system.slice AllowedCPUs=42-55
 sudo systemctl set-property --runtime user.slice AllowedCPUs=42-55
 ```
+
+Then copy the state a reboot would have reset to `load`; every run records it and none starts without it:
+
+```sh
+ssh <server> 'echo "booted $(uptime -s); governor $(sort -u /sys/devices/system/cpu/cpu*/cpufreq/scaling_governor | xargs);" \
+  "system.slice $(cat /sys/fs/cgroup/system.slice/cpuset.cpus.effective), user.slice $(cat /sys/fs/cgroup/user.slice/cpuset.cpus.effective);" \
+  "turbo off=$(cat /sys/devices/system/cpu/intel_pstate/no_turbo)"' | ssh ubuntu@<load> 'cat > host-state.txt'
+```
+
+and start Prometheus on `load` (command in `homelab-load.yml`), so that the exporters are scraped in every run.
 
 Once on each VM, so that no package job runs in the middle of a step:
 

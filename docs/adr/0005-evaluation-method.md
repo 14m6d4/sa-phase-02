@@ -38,7 +38,7 @@ about 7 GB of node 0.
 **Repeatability.** One script per run: build by git SHA or tag with images pinned by digest,
 `docker compose down -v`, fixed seed, 30 s discarded warm-up, then results with their metadata
 (SHA, CPU, kernel, disk, `pg_test_fsync`, cpuset split, `synchronous_commit`) committed under
-`results/<date>-<version>-<scenario>/`. The final session re-runs the baseline as a drift check.
+`results/<date>-<version>-<scenario>[-durable]-run<n>/`. The final session re-runs the baseline as a drift check.
 
 ## Considered Options
 

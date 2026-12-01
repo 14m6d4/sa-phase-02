@@ -100,7 +100,7 @@ def mean(values):
 
 
 def telemetry(directory):
-    """Averages and peaks of the 1-second samples the notebook took during one step."""
+    """Averages and peaks of the 1-second samples the notebook or homelab.py took during one step."""
     path = directory / "telemetry.csv"
     if not path.exists():
         return None

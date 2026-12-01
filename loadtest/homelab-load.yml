@@ -3,8 +3,8 @@
 #     -f deploy/observability/compose.yml -f loadtest/homelab-load.yml up -d prometheus grafana
 services:
   jaeger:
-    cpuset: "12-13"
+    cpuset: ${JAEGER_CPUS:-12-13}
   prometheus:
-    cpuset: "12-13"
+    cpuset: ${PROMETHEUS_CPUS:-12-13}
   grafana:
-    cpuset: "12-13"
+    cpuset: ${GRAFANA_CPUS:-12-13}

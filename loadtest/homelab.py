@@ -30,9 +30,11 @@ import time
 import urllib.request
 from pathlib import Path
 
-from report import seconds, verdict
+from report import SCENARIOS as STEPPED
+from report import metric, seconds, verdict
 
 START_RATE, MAX_RATE, WARMUP_S = 50, 6400, 30
+BASELINE_REF = "phase-01-baseline"
 MAX_SPREAD = 0.10  # two runs of one version further apart than this are noise (ADR 0005)
 
 
@@ -74,20 +76,25 @@ def require(run, **expected):
     for key, value in expected.items():
         if run[key] != value:
             raise Refused(f"run {run['run']}: {key} is {run[key]!r}, not {value!r}")
+
+
+def require_ceiling(run):
     if run["outcome"]["ceiling"] is None or run["outcome"]["stopped"] != "broke":
         raise Refused(f"run {run['run']} has no ceiling: the search stopped at {run['outcome']['stopped']!r} "
                       f"with {run['outcome']['ceiling']}")
 
 
-def lock(runs, durable=None):
+def lock(runs, durable=None, locked=None):
     """The absolute rates of every later run (#2, #10), from the baseline's two book runs with
     synchronous_commit off: hot sale at the lower ceiling, faults at half of it. durable is the book run
-    with synchronous_commit on; half its ceiling is the rate of the faults that crash PostgreSQL (#9)."""
+    with synchronous_commit on; half its ceiling is the rate of the faults that crash PostgreSQL (#9), None when it broke at the
+    first step. locked are rates locked earlier: they are reused unchanged, so only adding is allowed."""
     if len({run["run"] for run in runs}) != 2 or len(runs) != 2:
         raise Refused("the rates are locked from exactly two runs")
     expected = {"version": "baseline", "scenario": "book", "tracing": "off", "duration": "60s", "startRate": START_RATE}
     for run in runs:
         require(run, **expected, synchronousCommit="off")
+        require_ceiling(run)
     if durable:
         require(durable, **expected, synchronousCommit="on")
     for run in [runs[1]] + ([durable] if durable else []):
@@ -99,8 +106,14 @@ def lock(runs, durable=None):
         raise Refused(f"the ceilings {low} and {high} it/s are more than 10% apart: noise, run book again")
     rates = {"hotSale": low, "fault": low // 2}
     if durable:
-        rates["faultDurable"] = durable["outcome"]["ceiling"] // 2
-    return rates
+        if durable["outcome"]["stopped"] != "broke":
+            require_ceiling(durable)
+        ceiling = durable["outcome"]["ceiling"]
+        rates["faultDurable"] = None if ceiling is None else ceiling // 2
+    for name, rate in (locked or {}).items():
+        if rates.get(name, rate) != rate:
+            raise Refused(f"{name} is already locked at {rate} it/s; these runs give {rates[name]}")
+    return {**(locked or {}), **rates}
 
 
 FACTS = ["service", "harness", "instrumented", "cpusets", "images", "sut", "host", "pgTestFsync",
@@ -135,9 +148,9 @@ REPO = Path(__file__).resolve().parent.parent
 RESULTS = REPO / "results"
 RATES = RESULTS / "spike-rates.json"
 TOKENS_DIR = Path("/tmp/bench-tokens")  # outside results: never committed
-STEPPED = ["browse", "book", "contention", "login"]
 K6_IMAGE = "grafana/k6:2.3.0@sha256:2dd4756ec6e14e62778916e1eb850108e4b499304c02df56760fa0bdb0fba0b8"
-K6_CPUS, K6_CORES = "0-11", 12  # 12-13 stay with Prometheus and this script (homelab-load.yml)
+K6_CORES = 12
+K6_CPUS = f"0-{K6_CORES - 1}"  # 12-13 stay with Prometheus and this script (homelab-load.yml)
 POSTGRES_IMAGE = "postgres:18@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328"
 BASE_IMAGES = {  # pinned in the Dockerfile of the copy that is built
     "eclipse-temurin:25-jdk": "sha256:ce2ef9d2d67a68de5e196d4de9d743327c44a10b57fe02ec39f572c652cacfd3",
@@ -146,17 +159,19 @@ BASE_IMAGES = {  # pinned in the Dockerfile of the copy that is built
 # What the VMs cannot see of the server, read from it on 2026-12-01 (ADR 0005, #4).
 HOST = {
     "server": "HPE ProLiant DL380 Gen9",
-    "cpu": "2x Xeon E5-2660 v4; sut pinned to CPUs 0-13 (node 0), load to 14-27 (node 1); governor performance, turbo on",
-    "isolation": "OpenStack confined to CPUs 42-55 (hyperthreads of load's cores); the VMs' QEMU threads float on 28-55",
+    "cpu": "2x Xeon E5-2660 v4; sut pinned to CPUs 0-13 (node 0), load to 14-27 (node 1), their QEMU threads on 28-55",
     "memory": "2x 32 GB DDR4-2133 LRDIMM, one DIMM per socket",
     "disk": "2x 1 TB HDD (7200 and 5900 rpm), mdadm RAID1, drive write caches off, shared with OpenStack; "
             "VM disk qcow2, cache=none",
 }
+# What a reboot of the server resets (governor, OpenStack's CPUs), copied here before a session: README.
+HOST_STATE = Path.home() / "host-state.txt"
 ACTUATOR = """<dependencies>
 \t\t<dependency>
 \t\t\t<groupId>org.springframework.boot</groupId>
 \t\t\t<artifactId>spring-boot-starter-actuator</artifactId>
 \t\t</dependency>"""
+HOLD_S = 60  # of a hot-sale Event in seed.sql
 RACES = {"I1": "Loadtest Race I1", "I2": "Loadtest Race I2", "I3": "Loadtest Race I3", "I4": "Loadtest Race I4%",
          "I5": "Loadtest Race I5"}
 TELEMETRY_CUSTOMER = "loadtest-11999@loadtest.local"  # race block; the races use only 10001..10200
@@ -203,6 +218,13 @@ class Sut:
                                        f"-v ON_ERROR_STOP=1 {args}"],
                            input=(REPO / path).read_text(), text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
         return p.returncode == 0, p.stdout
+
+    def check_invariants(self, directory, events):
+        """sql/invariants.sql over the events, in invariants.txt; PASS or FAIL."""
+        passed, text = self.psql_file("loadtest/sql/invariants.sql", events=events)
+        result = "PASS" if passed else "FAIL"
+        (directory / "invariants.txt").write_text(f"{result} SQL invariants\n{text}")
+        return result
 
     def responds(self, within=5.0):
         started = time.time()
@@ -295,7 +317,7 @@ def facts(sut, service, fsync_ops):
             "docker": sut.sh("docker version -f '{{.Server.Version}}'"),
             "postgres": sut.psql("SELECT version()"),
         },
-        "host": HOST,
+        "host": {**HOST, "state": HOST_STATE.read_text().strip() if HOST_STATE.exists() else ""},
         "pgTestFsync": fsync_ops,
         "liveSynchronousCommit": sut.psql("SHOW synchronous_commit"),
         "k6": {"image": K6_IMAGE, "cpus": K6_CPUS},
@@ -371,6 +393,8 @@ class Telemetry(threading.Thread):
     def stop(self):
         self.process.terminate()
         self.join(10)
+        if self.path.read_text().count("\n") < 3:
+            log(f"WARNING: no telemetry in {self.path}: {self.process.stderr.read()[-500:]}")
 
 
 TOP_STATEMENTS = ("COPY (SELECT calls, round(total_exec_time)::bigint AS total_ms, round(mean_exec_time::numeric, 3) AS mean_ms, "
@@ -430,8 +454,8 @@ BLOCKS = {"book": (1, 2000), "contention": (2001, 2000), "hot-sale": (4001, 6000
 def verify_contention(sut, directory):
     """A step's won holds against the holds PostgreSQL kept: as many, and no Seat twice."""
     event_id = int(json.loads((directory / "contention.json").read_text())["eventId"])
-    metrics = json.loads((directory / "summary.json").read_text())["metrics"]
-    won = int(metrics.get("holds_won", {}).get("values", {}).get("count", 0))
+    data = json.loads((directory / "summary.json").read_text())
+    won = int(metric(data, "holds_won", "count") or 0)
     rows, seats = map(int, sut.psql(
         "SELECT count(*), count(DISTINCT h.seat_id) FROM seat_holds h JOIN event_seats s ON s.id = h.seat_id "
         f"WHERE s.event_id = {event_id} AND h.status <> 'RELEASED'").split("|"))
@@ -461,17 +485,16 @@ def run_stepped(sut, scenario, out, options):
 
     log(f"{scenario}: {WARMUP_S} s warm-up")
     step(START_RATE, out / scenario / "warmup", f"{WARMUP_S}s", k6)
-    settle(sut)
 
     def run_step(rate):
         directory = out / scenario / str(rate)
+        settle(sut)
         step(rate, directory, options.duration, measured)
         result = verdict(json.loads((directory / "summary.json").read_text()))
         if scenario == "contention" and not verify_contention(sut, directory):
             unverified.append(rate)
         log(f"{scenario} {rate} it/s: {result['achieved']:.1f} it/s, p95 {result['p95'] or 0:.1f} ms, "
             f"{result['status']} {', '.join(result['reasons'])}")
-        settle(sut)
         return result["status"]
 
     outcome = search(run_step, START_RATE, options.max_rate)
@@ -495,26 +518,33 @@ def run_hot_sale(sut, out, options):
     # k6 exits 108 (ScriptAborted) when a buyer saw the sell-out; any other abort is a failure.
     if code == 108 and "sold_out_after_s" not in json.loads((directory / "summary.json").read_text())["metrics"]:
         raise RuntimeError("k6 aborted without a sell-out: " + (directory / "k6.log").read_text()[-2000:])
+    drained = True
+    try:
+        settle(sut)
+    except RuntimeError as e:
+        drained = False
+        log(f"hot-sale: {e}; what is queued may still change the rows below")
+    time.sleep(HOLD_S + 10)  # the sale's 1-minute Holds lapse, so the stale and unsold counts are final
     event_id = int(json.loads((directory / "hot-sale.json").read_text())["eventId"])
     _, text = sut.psql_file("loadtest/sql/hot-sale.sql", event_id=event_id)
     (directory / "hot-sale.txt").write_text(f"rate: {options.rate} arrivals/s\n{text}")
-    passed, text = sut.psql_file("loadtest/sql/invariants.sql", events="Loadtest Hot Sale 1")
-    (directory / "invariants.txt").write_text(f"{'PASS' if passed else 'FAIL'} SQL invariants\n{text}")
-    return {"rate": options.rate, "invariants": "PASS" if passed else "FAIL", "soldOut": code == 108}
+    invariants = sut.check_invariants(directory, "Loadtest Hot Sale 1")
+    return {"rate": options.rate, "invariants": invariants, "soldOut": code == 108, "drained": drained}
 
 
 def run_races(sut, out, options):
     """Violations are results, not failures of the run: the baseline is expected to have them."""
     tokens, outcome = Tokens(sut, "race", *BLOCKS["race"]), {}
+    log(f"race: {WARMUP_S} s warm-up with browse")
+    k6(sut, "browse", out / "warmup", {"RATE": START_RATE, "DURATION": f"{WARMUP_S}s"})
+    settle(sut)
     for race, events in RACES.items():
         directory = out / "race" / race
         k6(sut, "race", directory, {"RACE": race, "TOKENS_FILE": tokens.file()})
-        passed, text = sut.psql_file("loadtest/sql/invariants.sql", events=events)
-        (directory / "invariants.txt").write_text(f"{'PASS' if passed else 'FAIL'} SQL invariants\n{text}")
-        metrics = json.loads((directory / "summary.json").read_text())["metrics"]
-        count = {m: int(metrics.get(m, {}).get("values", {}).get("count", 0)) for m in ("race_violations", "race_rounds")}
-        outcome[race] = {"violations": count["race_violations"], "rounds": count["race_rounds"],
-                         "invariants": "PASS" if passed else "FAIL"}
+        invariants = sut.check_invariants(directory, events)
+        data = json.loads((directory / "summary.json").read_text())
+        outcome[race] = {"violations": int(metric(data, "race_violations", "count") or 0),
+                         "rounds": int(metric(data, "race_rounds", "count") or 0), "invariants": invariants}
         log(f"race {race}: {outcome[race]}")
     return outcome
 
@@ -522,6 +552,9 @@ def run_races(sut, out, options):
 def run(options):
     if local("git", "status", "--porcelain", "--untracked-files=no"):
         raise Refused("the harness has uncommitted changes, so its SHA would not describe the run")
+    if not options.label and (options.duration != "60s" or options.max_rate != MAX_RATE or options.rate is not None
+                              or options.hot_sale_duration or options.ref != BASELINE_REF):
+        raise Refused("a run with other settings than the evaluation method's needs a --label")
     host = os.environ.get("SUT_HOST") or sys.exit("set SUT_HOST to the private address of the sut VM")
     if options.scenario == "hot-sale" and options.rate is None:
         if not RATES.exists():
@@ -535,7 +568,8 @@ def run(options):
     out.mkdir(parents=True)
     sut = Sut(host)
     meta = None
-    signal.signal(signal.SIGTERM, lambda *_: sys.exit("terminated"))  # so the stack is taken down below
+    for stop in (signal.SIGTERM, signal.SIGHUP):  # so the stack is taken down below
+        signal.signal(stop, lambda *_: sys.exit("terminated"))
     try:
         service = build_baseline(sut, options.ref, options.sync)
         fsync_ops = fsync(sut, out)
@@ -544,7 +578,7 @@ def run(options):
                          "tracing": "off", "synchronousCommit": options.sync,  # the baseline traces nothing
                          "startedAt": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"),
                          "startRate": START_RATE, "maxRate": options.max_rate, "duration": options.duration,
-                         "warmupSeconds": 0 if options.scenario == "race" else WARMUP_S},
+                         "warmupSeconds": WARMUP_S, "hotSaleDuration": options.hot_sale_duration or "600s"},
                         facts(sut, service, fsync_ops))
         if options.scenario in STEPPED:
             meta["outcome"] = run_stepped(sut, options.scenario, out, options)
@@ -565,6 +599,8 @@ def run(options):
             (out / "backend.log").write_text(sut.dc("logs --no-color --tail 300 backend", check=False) + "\n")
             sut.dc("down -v --remove-orphans", check=False)
         if meta is None:
+            if (out / "backend.log").exists():
+                log("backend log:\n" + (out / "backend.log").read_text()[-3000:])
             shutil.rmtree(out)  # nothing was measured
         elif "aborted" in meta:
             out.rename(f"{out}-aborted-{time.strftime('%H%M%S')}")  # kept, and the run can be started again
@@ -575,8 +611,10 @@ def lock_command(options):
     paths = [Path(p) for p in options.runs]
     runs = [json.loads((p / "meta.json").read_text()) for p in paths]
     durable = json.loads((Path(options.durable) / "meta.json").read_text()) if options.durable else None
-    rates = lock(runs, durable)
-    sources = [p.resolve().name for p in paths] + ([Path(options.durable).resolve().name] if options.durable else [])
+    locked = json.loads(RATES.read_text()) if RATES.exists() else {"rates": {}, "from": []}
+    rates = lock(runs, durable, locked["rates"])
+    names = [p.resolve().name for p in paths] + ([Path(options.durable).resolve().name] if options.durable else [])
+    sources = list(dict.fromkeys(locked["from"] + names))
     RATES.write_text(json.dumps({"rates": rates, "from": sources, "service": runs[0]["service"]}, indent=2) + "\n")
     print(RATES.read_text())
 
@@ -587,7 +625,7 @@ def main():
     p = commands.add_parser("run", help="one scenario on a fresh stack")
     # ponytail: baseline only; phase 2's stack, seed and cpuset split come with its runs in #43
     p.add_argument("--version", choices=["baseline"], default="baseline")
-    p.add_argument("--ref", default="phase-01-baseline", help="git ref of the service")
+    p.add_argument("--ref", default=BASELINE_REF, help="git ref of the service")
     p.add_argument("--scenario", choices=STEPPED + ["hot-sale", "race"], required=True)
     p.add_argument("--run", type=int, required=True, help="1 or 2: each version is measured twice")
     p.add_argument("--sync", choices=["off", "on"], default="off", help="PostgreSQL's synchronous_commit")
