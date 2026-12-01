@@ -22,6 +22,7 @@ import os
 import re
 import shlex
 import shutil
+import signal
 import subprocess
 import sys
 import threading
@@ -253,7 +254,7 @@ def build_baseline(sut, ref, sync):
 
 def fsync(sut, out):
     """pg_test_fsync on sut's disk while nothing runs; ops/s per method of one 8 kB write."""
-    text = sut.sh("docker volume create bench-fsync >/dev/null && docker run --rm -v bench-fsync:/fsync "
+    text = sut.sh("docker volume create bench-fsync >/dev/null && docker run --rm --quiet -v bench-fsync:/fsync "
                   f"{POSTGRES_IMAGE} pg_test_fsync -s 2 -f /fsync/out 2>&1")
     sut.sh("docker volume rm bench-fsync")
     (out / "pg_test_fsync.txt").write_text(text + "\n")
@@ -305,7 +306,9 @@ def k6(sut, script, results, env, allow=()):
     """Runs one k6 script on k6's CPUs of this VM; its output goes to k6.log. Returns k6's exit code."""
     results.mkdir(parents=True, exist_ok=True)
     TOKENS_DIR.mkdir(exist_ok=True)
-    args = ["docker", "run", "--rm", "--network", "host", "--user", f"{os.getuid()}:{os.getgid()}",
+    # A k6 left by an interrupted run would load the next one.
+    subprocess.run(["docker", "rm", "-f", "bench-k6"], capture_output=True)
+    args = ["docker", "run", "--rm", "--name", "bench-k6", "--quiet", "--network", "host", "--user", f"{os.getuid()}:{os.getgid()}",
             "--cpuset-cpus", K6_CPUS, "--ulimit", "nofile=1048576:1048576", "-v", f"{REPO}:{REPO}",
             "-v", f"{TOKENS_DIR}:{TOKENS_DIR}", "-w", str(REPO), K6_IMAGE, "run", "--quiet",
             "-e", f"BASE_URL={sut.base_url}", "-e", f"RESULTS_DIR={results}"]
@@ -532,6 +535,7 @@ def run(options):
     out.mkdir(parents=True)
     sut = Sut(host)
     meta = None
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit("terminated"))  # so the stack is taken down below
     try:
         service = build_baseline(sut, options.ref, options.sync)
         fsync_ops = fsync(sut, out)
@@ -556,6 +560,7 @@ def run(options):
         if meta is not None:
             meta["finishedAt"] = datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")
             (out / "meta.json").write_text(json.dumps(meta, indent=2) + "\n")
+        subprocess.run(["docker", "rm", "-f", "bench-k6"], capture_output=True)
         if sut.compose:
             (out / "backend.log").write_text(sut.dc("logs --no-color --tail 300 backend", check=False) + "\n")
             sut.dc("down -v --remove-orphans", check=False)
