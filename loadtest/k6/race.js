@@ -135,7 +135,8 @@ function countServerErrors(...responses) {
 
 const pair = (round) => [tokens[2 * round], tokens[2 * round + 1]];
 const expiry = (res) => Date.parse(field(res, 'expiresAt'));
-const waitUntil = (ms) => sleep(Math.max(0, ms - Date.now()) / 1000);
+// Re-checks after each sleep: a wall clock stepped back during a long sleep (WSL2, #95) would wake it early.
+const waitUntil = (ms) => { while (Date.now() < ms) sleep((ms - Date.now()) / 1000); };
 // How long before expires_at a pay starts, so it completes on either side of expires_at + grace.
 const payLead = () => PAY_LEAD_MIN_MS + Math.random() * (PAY_LEAD_MAX_MS - PAY_LEAD_MIN_MS);
 
