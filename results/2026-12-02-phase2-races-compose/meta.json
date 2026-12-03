@@ -1,0 +1,2 @@
+{"races": "I1 I2 I3 I4 I5 I6 I7 I8 I9 I10 I11 I12 I13", "rounds": 100, "concurrency": 20, "grace_s": 1, "stub_latency_ms": 1200,
+ "sales_instances": 1, "commit": "42557be4321a5387ffb25bd3b230c1d97b236017", "started_at": "2026-12-02T14:44:34Z"}
