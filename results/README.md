@@ -11,3 +11,6 @@ One directory per run, named `<date>-<version>-<scenario>[-durable]-run<n>` (ADR
 firmware (HPE Power Regulator, Dynamic Power Savings) ran lightly loaded cores at 1.2 GHz. Its `spike-rates.json` is
 void; the one beside this file counts. In its `meta.json` the harness SHAs are those before the commit messages were
 edited: `a6227d4` is now `f2d8074`, `cb28f91` is `230ebf3`, `d722b3a` is `664014b`, each with the same tree.
+
+`2026-12-02-phase2-races-compose/` is not a homelab run: phase 2 races I1 to I13 on Docker Compose on a developer
+machine (#95), cited by ADR 0003.
