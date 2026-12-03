@@ -65,12 +65,12 @@ database clock decides time. The exact statements are the resolution of #23, ref
 
 <!-- ponytail: the homelab half waits for the final session (#43); add it here. -->
 
-**Races on Docker Compose (#30, PR #92).** `loadtest/races.sh` runs I1 to I13 against phase 2, 100 rounds
+**Races on Docker Compose (#30, PR #92, #95).** `loadtest/races.sh` runs I1 to I13 against phase 2, 100 rounds
 each with 20 concurrent clients, one sales instance, Grace 1 s and provider latency 1.2 s (`loadtest/races.yml`,
-so that rounds hit the Grace boundary). Run of 2026-11-30 on a developer machine, kept locally in
-the gitignored loadtest results (not committed); its `meta.json` records `1e82f42`, the HEAD before PR #92's
-commits, because `races.sh` records HEAD and not uncommitted changes. The run used the PR's uncommitted tree,
-so the voider fix below is not proven by the recorded SHA; the rerun on a clean `main` (#95) settles it.
+so that rounds hit the Grace boundary). Run of 2026-12-02 on a developer machine (WSL2 Docker, 8 vCPU) from a
+clean `main`, committed in `results/2026-12-02-phase2-races-compose/`; its `meta.json` records `42557be`,
+which includes the voider fix below (`61eed96`). An earlier rerun on `df595bb` failed I6 and I7 because the
+harness woke early after WSL2 stepped the wall clock back; PR #98 fixed the harness, not sales.
 
 | Race | Baseline, homelab (ADR 0005) | Phase 2, Docker Compose |
 | --- | --- | --- |
