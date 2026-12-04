@@ -4,8 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
 import java.nio.charset.StandardCharsets;
-import java.sql.DriverManager;
-import java.sql.SQLException;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -30,8 +28,6 @@ import org.springframework.context.annotation.Import;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.testcontainers.kafka.KafkaContainer;
-import org.testcontainers.postgresql.PostgreSQLContainer;
-import org.testcontainers.utility.DockerImageName;
 
 import com.example.ticket.events.EventSnapshot;
 
@@ -41,7 +37,7 @@ import io.opentelemetry.sdk.testing.exporter.InMemorySpanExporter;
 /** #39: a sales record carrying a trace context is consumed inside that trace, so one trace reaches catalogue. */
 @SpringBootTest(properties = "management.tracing.export.otlp.enabled=false")
 @AutoConfigureTracing
-@Import(CatalogueTraceTest.Spans.class)
+@Import({ CatalogueTraceTest.Spans.class, TestcontainersConfiguration.class })
 class CatalogueTraceTest {
 
 	static final String TRACE = "0af7651916cd43dd8448eb211c80319c";
@@ -49,21 +45,9 @@ class CatalogueTraceTest {
 
 	private static final String TOPIC = "catalogue-trace-" + UUID.randomUUID();
 
-	private static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer(DockerImageName.parse("postgres:18"));
-
-	private static final KafkaContainer KAFKA = new KafkaContainer(DockerImageName.parse("apache/kafka:4.2.2"));
+	private static final KafkaContainer KAFKA = TestcontainersConfiguration.KAFKA;
 
 	static {
-		POSTGRES.start();
-		try (var admin = DriverManager.getConnection(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(),
-				POSTGRES.getPassword()); var statement = admin.createStatement()) {
-			statement.execute("CREATE ROLE catalogue LOGIN PASSWORD 'catalogue'");
-			statement.execute("CREATE SCHEMA catalogue AUTHORIZATION catalogue");
-		}
-		catch (SQLException e) {
-			throw new IllegalStateException(e);
-		}
-		KAFKA.start();
 		try (var admin = Admin.create(Map.of(AdminClientConfig.BOOTSTRAP_SERVERS_CONFIG, KAFKA.getBootstrapServers()))) {
 			admin.createTopics(List.of(new NewTopic(TOPIC, 1, (short) 1))).all().get(10, TimeUnit.SECONDS);
 		}
@@ -74,10 +58,6 @@ class CatalogueTraceTest {
 
 	@DynamicPropertySource
 	static void properties(DynamicPropertyRegistry registry) {
-		registry.add("spring.datasource.url", POSTGRES::getJdbcUrl);
-		registry.add("spring.datasource.username", () -> "catalogue");
-		registry.add("spring.datasource.password", () -> "catalogue");
-		registry.add("spring.kafka.bootstrap-servers", KAFKA::getBootstrapServers);
 		registry.add("catalogue.kafka.topic", () -> TOPIC);
 		registry.add("spring.kafka.consumer.group-id", () -> "catalogue-trace-" + UUID.randomUUID());
 		registry.add("spring.kafka.listener.concurrency", () -> "1");

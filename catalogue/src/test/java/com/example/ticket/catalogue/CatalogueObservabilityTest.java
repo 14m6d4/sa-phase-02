@@ -3,9 +3,6 @@ package com.example.ticket.catalogue;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
-import java.sql.DriverManager;
-import java.sql.SQLException;
-
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.slf4j.LoggerFactory;
@@ -19,11 +16,7 @@ import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
-import org.springframework.test.context.DynamicPropertyRegistry;
-import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
-import org.testcontainers.postgresql.PostgreSQLContainer;
-import org.testcontainers.utility.DockerImageName;
 
 import io.micrometer.tracing.Tracer;
 import io.opentelemetry.sdk.testing.exporter.InMemorySpanExporter;
@@ -34,35 +27,13 @@ import io.opentelemetry.sdk.testing.exporter.InMemorySpanExporter;
 @AutoConfigureMockMvc
 @AutoConfigureTracing
 @AutoConfigureMetrics
-@Import(CatalogueObservabilityTest.Spans.class)
+@Import({ CatalogueObservabilityTest.Spans.class, TestcontainersConfiguration.class })
 @ExtendWith(OutputCaptureExtension.class)
 class CatalogueObservabilityTest {
 
 	static final String TRACE = "4bf92f3577b34da6a3ce929d0e0e4736";
 
 	static final String GATEWAY_SPAN = "00f067aa0ba902b7";
-
-	private static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer(
-			DockerImageName.parse("postgres:18"));
-
-	static {
-		POSTGRES.start();
-		try (var admin = DriverManager.getConnection(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(),
-				POSTGRES.getPassword()); var statement = admin.createStatement()) {
-			statement.execute("CREATE ROLE catalogue LOGIN PASSWORD 'catalogue'");
-			statement.execute("CREATE SCHEMA catalogue AUTHORIZATION catalogue");
-		}
-		catch (SQLException e) {
-			throw new IllegalStateException(e);
-		}
-	}
-
-	@DynamicPropertySource
-	static void database(DynamicPropertyRegistry registry) {
-		registry.add("spring.datasource.url", POSTGRES::getJdbcUrl);
-		registry.add("spring.datasource.username", () -> "catalogue");
-		registry.add("spring.datasource.password", () -> "catalogue");
-	}
 
 	@Autowired
 	MockMvcTester mvc;

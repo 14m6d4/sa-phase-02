@@ -15,11 +15,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.simple.JdbcClient;
-import org.springframework.test.context.DynamicPropertyRegistry;
-import org.springframework.test.context.DynamicPropertySource;
-import org.testcontainers.postgresql.PostgreSQLContainer;
-import org.testcontainers.utility.DockerImageName;
 
 import com.example.ticket.catalogue.adapter.messaging.CatalogueListener;
 import com.example.ticket.catalogue.domain.CatalogueReader;
@@ -28,29 +25,8 @@ import com.example.ticket.catalogue.domain.SeatStatus;
 
 @SpringBootTest(properties = { "management.server.port=0", "management.tracing.export.otlp.enabled=false",
 		"spring.kafka.listener.auto-startup=false" })
+@Import(TestcontainersConfiguration.class)
 class EventFixtureCompatibilityTest {
-
-	private static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer(
-			DockerImageName.parse("postgres:18"));
-
-	static {
-		POSTGRES.start();
-		try (var admin = java.sql.DriverManager.getConnection(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(),
-				POSTGRES.getPassword()); var statement = admin.createStatement()) {
-			statement.execute("CREATE ROLE catalogue LOGIN PASSWORD 'catalogue'");
-			statement.execute("CREATE SCHEMA catalogue AUTHORIZATION catalogue");
-		}
-		catch (SQLException e) {
-			throw new IllegalStateException(e);
-		}
-	}
-
-	@DynamicPropertySource
-	static void database(DynamicPropertyRegistry registry) {
-		registry.add("spring.datasource.url", POSTGRES::getJdbcUrl);
-		registry.add("spring.datasource.username", () -> "catalogue");
-		registry.add("spring.datasource.password", () -> "catalogue");
-	}
 
 	@Autowired
 	CatalogueListener listener;
