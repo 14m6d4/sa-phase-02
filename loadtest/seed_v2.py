@@ -16,7 +16,6 @@ import subprocess
 import time
 import urllib.error
 import urllib.request
-from concurrent.futures import ThreadPoolExecutor
 
 PASSWORD_HASH = "$2a$10$HxPCwAysCl/cAKxpANoI2uw2Re2f4s8cSN4ZDMkOkP.EVhE1FO6yi"  # loadtest-password
 CUSTOMERS = 12000  # seed.sql's blocks: 1..2000 book and login, 2001..4000 contention, 4001..10000 hot sale
@@ -79,8 +78,9 @@ def seed(base_url, psql, timeout=600, log=print):
     token = login(base_url, ADMIN)
     wanted = events()
     log(f"creating {len(wanted)} Events through the admin API")
-    with ThreadPoolExecutor(8) as pool:
-        ids = list(pool.map(lambda event: create(base_url, token, event), wanted))
+    # One at a time: Events created in parallel can interleave their Seat ids, and book.js addresses an Event's
+    # Seats as contiguous ids from its first.
+    ids = [create(base_url, token, event) for event in wanted]
     deadline = time.time() + timeout
     while (count := listed(base_url)) < len(wanted):
         if time.time() > deadline:
