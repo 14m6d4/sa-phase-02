@@ -41,7 +41,14 @@ stamp=$(date -u +%Y%m%dT%H%M%SZ)
 py=$(command -v python3 >/dev/null && python3 -c '' 2>/dev/null && echo python3 || echo python)
 mkdir -p "$out"
 
-dc() { docker compose -f docker-compose.yml -f loadtest/races.yml "$@"; }
+# races.yml over docker-compose.yml, or over the files COMPOSE_FILE names (the homelab's overlays: homelab.py script races).
+dc() {
+	if [ -n "${COMPOSE_FILE:-}" ]; then
+		COMPOSE_FILE="$COMPOSE_FILE${COMPOSE_PATH_SEPARATOR:-:}loadtest/races.yml" docker compose "$@"
+	else
+		docker compose -f docker-compose.yml -f loadtest/races.yml "$@"
+	fi
+}
 pg() { dc exec -T postgres psql -U postgres -d ticket -qtA -v ON_ERROR_STOP=1 "$@"; }
 json_field() { sed -E "s/.*\"$1\":\"?([^\",}]*)\"?.*/\1/" <<<"$2"; }
 at() { date -u -d "$1" +%FT%TZ; }

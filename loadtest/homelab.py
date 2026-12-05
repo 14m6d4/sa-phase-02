@@ -81,6 +81,27 @@ def check_options(version, scenario, ref, sales, tracing, evaluation_settings):
     return None
 
 
+FAULTS = ("kill-sales", "pause-postgres", "crash-postgres", "pause-redis", "pause-stub")
+SCRIPTS = ["races", "bots", *(f"fault-{fault}" for fault in FAULTS)]
+
+
+def script_plan(name, rates):
+    """What a script run on sut is (#43): (script, arguments, environment, synchronous_commit). Faults put the
+    locked fault rate on the stack, crash-postgres the durable one with synchronous_commit on (#9)."""
+    if name == "races":
+        return "races.sh", [], {}, "off"
+    if name == "bots":
+        return "bots.sh", [], {}, "off"
+    fault = name.removeprefix("fault-")
+    if fault not in FAULTS:
+        raise Refused(f"no script run {name}: one of {', '.join(SCRIPTS)}")
+    if fault == "crash-postgres":
+        if not rates.get("faultDurable"):
+            raise Refused("crash-postgres needs the durable fault rate in spike-rates.json")
+        return "faults.sh", [fault], {"RATE": rates["faultDurable"]}, "on"
+    return "faults.sh", [fault], {"RATE": rates["fault"]}, "off"
+
+
 JOIN_LIMIT = "            limit_req zone=join burst=5 nodelay;\n"
 
 
@@ -266,7 +287,7 @@ class Sut:
         self.host, self.base_url, self.version = host, f"http://{host}:8080", version
         self.ssh = ["ssh", "-o", "BatchMode=yes", "-o", "ControlMaster=auto", "-o", "ControlPersist=10m",
                     "-o", "ControlPath=/tmp/bench-ssh-%C", f"ubuntu@{host}"]
-        self.compose = None
+        self.compose, self.env, self.files = None, "", []
         # The baseline's one database role; phase 2's services log in as their own, so checks run as postgres.
         self.pg_user = "ticket" if version == "baseline" else "postgres"
         self.api = "v1" if version == "baseline" else "v2"
@@ -378,9 +399,10 @@ def build_baseline(sut, ref, sync):
     return {"ref": ref, "sha": sha}
 
 
-def build_phase2(sut, ref, sync, tracing):
-    """Builds every phase 2 service image of ref on sut with the base images pinned, writes the bench gateway
-    config and leaves the stack's compose command in sut.compose. Returns the service fact."""
+def build_phase2(sut, ref, sync, tracing, lift_join_limit=True):
+    """Builds every phase 2 service image of ref on sut with the base images pinned, writes the gateway config
+    (the join limit lifted for the measured runs; as it is for the scripts, since bots.sh measures it) and leaves
+    the stack's compose command in sut.compose. Returns the service fact."""
     sha = local("git", "rev-parse", f"{ref}^{{commit}}")
     source = f"bench/{sha[:12]}"
     sut.sh(f"rm -rf {source} && mkdir -p {source}")
@@ -392,16 +414,17 @@ def build_phase2(sut, ref, sync, tracing):
             raise Refused(f"the Dockerfile of {ref} does not use {image}")
         dockerfile = dockerfile.replace(f"FROM {image}", f"FROM {image}@{digest}")
     sut.put(f"{source}/Dockerfile", dockerfile + "\n")
-    sut.put("bench/nginx-bench.conf", bench_nginx(local("git", "show", f"{sha}:gateway/nginx.conf") + "\n"))
+    conf = local("git", "show", f"{sha}:gateway/nginx.conf") + "\n"
+    sut.put("bench/nginx-bench.conf", bench_nginx(conf) if lift_join_limit else conf)
     for path in ("loadtest/homelab-phase2.yml", "deploy/observability/exporters.yml"):
         sut.put(f"bench/{Path(path).name}", (REPO / path).read_text())
     # Traces go to Jaeger on this VM (homelab-load.yml): sut sees it as the SSH client.
     load_host = sut.sh("echo ${SSH_CLIENT%% *}")
-    overlays = "-f ../exporters.yml -f ../homelab-phase2.yml"
+    sut.files = ["docker-compose.yml", "../exporters.yml", "../homelab-phase2.yml"]
     if tracing == "off":
-        overlays += " -f deploy/observability/no-tracing.yml"  # the service's own: the gateway's tracing.conf too
-    sut.compose = (f"cd ~/{source} && PRIVATE_IP={sut.host} LOAD_HOST={load_host} SYNCHRONOUS_COMMIT={sync} "
-                   f"docker compose -p bench -f docker-compose.yml {overlays}")
+        sut.files.append("deploy/observability/no-tracing.yml")  # the service's own: the gateway's tracing.conf too
+    sut.env = f"PRIVATE_IP={sut.host} LOAD_HOST={load_host} SYNCHRONOUS_COMMIT={sync}"
+    sut.compose = f"cd ~/{source} && {sut.env} docker compose -p bench " + " ".join(f"-f {f}" for f in sut.files)
     sut.dc("down -v --remove-orphans")
     log(f"building {ref} ({sha[:12]}) on sut")
     sut.dc("build --quiet")
@@ -470,7 +493,8 @@ def bench_config(sut):
     """What phase 2's homelab stack sets of its configuration (homelab-phase2.yml), read from its containers."""
     def env(service, name):
         return sut.dc(f"exec -T {service} printenv {name}", check=False) or "unset"
-    return {"waitingRoomJoinLimit": "lifted: every buyer comes from the load VM's one address",
+    lifted = "zone=join burst" not in sut.sh("cat bench/nginx-bench.conf")
+    return {"waitingRoomJoinLimit": "lifted: every buyer comes from the load VM's one address" if lifted else "as in nginx.conf",
             "accessTokenTtl": env("identity", "IDENTITY_ACCESS_TOKEN_TTL"),
             "waitingRoomAdmissionsPerSecond": env("waiting-room", "WAITING_ROOM_ADMISSIONS_PER_SECOND"),
             "paymentStubLatency": env("payment-stub", "STUB_LATENCY")}
@@ -721,8 +745,7 @@ def run_hot_sale(sut, out, options):
 def run_races(sut, out, options):
     """Violations are results, not failures of the run: the baseline is expected to have them."""
     if sut.version == "phase2":
-        # ponytail: phase 2's races run races.sh on sut, wired in its own slice of #43
-        raise Refused("phase 2's races are races.sh on sut, not wired into homelab.py yet (#43)")
+        raise Refused("phase 2's races are races.sh on sut: homelab.py script races")
     tokens, outcome = Tokens(sut, "race", *BLOCKS["race"]), {}
     log(f"race: {WARMUP_S} s warm-up with browse")
     k6(sut, "browse", out / "warmup", {"RATE": START_RATE, "DURATION": f"{WARMUP_S}s"})
@@ -748,6 +771,8 @@ def run(options):
                             evaluation_settings)
     if refusal and not (options.label and refusal.endswith("needs a --label")):
         raise Refused(refusal)
+    if options.version == "phase2" and options.scenario == "race":
+        raise Refused("phase 2's races are races.sh on sut: homelab.py script races")
     host = os.environ.get("SUT_HOST") or sys.exit("set SUT_HOST to the private address of the sut VM")
     if options.scenario == "hot-sale" and options.rate is None:
         if not RATES.exists():
@@ -808,6 +833,89 @@ def run(options):
     log(f"{out}: {json.dumps(meta['outcome'])}")
 
 
+# k6 for the scripts on sut: on CPU 13 with the exporters, off the services' CPUs 0-12.
+K6_WRAPPER = f"""#!/bin/sh
+exec docker run --rm --network host --cpuset-cpus 13 -u "$(id -u):$(id -g)" -e K6_CSV_TIME_FORMAT \\
+  --ulimit nofile=1048576:1048576 -v "$PWD:$PWD" -w "$PWD" {K6_IMAGE} "$@"
+"""
+CHECKOUT = "bench/checkout"
+
+
+def checkout(sut, sha):
+    """A clean git checkout of sha on sut, which the scripts need: they refuse uncommitted changes and record
+    HEAD as the commit that ran. Pushed from this VM, since sut has no access to the repository."""
+    sut.sh("git init -q --bare bench/repo.git")
+    ssh = " ".join(shlex.quote(arg) for arg in sut.ssh[:-1])
+    subprocess.run(["git", "push", "-q", "--force", f"{sut.ssh[-1]}:bench/repo.git", f"{sha}:refs/heads/bench"],
+                   cwd=REPO, check=True, capture_output=True, env={**os.environ, "GIT_SSH_COMMAND": ssh})
+    sut.sh(f"rm -rf {CHECKOUT} && git clone -q bench/repo.git {CHECKOUT} && git -C {CHECKOUT} checkout -q --detach {sha}")
+
+
+def run_script(options):
+    """One of races.sh, faults.sh or bots.sh on sut, against phase 2 with the homelab split. The scripts drive
+    docker compose themselves, so they run on sut, in a clean checkout whose COMPOSE_FILE names the overlays."""
+    if local("git", "status", "--porcelain", "--untracked-files=no"):
+        raise Refused("the harness has uncommitted changes, so its SHA would not describe the run")
+    host = os.environ.get("SUT_HOST") or sys.exit("set SUT_HOST to the private address of the sut VM")
+    rates = json.loads(RATES.read_text())["rates"] if RATES.exists() else {}
+    script, args, env, sync = script_plan(options.name, rates)
+    if options.name.startswith("fault-") and not rates.get("fault"):
+        raise Refused(f"no locked fault rate: {RATES} is missing")
+    out = RESULTS / run_name(datetime.date.today(), "phase2", options.name, options.run, sync, label=options.label)
+    if out.exists():
+        raise Refused(f"{out} exists: each run is kept; use another --run")
+    out.mkdir(parents=True)
+    sut = Sut(host, "phase2")
+    meta = None
+    for stop in (signal.SIGTERM, signal.SIGHUP):  # so the stack is taken down below
+        signal.signal(stop, lambda *_: sys.exit("terminated"))
+    try:
+        service = build_phase2(sut, REFS["phase2"], sync, "off", lift_join_limit=False)
+        checkout(sut, service["sha"])
+        sut.put("bench/k6", K6_WRAPPER)
+        sut.sh("chmod +x bench/k6")
+        files = ":".join(sut.files)  # the same files, relative to the checkout beside the build
+        sut.compose = f"cd ~/{CHECKOUT} && {sut.env} COMPOSE_PROJECT_NAME=bench COMPOSE_FILE={files} docker compose"
+        fsync_ops = fsync(sut, out)
+        clock = clock_ratio(sut)
+        sut.dc(f"up -d --quiet-pull --wait --scale sales={SALES_INSTANCES}")
+        settings = {"version": "phase2", "scenario": options.name, "run": options.run, "tracing": "off",
+                    "synchronousCommit": sync, "script": f"loadtest/{script} {' '.join(args)}".strip(),
+                    "scriptEnv": env, "salesInstances": SALES_INSTANCES, "bench": bench_config(sut),
+                    "startedAt": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")}
+        meta = metadata(settings, facts(sut, service, fsync_ops, clock, SALES_INSTANCES))
+        variables = " ".join(f"{name}={shlex.quote(str(value))}" for name, value in
+                             {**env, "K6": sut.sh("echo $HOME/bench/k6"), "K6_IMAGE": K6_IMAGE, "GATEWAY_URL": f"http://{host}:8080",
+                              "RESULTS_DIR": "loadtest/results/bench"}.items())
+        command = (f"cd ~/{CHECKOUT} && rm -rf loadtest/results/bench && {sut.env} COMPOSE_PROJECT_NAME=bench "
+                   f"COMPOSE_FILE={files} {variables} bash loadtest/{script} {' '.join(args)}")
+        log(f"{options.name}: {command.split(' && ', 2)[2][:200]}")
+        with (out / "script.log").open("w") as script_log:
+            code = subprocess.run(sut.ssh + [command], stdout=script_log, stderr=subprocess.STDOUT).returncode
+        results = subprocess.run(sut.ssh + [f"tar -C {CHECKOUT}/loadtest/results/bench -c ."], capture_output=True)
+        (out / "script").mkdir()  # the script's own meta.json beside the run's
+        subprocess.run(["tar", "-x", "-C", str(out / "script")], input=results.stdout, check=True)
+        # The scripts exit non-zero on a violation as on breakage: their own reports say which.
+        meta["outcome"] = {"exitCode": code}
+        log(f"{options.name}: exit {code}; {out}")
+    except BaseException as e:
+        if meta is not None:
+            meta["aborted"] = f"{type(e).__name__}: {e}"
+        raise
+    finally:
+        if meta is not None:
+            meta["finishedAt"] = datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")
+            (out / "meta.json").write_text(json.dumps(meta, indent=2) + "\n")
+        if sut.compose:
+            (out / "services.log").write_text(sut.dc("logs --no-color --tail 300", check=False) + "\n")
+            sut.dc("down -v --remove-orphans", check=False)
+        if meta is None:
+            log("services log:\n" + (out / "services.log").read_text()[-3000:] if (out / "services.log").exists() else "")
+            shutil.rmtree(out)  # nothing was measured
+        elif "aborted" in meta:
+            out.rename(f"{out}-aborted-{time.strftime('%H%M%S')}")
+
+
 def lock_command(options):
     paths = [Path(p) for p in options.runs]
     runs = [json.loads((p / "meta.json").read_text()) for p in paths]
@@ -838,12 +946,16 @@ def main():
     p.add_argument("--duration", default="60s", help="of one step")
     p.add_argument("--max-rate", type=int, default=MAX_RATE)
     p.add_argument("--hot-sale-duration", help="shortens the hot sale's 590 s plateau for a smoke run")
+    p = commands.add_parser("script", help="races.sh, faults.sh or bots.sh on sut against phase 2")
+    p.add_argument("name", choices=SCRIPTS)
+    p.add_argument("--run", type=int, required=True)
+    p.add_argument("--label", help="suffix of the results directory, e.g. smoke")
     p = commands.add_parser("lock", help="writes results/spike-rates.json")
     p.add_argument("runs", nargs=2, help="results directories of the two baseline book runs")
     p.add_argument("--durable", nargs="+", default=[], help="results directories of the book runs with synchronous_commit on")
     options = parser.parse_args()
     try:
-        run(options) if options.command == "run" else lock_command(options)
+        {"run": run, "script": run_script, "lock": lock_command}[options.command](options)
     except Refused as e:
         sys.exit(f"refused: {e}")
 

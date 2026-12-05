@@ -8,7 +8,8 @@ import unittest
 from pathlib import Path
 
 import seed_v2
-from homelab import JOIN_LIMIT, Refused, bench_nginx, check_options, containers, lock, metadata, run_name, search
+from homelab import (JOIN_LIMIT, Refused, bench_nginx, check_options, containers, lock, metadata, run_name,
+                     script_plan, search)
 
 
 def service(capacity, seats_for=None):
@@ -290,6 +291,32 @@ class SeedV2(unittest.TestCase):
         self.assertIn("Loadtest Browse 01", names)
         self.assertEqual([e[4] for e in seed_v2.events() if e[0].startswith("Loadtest Hot Sale")], [True] * 4)
         self.assertEqual(len(set(names)), len(names))
+
+
+RATES = {"hotSale": 300, "fault": 150, "faultDurable": 15}
+
+
+class ScriptPlan(unittest.TestCase):
+    def test_faults_run_at_the_locked_fault_rate(self):
+        self.assertEqual(script_plan("fault-kill-sales", RATES), ("faults.sh", ["kill-sales"], {"RATE": 150}, "off"))
+
+    def test_crash_postgres_runs_durable_at_the_durable_rate(self):
+        self.assertEqual(script_plan("fault-crash-postgres", RATES),
+                         ("faults.sh", ["crash-postgres"], {"RATE": 15}, "on"))
+        with self.assertRaisesRegex(Refused, "durable fault rate"):
+            script_plan("fault-crash-postgres", {**RATES, "faultDurable": None})
+
+    def test_races_and_bots_keep_their_own_settings(self):
+        self.assertEqual(script_plan("races", RATES), ("races.sh", [], {}, "off"))
+        self.assertEqual(script_plan("bots", RATES), ("bots.sh", [], {}, "off"))
+
+    def test_refuses_an_unknown_fault(self):
+        with self.assertRaisesRegex(Refused, "no script run"):
+            script_plan("fault-unplug", RATES)
+
+    def test_a_durable_fault_is_named_so(self):
+        self.assertEqual(run_name("d", "phase2", "fault-crash-postgres", 1, sync="on"),
+                         "d-phase2-fault-crash-postgres-durable-run1")
 
 
 if __name__ == "__main__":
