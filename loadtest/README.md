@@ -26,6 +26,7 @@ Before/after runs happen on the homelab (`homelab.py`, ADR 0005), the baseline v
 | `seat_map_freshness.py` | measures hot-sale lag from sales commit to catalogue Seat Map and sold-out visibility (`test_seat_map_freshness.py` checks it) |
 | `security_attacks.py` | pass/fail attack probes for phase 1 findings S1, S2, S3 and S7 (`test_security_attacks.py` checks it; `deploy/security-tests.sh` runs it against phase 2 and `phase-01-baseline`) |
 | `homelab.py`, `homelab-session1.sh` | one measured run on the homelab VMs; session 1 of the baseline (`test_homelab.py` checks the decisions) |
+| `seed_v2.py` | `seed.sql`'s Customers and scenario Events on phase 2, the Events through the admin API so catalogue lists them |
 | `footprint.py` | at no load: seat-map bytes on the wire, SQL statements per request |
 | `report.py` | judges results (`test_report.py` checks it) |
 
@@ -56,7 +57,8 @@ version's requests, and every other path and payload is the same on both.
 
 So v2 reports one `POST /orders` series where v1 reports a hold and an order series; race I2 on v2
 sends the concurrent orders for one Seat, and I5 releases by cancelling the Order. `seed.sql`,
-`sql/*.sql`, `footprint.py` and the notebook still read the baseline schema.
+`sql/invariants.sql`, `sql/hot-sale.sql`, `footprint.py` and the notebook read the baseline schema; `seed_v2.py`,
+`sql/invariants-v2.sql` and `sql/hot-sale-v2.sql` are their phase 2 counterparts.
 
 ## Kaggle run
 
@@ -107,6 +109,9 @@ else to install). Every run is one command and one results directory:
 | `python3 loadtest/homelab.py run --scenario book --run 1` | one run; scenarios: browse, book, contention, login, hot-sale, race |
 | `... --sync on` | the same with `synchronous_commit = on`: the durable write ceiling |
 | `python3 loadtest/homelab.py lock <run 1> <run 2> --durable <run> <run>` | `results/spike-rates.json`: hot sale at the lower `book` ceiling, faults at half of it |
+| `... --version phase2` | the same scenario on phase 2 at the checkout's commit, with 2 sales instances (#43) |
+| `... --version phase2 --scenario book --sales 4` | a point of the scaling curve: `book` and `browse` with 1, 2 or 4 sales instances |
+| `... --version phase2 --scenario hot-sale --tracing on` | what tracing costs: `book` and `hot-sale` again with tracing |
 | `bash loadtest/homelab-session1.sh` | all of session 1, in tmux; start it again to finish an interrupted one |
 | `python3 loadtest/report.py results/<run>` | the tables of a run |
 
@@ -115,6 +120,18 @@ A run with other settings (`--duration`, `--rate`, ...) needs a `--label`, and a
 cpusets or VM differ. The steps of the search lie 33% or more apart, so two ceilings either agree or are
 refused; measure `book` again (`--run 3`) and report all three. `hot-sale` reads the locked rate. The steps of one run share a database, so `book`
 moves on to unused Seats and `contention` to the next Event.
+
+**Phase 2** (`--version phase2`, #43) builds every service image of the checkout's commit and starts it with
+`homelab-phase2.yml`. Its split mirrors the baseline's: PostgreSQL 9-12 and the exporters 13 as there, and the
+baseline's backend CPUs 0-8 shared as gateway 0, identity 1, waiting-room, redis and payment-stub 2, catalogue and
+kafka 3, sales 4-8; every sales instance shares 4-8, so the scaling curve adds instances, not CPUs. `seed_v2.py`
+makes `seed.sql`'s Customers and Events, the Events through the admin API so that catalogue gets them from the
+outbox; hot-sale Events are Gated and the buyers queue in the Waiting Room. Two settings differ from
+`docker-compose.yml`, and `meta.json` records them under `bench`: the gateway lifts the Waiting Room's per-IP join
+limit, since every k6 buyer comes from `load`'s one address (`bots.sh` measures that limit, #42), and access tokens
+live 60 minutes instead of 5, since minting 6,000 hot-sale tokens takes longer than that. Runs compared with the
+baseline have tracing off; `--tracing on` measures its cost. Phase 2's checks read the sales schema
+(`sql/invariants-v2.sql` with the provider's charges, `sql/hot-sale-v2.sql`).
 
 Once, in the server's iLO or BIOS: HPE Power Regulator **Static High Performance**. Under Dynamic Power Savings
 the firmware ran lightly loaded cores at 1.2 GHz whatever the governor, so light steps looked 1.3 to 1.5 times
