@@ -359,25 +359,27 @@ class Sut:
                        "printf \"GET /charges HTTP/1.0\\r\\n\\r\\n\" >&3 && cat <&3' | sed '1,/^\\r$/d'")
 
     def login(self):
-        """An access token of TELEMETRY_CUSTOMER, renewed well inside the bench's 60-minute lifetime."""
+        """An access token, renewed well inside the bench's 60-minute lifetime: TELEMETRY_CUSTOMER's on the
+        baseline, the seeded Admin's on phase 2 (responds() lists Events through sales' admin API)."""
         if time.time() - self.token_at > 20 * 60:
+            email = TELEMETRY_CUSTOMER if self.version == "baseline" else seed_v2.ADMIN
             request = urllib.request.Request(f"{self.base_url}/api/v1/auth/login", method="POST",
                                              headers={"Content-Type": "application/json"},
-                                             data=json.dumps({"email": TELEMETRY_CUSTOMER,
-                                                              "password": "loadtest-password"}).encode())
+                                             data=json.dumps({"email": email, "password": "loadtest-password"}).encode())
             with urllib.request.urlopen(request, timeout=30) as r:
                 self.token, self.token_at = json.load(r)["accessToken"], time.time()
         return self.token
 
     def responds(self, within=5.0):
         """Whether the service answers within the time. The baseline's event list reaches its one backend;
-        phase 2's is served from the gateway's cache, so there the probe is a Customer's Orders, from sales."""
+        phase 2's is catalogue's, from the gateway's cache, so there the probe is sales' admin Event list,
+        which the gateway does not cache and sales reads from PostgreSQL."""
         started = time.time()
         try:
             if self.version == "baseline" or self.token is None:
                 url, headers = f"{self.base_url}/api/v1/events?size=1", {}
             else:
-                url, headers = f"{self.base_url}/api/v1/orders/my?size=1", {"Authorization": f"Bearer {self.login()}"}
+                url, headers = f"{self.base_url}/api/v1/admin/events?size=1", {"Authorization": f"Bearer {self.login()}"}
             with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=within) as r:
                 return r.status == 200 and time.time() - started <= within
         except OSError:
