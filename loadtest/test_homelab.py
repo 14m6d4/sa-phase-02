@@ -293,6 +293,54 @@ class SeedV2(unittest.TestCase):
         self.assertEqual(len(set(names)), len(names))
 
 
+class SeedV2Create(unittest.TestCase):
+    """create() against a fake admin API: requests is the calls made, answers what each returns or raises."""
+    EVENT = ("Loadtest Book 0001", 1000, 1000, 10, False)
+
+    def create(self, *answers):
+        calls, answers = [], list(answers)
+
+        def request(method, url, body=None, token=None, timeout=60):
+            calls.append((method, url.split("/api/v1/admin/events", 1)[1].split("?")[0]))
+            answer = answers.pop(0)
+            if isinstance(answer, Exception):
+                raise answer
+            return answer
+        original, seed_v2.request = seed_v2.request, request
+        try:
+            return seed_v2.create("http://sut", "token", self.EVENT, log=lambda _: None, pause=0), calls
+        finally:
+            seed_v2.request = original
+
+    @staticmethod
+    def unavailable():
+        return seed_v2.urllib.error.HTTPError("http://sut", 503, "", None, None)
+
+    @staticmethod
+    def page(*events):
+        return {"content": [{"id": i, "name": n, "status": s} for i, n, s in events]}
+
+    def test_creates_and_opens_the_sale(self):
+        self.assertEqual(self.create({"id": 7, "name": "x", "status": "DRAFT"}, {})[1], [("POST", ""), ("PATCH", "/7")])
+
+    def test_a_create_that_failed_on_the_server_is_not_made_twice(self):
+        event_id, calls = self.create(self.unavailable(), self.page((7, "Loadtest Book 0001", "DRAFT")), {})
+        self.assertEqual((event_id, calls), (7, [("POST", ""), ("GET", ""), ("PATCH", "/7")]))
+
+    def test_an_event_already_on_sale_is_left_alone(self):
+        event_id, calls = self.create({"id": 7, "status": "DRAFT"}, self.unavailable(),
+                                      self.page((9, "Loadtest Book 00010", "ON_SALE"), (7, "Loadtest Book 0001", "ON_SALE")))
+        self.assertEqual((event_id, calls[-1]), (7, ("GET", "")))
+
+    def test_a_refused_request_is_not_tried_again(self):
+        with self.assertRaises(seed_v2.urllib.error.HTTPError):
+            self.create(seed_v2.urllib.error.HTTPError("http://sut", 400, "", None, None))
+
+    def test_gives_up_after_the_last_attempt(self):
+        with self.assertRaises(seed_v2.urllib.error.HTTPError):
+            self.create(self.unavailable(), *[a for _ in range(seed_v2.ATTEMPTS - 1) for a in (self.page(), self.unavailable())])
+
+
 class Drift(unittest.TestCase):
     def test_within_10_percent_of_session_1_is_no_drift(self):
         result = drift(book(320, harness="new"), [book(300, run=1), book(300, run=2)])

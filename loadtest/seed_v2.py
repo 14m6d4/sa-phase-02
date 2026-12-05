@@ -15,6 +15,7 @@ import json
 import subprocess
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 
 PASSWORD_HASH = "$2a$10$HxPCwAysCl/cAKxpANoI2uw2Re2f4s8cSN4ZDMkOkP.EVhE1FO6yi"  # loadtest-password
@@ -50,17 +51,37 @@ def login(base_url, email):
     return request("POST", f"{base_url}/api/v1/auth/login", {"email": email, "password": "loadtest-password"})["accessToken"]
 
 
-def create(base_url, token, event):
-    """Creates an Event as seed.sql would (in 30 days, ON_SALE); returns its id."""
+ATTEMPTS = 5  # sales answers 503 when PostgreSQL stalls past its socket timeout, e.g. on the homelab's disks
+
+
+def find(base_url, token, name):
+    """The admin view of the Event of that name, or None."""
+    page = request("GET", f"{base_url}/api/v1/admin/events?search={urllib.parse.quote(name)}&size=100", token=token)
+    return next((e for e in page["content"] if e["name"] == name), None)
+
+
+def create(base_url, token, event, log=print, pause=5):
+    """Creates an Event as seed.sql would (in 30 days, ON_SALE); returns its id. A request that fails on the
+    server's side is tried again, after looking for the Event: it may have been created before the reply failed."""
     name, seats, cap, hold, gated = event
     starts = datetime.datetime.now(datetime.timezone.utc).replace(microsecond=0) + datetime.timedelta(days=30)
     body = {"name": name, "description": "Load-test event.", "category": "Loadtest", "venue": "Loadtest Arena",
             "city": "Hanoi", "startsAt": starts.isoformat().replace("+00:00", "Z"),
             "endsAt": (starts + datetime.timedelta(hours=3)).isoformat().replace("+00:00", "Z"),
             "totalSeats": seats, "maxSeatsPerUser": cap, "holdDurationMinutes": hold, "gated": gated}
-    event_id = request("POST", f"{base_url}/api/v1/admin/events", body, token)["id"]
-    request("PATCH", f"{base_url}/api/v1/admin/events/{event_id}", {"status": "ON_SALE"}, token)
-    return event_id
+    for attempt in range(1, ATTEMPTS + 1):
+        try:
+            created = find(base_url, token, name) if attempt > 1 else None
+            if created is None:
+                created = request("POST", f"{base_url}/api/v1/admin/events", body, token)
+            if created["status"] != "ON_SALE":
+                request("PATCH", f"{base_url}/api/v1/admin/events/{created['id']}", {"status": "ON_SALE"}, token)
+            return created["id"]
+        except OSError as e:  # HTTPError and timeouts
+            if isinstance(e, urllib.error.HTTPError) and e.code < 500 or attempt == ATTEMPTS:
+                raise
+            log(f"{name}: {e}; trying again ({attempt} of {ATTEMPTS})")
+            time.sleep(pause)
 
 
 def listed(base_url):
@@ -80,7 +101,7 @@ def seed(base_url, psql, timeout=600, log=print):
     log(f"creating {len(wanted)} Events through the admin API")
     # One at a time: Events created in parallel can interleave their Seat ids, and book.js addresses an Event's
     # Seats as contiguous ids from its first.
-    ids = [create(base_url, token, event) for event in wanted]
+    ids = [create(base_url, token, event, log) for event in wanted]
     deadline = time.time() + timeout
     while (count := listed(base_url)) < len(wanted):
         if time.time() > deadline:

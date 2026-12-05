@@ -472,6 +472,11 @@ def clock_ratio(sut):
     return float(sut.sh("taskset -c 3 python3 -", input=CLOCK_CHECK.encode()))
 
 
+def io_stalled(sut):
+    """The share of the last 10 s, in %, in which every task on sut waited for the disk (PSI's full avg10)."""
+    return float(sut.sh("grep ^full /proc/pressure/io").split()[1].removeprefix("avg10="))
+
+
 def up_phase2(sut, sales):
     """Starts phase 2 with sales instances: one first, since on a fresh volume every instance runs Flyway, and
     one that waits on another's migration lock for more than sales' 3-second socket timeout exits."""
@@ -491,6 +496,9 @@ def start(sut, sales):
     if sut.version == "baseline":
         sut.psql((REPO / "loadtest/seed.sql").read_text())
     else:
+        # The build's image writes are still reaching the host's spinning disks, where one statement can stall
+        # past sales' 3-second socket timeout; seed once they have.
+        wait_until("sut's disk is quiet", lambda: io_stalled(sut) < 1.0, 600, pause=5)
         seed_v2.seed(sut.base_url, sut.psql, log=log)
         sut.login()  # from now on responds() asks sales
     # So that autovacuum's first pass over the bulk load does not land in the middle of a measured step.
