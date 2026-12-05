@@ -472,11 +472,19 @@ def clock_ratio(sut):
     return float(sut.sh("taskset -c 3 python3 -", input=CLOCK_CHECK.encode()))
 
 
+def up_phase2(sut, sales):
+    """Starts phase 2 with sales instances: one first, since on a fresh volume every instance runs Flyway, and
+    one that waits on another's migration lock for more than sales' 3-second socket timeout exits."""
+    sut.dc("up -d --quiet-pull --wait --scale sales=1")
+    if sales > 1:
+        sut.dc(f"up -d --quiet-pull --wait --scale sales={sales}")
+
+
 def start(sut, sales):
     if sut.version == "baseline":
         sut.dc("up -d --quiet-pull")
     else:
-        sut.dc(f"up -d --quiet-pull --wait --scale sales={sales}")
+        up_phase2(sut, sales)
     wait_until("the service answers", sut.responds, 240, pause=2)
     log("seeding")
     sut.psql("CREATE EXTENSION IF NOT EXISTS pg_stat_statements")
@@ -904,7 +912,7 @@ def run_script(options):
         sut.compose = f"cd ~/{CHECKOUT} && {sut.env} COMPOSE_PROJECT_NAME=bench COMPOSE_FILE={files} docker compose"
         fsync_ops = fsync(sut, out)
         clock = clock_ratio(sut)
-        sut.dc(f"up -d --quiet-pull --wait --scale sales={SALES_INSTANCES}")
+        up_phase2(sut, SALES_INSTANCES)
         settings = {"version": "phase2", "scenario": options.name, "run": options.run, "tracing": "off",
                     "synchronousCommit": sync, "script": f"loadtest/{script} {' '.join(args)}".strip(),
                     "scriptEnv": env, "salesInstances": SALES_INSTANCES, "bench": bench_config(sut),
