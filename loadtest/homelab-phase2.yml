@@ -41,6 +41,10 @@ services:
     image: postgres:18@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328
     cpuset: ${POSTGRES_CPUS:-9-12}
     command: ["postgres", "-c", "shared_preload_libraries=pg_stat_statements", "-c", "synchronous_commit=${SYNCHRONOUS_COMMIT:?}"]
+    # initdb on a fresh volume, while the build's writes still reach the host's spinning disks, can outlast
+    # docker-compose.yml's 20 checks 3 s apart; failed checks do not count during the start period.
+    healthcheck:
+      start_period: 5m
   postgres-exporter:
     image: quay.io/prometheuscommunity/postgres-exporter:v0.18.1@sha256:fb96c4413985d4b23ab02b19022b3d70a86c8e0a62f41ab15ebb6f4673781a5d
     cpuset: ${POSTGRES_EXPORTER_CPUS:-13}
