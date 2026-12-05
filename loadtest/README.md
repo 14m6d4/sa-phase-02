@@ -25,7 +25,7 @@ Before/after runs happen on the homelab (`homelab.py`, ADR 0005), the baseline v
 | `races.sh`, `races.yml` | v2 only: race tests I1..I13 on docker compose, each on fresh Events, then `sql/invariants-v2.sql` with the provider's charges |
 | `seat_map_freshness.py` | measures hot-sale lag from sales commit to catalogue Seat Map and sold-out visibility (`test_seat_map_freshness.py` checks it) |
 | `security_attacks.py` | pass/fail attack probes for phase 1 findings S1, S2, S3 and S7 (`test_security_attacks.py` checks it; `deploy/security-tests.sh` runs it against phase 2 and `phase-01-baseline`) |
-| `homelab.py`, `homelab-session1.sh` | one measured run on the homelab VMs; session 1 of the baseline (`test_homelab.py` checks the decisions) |
+| `homelab.py`, `homelab-session1.sh`, `homelab-final.sh` | one measured run on the homelab VMs; session 1 of the baseline; the final session of phase 2 with the drift check (`test_homelab.py` checks the decisions) |
 | `seed_v2.py` | `seed.sql`'s Customers and scenario Events on phase 2, the Events through the admin API so catalogue lists them |
 | `footprint.py` | at no load: seat-map bytes on the wire, SQL statements per request |
 | `report.py` | judges results (`test_report.py` checks it) |
@@ -114,6 +114,8 @@ else to install). Every run is one command and one results directory:
 | `... --version phase2 --scenario hot-sale --tracing on` | what tracing costs: `book` and `hot-sale` again with tracing |
 | `python3 loadtest/homelab.py script races --run 1` | `races.sh` on `sut` against phase 2; also `bots` and `fault-<fault>` (`kill-sales`, `pause-postgres`, `crash-postgres`, `pause-redis`, `pause-stub`) |
 | `bash loadtest/homelab-session1.sh` | all of session 1, in tmux; start it again to finish an interrupted one |
+| `python3 loadtest/homelab.py drift <baseline book run>` | `results/drift-check.json`: the baseline's `book` ceiling again against the runs the rates were locked from; more than 10% apart means the homelab drifted |
+| `bash loadtest/homelab-final.sh` | all of the final session (#43): the drift check, phase 2, the scaling curve, tracing, faults, bots and races; resumable like session 1 |
 | `python3 loadtest/report.py results/<run>` | the tables of a run |
 
 A run with other settings (`--duration`, `--rate`, ...) needs a `--label`, and an aborted run is kept as

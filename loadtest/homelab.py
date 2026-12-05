@@ -7,11 +7,15 @@ over SSH and needs only Python 3, Docker and git there.
   python3 loadtest/homelab.py run --scenario book --run 1 --sync on     # the fully durable write ceiling
   python3 loadtest/homelab.py lock <book run 1> <book run 2> --durable <durable book run>
   python3 loadtest/homelab.py run --scenario hot-sale --run 1           # at the locked rate
+  python3 loadtest/homelab.py run --version phase2 --scenario book --run 1 [--sales 1|4] [--tracing on]
+  python3 loadtest/homelab.py script races --run 1                      # races.sh, faults.sh or bots.sh on sut
+  python3 loadtest/homelab.py drift <baseline book run>                 # the final session's drift check
 
 Each run builds the service at its git SHA with base images pinned by digest, starts it on an empty
 database (docker compose down -v), seeds it, checks that every fact of meta.json is known, warms up for
 30 s (discarded), measures, and writes results/<date>-<version>-<scenario>[-durable]-run<n>/, which
-report.py reads. lock writes results/spike-rates.json.
+report.py reads. lock writes results/spike-rates.json. Phase 2 (#43) is measured at HEAD with homelab-phase2.yml
+and seed_v2.py.
 """
 import argparse
 import csv
@@ -186,6 +190,26 @@ def lock(runs, durable=(), locked=None):
         if rates.get(name, rate) != rate:
             raise Refused(f"{name} is already locked at {rate} it/s; these runs give {rates[name]}")
     return {**(locked or {}), **rates}
+
+
+def drift(new, earlier):
+    """The drift check of the final session (#9, ADR 0005): the baseline's book ceiling measured again, against
+    the runs its rates were locked from. More than 10% from any of them means the homelab drifted between the
+    sessions, so a phase 2 difference of that size is noise. Returns the comparison and what else changed."""
+    expected = {"version": "baseline", "scenario": "book", "synchronousCommit": "off", "tracing": "off",
+                "duration": "60s", "startRate": start_rate("book", "off")}
+    for run in [new, *earlier]:
+        require(run, **expected)
+        require_ceiling(run)
+    for run in earlier:
+        if run["service"] != new["service"]:
+            raise Refused(f"the baseline differs: {run['service']!r} and {new['service']!r}")
+    now, before = new["outcome"]["ceiling"], [run["outcome"]["ceiling"] for run in earlier]
+    spread = max(abs(now - ceiling) / min(now, ceiling) for ceiling in before)
+    changed = sorted({key for run in earlier for key in ("harness", "cpusets", "images", "sut", "host")
+                      if run.get(key) != new.get(key)})
+    return {"ceiling": now, "earlier": before, "spread": round(spread, 3), "drifted": spread > MAX_SPREAD,
+            "changed": changed}
 
 
 FACTS = ["service", "harness", "instrumented", "cpusets", "images", "sut", "host", "pgTestFsync",
@@ -928,6 +952,17 @@ def lock_command(options):
     print(RATES.read_text())
 
 
+def drift_command(options):
+    """results/drift-check.json from a new baseline book run and the book runs of spike-rates.json."""
+    locked = json.loads(RATES.read_text())
+    earlier = [json.loads((RESULTS / name / "meta.json").read_text()) for name in locked["from"]
+               if "-book-run" in name]
+    result = {"run": Path(options.run).resolve().name, "against": [name for name in locked["from"] if "-book-run" in name],
+              **drift(json.loads((Path(options.run) / "meta.json").read_text()), earlier)}
+    (RESULTS / "drift-check.json").write_text(json.dumps(result, indent=2) + "\n")
+    print((RESULTS / "drift-check.json").read_text())
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     commands = parser.add_subparsers(dest="command", required=True)
@@ -950,12 +985,14 @@ def main():
     p.add_argument("name", choices=SCRIPTS)
     p.add_argument("--run", type=int, required=True)
     p.add_argument("--label", help="suffix of the results directory, e.g. smoke")
+    p = commands.add_parser("drift", help="writes results/drift-check.json: the baseline's book ceiling again")
+    p.add_argument("run", help="results directory of the new baseline book run")
     p = commands.add_parser("lock", help="writes results/spike-rates.json")
     p.add_argument("runs", nargs=2, help="results directories of the two baseline book runs")
     p.add_argument("--durable", nargs="+", default=[], help="results directories of the book runs with synchronous_commit on")
     options = parser.parse_args()
     try:
-        {"run": run, "script": run_script, "lock": lock_command}[options.command](options)
+        {"run": run, "script": run_script, "drift": drift_command, "lock": lock_command}[options.command](options)
     except Refused as e:
         sys.exit(f"refused: {e}")
 

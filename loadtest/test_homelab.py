@@ -8,7 +8,7 @@ import unittest
 from pathlib import Path
 
 import seed_v2
-from homelab import (JOIN_LIMIT, Refused, bench_nginx, check_options, containers, lock, metadata, run_name,
+from homelab import (JOIN_LIMIT, Refused, bench_nginx, check_options, containers, drift, lock, metadata, run_name,
                      script_plan, search)
 
 
@@ -291,6 +291,24 @@ class SeedV2(unittest.TestCase):
         self.assertIn("Loadtest Browse 01", names)
         self.assertEqual([e[4] for e in seed_v2.events() if e[0].startswith("Loadtest Hot Sale")], [True] * 4)
         self.assertEqual(len(set(names)), len(names))
+
+
+class Drift(unittest.TestCase):
+    def test_within_10_percent_of_session_1_is_no_drift(self):
+        result = drift(book(320, harness="new"), [book(300, run=1), book(300, run=2)])
+        self.assertEqual((result["spread"], result["drifted"]), (0.067, False))
+        self.assertEqual(result["changed"], ["harness"])
+
+    def test_more_than_10_percent_from_any_earlier_run_is_drift(self):
+        self.assertTrue(drift(book(250), [book(300, run=1), book(280, run=2)])["drifted"])
+
+    def test_only_the_same_baseline_book_run_compares(self):
+        with self.assertRaisesRegex(Refused, "baseline differs"):
+            drift(book(300, service={"ref": "x", "sha": "y"}), [book(300)])
+        with self.assertRaisesRegex(Refused, "synchronousCommit"):
+            drift(durable_book(30), [book(300)])
+        with self.assertRaisesRegex(Refused, "no ceiling"):
+            drift(book(300, stopped="maximum"), [book(300)])
 
 
 RATES = {"hotSale": 300, "fault": 150, "faultDurable": 15}
