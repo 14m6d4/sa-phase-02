@@ -4,10 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.fail;
 
 import java.nio.charset.StandardCharsets;
-import java.sql.Connection;
-import java.sql.DriverManager;
-import java.sql.SQLException;
-import java.sql.Statement;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -39,8 +35,6 @@ import org.springframework.kafka.core.ConsumerFactory;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.testcontainers.kafka.KafkaContainer;
-import org.testcontainers.postgresql.PostgreSQLContainer;
-import org.testcontainers.utility.DockerImageName;
 
 import com.example.ticket.catalogue.domain.CatalogueReader;
 import com.example.ticket.catalogue.domain.OrderProjection;
@@ -49,7 +43,7 @@ import com.example.ticket.events.EventSnapshot;
 import com.example.ticket.events.OrderStateChanged;
 
 @SpringBootTest(properties = { "management.server.port=0", "management.tracing.export.otlp.enabled=false" })
-@Import(CatalogueListenerTest.FailureConfiguration.class)
+@Import({ CatalogueListenerTest.FailureConfiguration.class, TestcontainersConfiguration.class })
 class CatalogueListenerTest {
 
 	private static final String TOPIC = "catalogue-listener-" + UUID.randomUUID();
@@ -66,24 +60,9 @@ class CatalogueListenerTest {
 
 	private static final AtomicInteger FAILURES = new AtomicInteger();
 
-	private static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer(
-			DockerImageName.parse("postgres:18"));
-
-	private static final KafkaContainer KAFKA = new KafkaContainer(DockerImageName.parse("apache/kafka:4.2.2"))
-		.withEnv("KAFKA_MESSAGE_MAX_BYTES", "16777216")
-		.withStartupTimeout(Duration.ofMinutes(2));
+	private static final KafkaContainer KAFKA = TestcontainersConfiguration.KAFKA;
 
 	static {
-		POSTGRES.start();
-		try (Connection admin = DriverManager.getConnection(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(),
-				POSTGRES.getPassword()); Statement statement = admin.createStatement()) {
-			statement.execute("CREATE ROLE catalogue LOGIN PASSWORD 'catalogue'");
-			statement.execute("CREATE SCHEMA catalogue AUTHORIZATION catalogue");
-		}
-		catch (SQLException e) {
-			throw new IllegalStateException(e);
-		}
-		KAFKA.start();
 		try (Admin admin = admin()) {
 			admin.createTopics(List.of(
 					new NewTopic(TOPIC, PARTITIONS, (short) 1).configs(Map.of("max.message.bytes", "16777216"))))
@@ -106,10 +85,6 @@ class CatalogueListenerTest {
 
 	@DynamicPropertySource
 	static void properties(DynamicPropertyRegistry registry) {
-		registry.add("spring.datasource.url", POSTGRES::getJdbcUrl);
-		registry.add("spring.datasource.username", () -> "catalogue");
-		registry.add("spring.datasource.password", () -> "catalogue");
-		registry.add("spring.kafka.bootstrap-servers", KAFKA::getBootstrapServers);
 		registry.add("catalogue.kafka.topic", () -> TOPIC);
 		registry.add("spring.kafka.consumer.group-id", () -> GROUP);
 		registry.add("spring.kafka.listener.concurrency", () -> Integer.toString(PARTITIONS));

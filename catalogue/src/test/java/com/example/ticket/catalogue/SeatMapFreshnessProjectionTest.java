@@ -6,8 +6,6 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
-import java.sql.DriverManager;
-import java.sql.SQLException;
 import java.time.Instant;
 import java.util.List;
 
@@ -17,11 +15,8 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.simple.JdbcClient;
-import org.springframework.test.context.DynamicPropertyRegistry;
-import org.springframework.test.context.DynamicPropertySource;
-import org.testcontainers.postgresql.PostgreSQLContainer;
-import org.testcontainers.utility.DockerImageName;
 
 import com.example.ticket.catalogue.domain.EventDefinition;
 import com.example.ticket.catalogue.domain.EventDefinition.Seat;
@@ -33,31 +28,9 @@ import com.example.ticket.catalogue.domain.OrderProjection;
 
 class SeatMapFreshnessProjectionTest {
 
-	private static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer(
-			DockerImageName.parse("postgres:18"));
-
 	private static final HttpClient HTTP = HttpClient.newHttpClient();
 
 	private static final Instant START = Instant.parse("2099-01-01T19:00:00Z");
-
-	static {
-		POSTGRES.start();
-		try (var admin = DriverManager.getConnection(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(),
-				POSTGRES.getPassword()); var statement = admin.createStatement()) {
-			statement.execute("CREATE ROLE catalogue LOGIN PASSWORD 'catalogue'");
-			statement.execute("CREATE SCHEMA catalogue AUTHORIZATION catalogue");
-		}
-		catch (SQLException e) {
-			throw new IllegalStateException(e);
-		}
-	}
-
-	@DynamicPropertySource
-	static void database(DynamicPropertyRegistry registry) {
-		registry.add("spring.datasource.url", POSTGRES::getJdbcUrl);
-		registry.add("spring.datasource.username", () -> "catalogue");
-		registry.add("spring.datasource.password", () -> "catalogue");
-	}
 
 	private static EventDefinition definition(long eventId, long version, List<Zone> zones) {
 		int seats = zones.stream().mapToInt(z -> z.seats().size()).sum();
@@ -74,6 +47,7 @@ class SeatMapFreshnessProjectionTest {
 	@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
 			properties = { "management.server.port=0", "management.tracing.export.otlp.enabled=false",
 					"spring.kafka.listener.auto-startup=false" })
+	@Import(TestcontainersConfiguration.class)
 	class DisabledByDefault {
 
 		@LocalServerPort
@@ -111,6 +85,7 @@ class SeatMapFreshnessProjectionTest {
 	@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
 			properties = { "catalogue.freshness.enabled=true", "management.server.port=0",
 					"management.tracing.export.otlp.enabled=false", "spring.kafka.listener.auto-startup=false" })
+	@Import(TestcontainersConfiguration.class)
 	class Enabled {
 
 		@LocalServerPort

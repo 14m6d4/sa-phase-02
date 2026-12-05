@@ -3,24 +3,17 @@ package com.example.ticket.catalogue;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import java.sql.Connection;
-import java.sql.DriverManager;
 import java.sql.ResultSet;
 import java.sql.SQLException;
-import java.sql.Statement;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.List;
 
-import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
-import org.springframework.jdbc.datasource.DriverManagerDataSource;
-import org.testcontainers.postgresql.PostgreSQLContainer;
-import org.testcontainers.utility.DockerImageName;
 
 import com.example.ticket.catalogue.adapter.persistence.JdbcCatalogue;
 import com.example.ticket.catalogue.adapter.persistence.JdbcOrderProjection;
@@ -32,40 +25,14 @@ import com.example.ticket.catalogue.domain.SeatStatus;
 
 class EventProjectionTest {
 
-	private static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer(
-			DockerImageName.parse("postgres:18"));
+	private static final JdbcClient jdbc = TestcontainersConfiguration.JDBC;
 
-	private static final JdbcClient jdbc;
+	private static final DataSourceTransactionManager TRANSACTIONS = new DataSourceTransactionManager(
+			TestcontainersConfiguration.DATA_SOURCE);
 
-	private static final JdbcCatalogue catalogue;
+	private static final JdbcCatalogue catalogue = new JdbcCatalogue(jdbc, TRANSACTIONS);
 
-	private static final OrderProjection orders;
-
-	static {
-		POSTGRES.start();
-		try (Connection admin = DriverManager.getConnection(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(),
-				POSTGRES.getPassword()); Statement statement = admin.createStatement()) {
-			statement.execute("CREATE ROLE catalogue LOGIN PASSWORD 'catalogue'");
-			statement.execute("CREATE SCHEMA catalogue AUTHORIZATION catalogue");
-		}
-		catch (SQLException e) {
-			throw new IllegalStateException(e);
-		}
-		String url = POSTGRES.getJdbcUrl();
-		var dataSource = new DriverManagerDataSource(
-				url + (url.contains("?") ? "&" : "?") + "currentSchema=catalogue", "catalogue", "catalogue");
-		Flyway.configure()
-			.dataSource(dataSource)
-			.schemas("catalogue")
-			.defaultSchema("catalogue")
-			.locations("classpath:db/migration")
-			.load()
-			.migrate();
-		jdbc = JdbcClient.create(dataSource);
-		var transactions = new DataSourceTransactionManager(dataSource);
-		catalogue = new JdbcCatalogue(jdbc, transactions);
-		orders = new JdbcOrderProjection(jdbc, transactions);
-	}
+	private static final OrderProjection orders = new JdbcOrderProjection(jdbc, TRANSACTIONS);
 
 	@BeforeEach
 	void clear() {
