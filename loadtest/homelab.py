@@ -473,8 +473,9 @@ def clock_ratio(sut):
 
 
 def io_stalled(sut):
-    """The share of the last 10 s, in %, in which every task on sut waited for the disk (PSI's full avg10)."""
-    return float(sut.sh("grep ^full /proc/pressure/io").split()[1].removeprefix("avg10="))
+    """The share of the last minute, in %, in which every task on sut waited for the disk (PSI's full avg60).
+    The idle stack's own small writes keep it near 5% on the homelab's disks; the build's leave it above 20%."""
+    return float(sut.sh("grep ^full /proc/pressure/io").split()[2].removeprefix("avg60="))
 
 
 def up_phase2(sut, sales):
@@ -498,7 +499,7 @@ def start(sut, sales):
     else:
         # The build's image writes are still reaching the host's spinning disks, where one statement can stall
         # past sales' 3-second socket timeout; seed once they have.
-        wait_until("sut's disk is quiet", lambda: io_stalled(sut) < 1.0, 600, pause=5)
+        wait_until("sut's disk is quiet", lambda: io_stalled(sut) < 10.0, 600, pause=5)
         seed_v2.seed(sut.base_url, sut.psql, log=log)
         sut.login()  # from now on responds() asks sales
     # So that autovacuum's first pass over the bulk load does not land in the middle of a measured step.

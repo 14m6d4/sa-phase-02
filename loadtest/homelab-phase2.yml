@@ -33,6 +33,10 @@ services:
   kafka:
     image: apache/kafka:4.2.2@sha256:1213eb3943d551e5ed1fca7a4e109001cee35770b66a02a0c37a8964efe09b69
     cpuset: ${KAFKA_CPUS:-3}
+    # docker-compose.yml's check starts a Kafka CLI, a JVM, every 5 s: up to a core of the CPU that catalogue
+    # shares. The bench checks only that the broker accepts connections; its clients retry until it is ready.
+    healthcheck:
+      test: !override ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/9092"]
   postgres:
     image: postgres:18@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328
     cpuset: ${POSTGRES_CPUS:-9-12}
