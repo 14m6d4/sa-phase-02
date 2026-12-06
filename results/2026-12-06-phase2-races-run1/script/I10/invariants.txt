@@ -1,0 +1,22 @@
+SQL invariants: ok
+SET
+SELECT 371
+SELECT 1
+SELECT 12
+                     name                      | violations 
+-----------------------------------------------+------------
+ events checked                                |          1
+ seat sold twice                               |          0
+ paid order without a ticket per seat          |          0
+ ticket seat not owned by its order            |          0
+ seat kept by an unpaid order                  |          0
+ several pending orders of one customer        |          0
+ seat cap exceeded                             |          0
+ pending order past grace                      |          0
+ charge of an unpaid order not voided          |          0
+ provider charge of an unpaid order not voided |          0
+ paid order not captured by the provider       |          0
+ pending order in a cancelled event            |          0
+(12 rows)
+
+DO

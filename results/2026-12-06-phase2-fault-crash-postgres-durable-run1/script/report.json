@@ -1,0 +1,27 @@
+{
+  "fault": "crash-postgres",
+  "fault_seconds": 4.477,
+  "requests_in_fault": 73,
+  "failed_in_fault": 66,
+  "failed_share_in_fault": 0.9041,
+  "failure_ms_p95": 515.191062,
+  "failure_ms_max": 658.79846,
+  "statuses_in_fault": {
+    "200": 2,
+    "201": 5,
+    "500": 2,
+    "503": 64
+  },
+  "p95_ms_before": 353.074799,
+  "recovery_from": "end",
+  "recovery_s": null,
+  "targets": {
+    "recovery_s": 10,
+    "failure_ms_p95": 1000
+  },
+  "checks": {
+    "recovered within target": false,
+    "failures fast": true
+  },
+  "verdict": "missed"
+}

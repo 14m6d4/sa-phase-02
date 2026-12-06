@@ -1,0 +1,125 @@
+calls,total_ms,mean_ms,query
+606,980,1.616,"SELECT s.zone_id, s.seat_id, s.row_index, s.seat_number,
+       CASE WHEN sp.state = 'SOLD' THEN 'SOLD'
+            WHEN sp.state = 'PENDING'
+                 AND (sp.claimed_until IS NULL OR sp.claimed_until > statement_timestamp())
+                THEN 'HELD'
+            ELSE 'AVAILABLE'
+       END AS status
+FROM event_seat s
+LEFT JOIN seat_projection sp ON sp.event_id = s.event_id AND sp.seat_id = s.seat_id
+WHERE s.event_id = $1
+ORDER BY s.zone_id, s.row_index, s.seat_number, s.seat_id"
+56,71,1.268,SELECT pg_database_size($1)
+5276,65,0.012,"SELECT event_id FROM outbox
+WHERE published_at IS NULL
+GROUP BY event_id
+ORDER BY min(id)
+LIMIT $1"
+14,24,1.681,"SELECT name, setting, COALESCE(unit, $1), short_desc, vartype FROM pg_settings WHERE vartype IN ($2 /*, ... */) AND name != $3"
+606,19,0.032,"SELECT z.zone_id, z.name, z.price
+FROM event_definition e
+LEFT JOIN event_zone z ON z.event_id = e.event_id
+WHERE e.event_id = $1
+ORDER BY z.zone_id"
+51,10,0.201,"SELECT e.event_id, e.name, e.description, e.category, e.venue, e.city, e.starts_at, e.ends_at, e.status,
+e.max_seats_per_user, e.hold_duration_minutes, e.total_seats, e.gated
+ FROM event_definition e WHERE (CAST($1 AS text) IS NULL OR strpos(lower(e.name), lower(CAST($2 AS text))) > 0)
+  AND (CAST($3 AS text) IS NULL OR lower(e.city) = lower(CAST($4 AS text)))
+  AND (CAST($5 AS timestamptz) IS NULL OR e.starts_at > CAST($6 AS timestamptz))
+  AND (CAST($7 AS timestamptz) IS NULL OR e.starts_at < CAST($8 AS timestamptz))
+ ORDER BY e.starts_at, e.event_id LIMIT $9 OFFSET $10"
+51,7,0.145,"SELECT count(*) FROM event_definition e WHERE (CAST($1 AS text) IS NULL OR strpos(lower(e.name), lower(CAST($2 AS text))) > 0)
+  AND (CAST($3 AS text) IS NULL OR lower(e.city) = lower(CAST($4 AS text)))
+  AND (CAST($5 AS timestamptz) IS NULL OR e.starts_at > CAST($6 AS timestamptz))
+  AND (CAST($7 AS timestamptz) IS NULL OR e.starts_at < CAST($8 AS timestamptz))"
+14,5,0.341,"SELECT 
+		  pg_database.datname as datname,
+		  tmp.mode as mode,
+		  COALESCE(count, $1) as count 
+		FROM 
+		  (
+		    VALUES 
+		      ($2), 
+		      ($3), 
+		      ($4), 
+		      ($5), 
+		      ($6), 
+		      ($7), 
+		      ($8), 
+		      ($9), 
+		      ($10)
+		  ) AS tmp(mode)
+		  CROSS JOIN pg_database 
+		  LEFT JOIN (
+		    SELECT 
+		      database, 
+		      lower(mode) AS mode, 
+		      count(*) AS count 
+		    FROM 
+		      pg_locks 
+		    WHERE 
+		      database IS NOT NULL 
+		    GROUP BY 
+		      database, 
+		      lower(mode)
+		  ) AS tmp2 ON tmp.mode = tmp2.mode 
+		  and pg_database.oid = tmp2.database 
+		ORDER BY 
+		  1"
+272,5,0.017,"WITH ended AS (
+    UPDATE orders SET status = $1
+    WHERE status = 'PENDING' AND id IN (SELECT o.id FROM orders o JOIN events e ON e.id = o.event_id
+       WHERE o.status = 'PENDING' AND e.status = 'CANCELLED'
+       LIMIT 500 FOR UPDATE OF o SKIP LOCKED)
+    RETURNING id, event_id, customer_id),
+freed AS (
+    UPDATE seats SET order_id = NULL, claimed_until = NULL
+    WHERE order_id IN (SELECT id FROM ended)
+    RETURNING id, old.order_id AS order_id)
+SELECT e.id, e.event_id, e.customer_id, now() AS at,
+       coalesce(array_agg(f.id ORDER BY f.id) FILTER (WHERE f.id IS NOT NULL), '{}') AS seat_ids
+FROM ended e LEFT JOIN freed f ON f.order_id = e.id GROUP BY e.id, e.event_id, e.customer_id"
+6091,5,0.001,BEGIN
+14,4,0.280,"SELECT
+			COUNT(*) AS segments,
+			SUM(size) AS size
+		FROM pg_ls_waldir()
+		WHERE name ~ $1"
+271,4,0.013,"UPDATE payments SET voiding_until = now() + interval '2 minutes' WHERE order_id IN (
+    SELECT p.order_id FROM payments p JOIN orders o ON o.id = p.order_id
+    WHERE p.status IN ('STARTED', 'CAPTURED') AND o.status <> 'PAID'
+      AND o.expires_at + make_interval(secs => $1) <= now()
+      AND (p.voiding_until IS NULL OR p.voiding_until < now())
+    ORDER BY p.order_id LIMIT 100 FOR UPDATE OF p, o SKIP LOCKED)
+RETURNING order_id"
+272,3,0.013,"WITH ended AS (
+    UPDATE orders SET status = $1
+    WHERE status = 'PENDING' AND id IN (SELECT id FROM orders WHERE status = 'PENDING' AND expires_at + make_interval(secs => $2) <= now() ORDER BY expires_at LIMIT 500 FOR UPDATE SKIP LOCKED)
+    RETURNING id, event_id, customer_id),
+freed AS (
+    UPDATE seats SET order_id = NULL, claimed_until = NULL
+    WHERE order_id IN (SELECT id FROM ended)
+    RETURNING id, old.order_id AS order_id)
+SELECT e.id, e.event_id, e.customer_id, now() AS at,
+       coalesce(array_agg(f.id ORDER BY f.id) FILTER (WHERE f.id IS NOT NULL), '{}') AS seat_ids
+FROM ended e LEFT JOIN freed f ON f.order_id = e.id GROUP BY e.id, e.event_id, e.customer_id"
+657,3,0.005,BEGIN READ ONLY
+657,3,0.005,SET SESSION CHARACTERISTICS AS TRANSACTION ISOLATION LEVEL REPEATABLE READ
+657,3,0.004,SET SESSION CHARACTERISTICS AS TRANSACTION ISOLATION LEVEL READ COMMITTED
+657,2,0.004,SHOW TRANSACTION ISOLATION LEVEL
+118,2,0.014,SELECT count(*) FROM outbox WHERE published_at IS NULL
+14,0,0.020,"SELECT
+		slot_name,
+		slot_type,
+		CASE WHEN pg_is_in_recovery() THEN
+		    pg_last_wal_receive_lsn() - $1
+		ELSE
+		    pg_current_wal_lsn() - $2
+		END AS current_wal_lsn,
+		COALESCE(confirmed_flush_lsn, $3) - $4 AS confirmed_flush_lsn,
+		active,
+		safe_wal_size,
+		wal_status
+	FROM pg_replication_slots"
+14,0,0.015,"SELECT pg_roles.rolname, pg_roles.rolconnlimit FROM pg_roles"

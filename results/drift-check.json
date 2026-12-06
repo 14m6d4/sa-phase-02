@@ -1,0 +1,18 @@
+{
+  "run": "2026-12-06-baseline-book-run1",
+  "against": [
+    "2026-12-01-baseline-book-run1",
+    "2026-12-01-baseline-book-run2"
+  ],
+  "ceiling": 300,
+  "earlier": [
+    300,
+    300
+  ],
+  "spread": 0.0,
+  "drifted": false,
+  "changed": [
+    "harness",
+    "host"
+  ]
+}

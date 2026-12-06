@@ -1,0 +1,37 @@
+
+         /\      Grafana   /‾‾/  
+    /\  /  \     |\  __   /  /   
+   /  \/    \    | |/ /  /   ‾‾\ 
+  /          \   |   (  |  (‾)  |
+ / __________ \  |_|\_\  \_____/ 
+
+
+     execution: local
+        script: /home/ubuntu/bench/checkout/loadtest/k6/race.js
+        output: -
+
+     scenarios: (100.00%) 1 scenario, 1 max VUs, 30m30s max duration (incl. graceful stop):
+              * I4: 100 iterations for each of 1 VUs (maxDuration: 30m0s, gracefulStop: 30s)
+
+
+running (00m01.0s), 1/1 VUs, 63 complete and 0 interrupted iterations
+I4     [  63% ] 1 VUs  00m01.0s/30m0s  063/100 iters, 100 per VU
+     data_received..................: 884 kB 590 kB/s
+     data_sent......................: 1.7 MB 1.1 MB/s
+     http_req_blocked...............: avg=29.89µs  min=1.8µs   med=2.41µs  max=7.55ms  p(95)=5.99µs   p(99)=183.11µs
+     http_req_connecting............: avg=24.24µs  min=0s      med=0s      max=7.49ms  p(95)=0s       p(99)=1.76µs  
+     http_req_duration..............: avg=9.7ms    min=2.67ms  med=9.44ms  max=24.2ms  p(95)=14ms     p(99)=18.96ms 
+       { expected_response:true }...: avg=9.7ms    min=2.67ms  med=9.44ms  max=24.2ms  p(95)=14ms     p(99)=18.96ms 
+     http_req_failed................: 0.00%  ✓ 0           ✗ 2000
+     http_req_receiving.............: avg=213.81µs min=18.57µs med=164.8µs max=6.13ms  p(95)=508.55µs p(99)=1.41ms  
+     http_req_sending...............: avg=41.69µs  min=6.46µs  med=8.51µs  max=6.2ms   p(95)=113.55µs p(99)=990.48µs
+     http_req_tls_handshaking.......: avg=0s       min=0s      med=0s      max=0s      p(95)=0s       p(99)=0s      
+     http_req_waiting...............: avg=9.44ms   min=2.49ms  med=9.19ms  max=22.66ms p(95)=13.67ms  p(99)=18ms    
+     http_reqs......................: 2000   1335.844769/s
+     iteration_duration.............: avg=14.89ms  min=12.46ms med=13.95ms max=33.1ms  p(95)=19.64ms  p(99)=32.26ms 
+     iterations.....................: 100    66.792238/s
+     race_rounds....................: 100    66.792238/s
+     vus............................: 1      min=1         max=1 
+     vus_max........................: 1      min=1         max=1 
+running (00m01.5s), 0/1 VUs, 100 complete and 0 interrupted iterations
+I4   ✓ [ 100% ] 1 VUs  00m01.5s/30m0s  100/100 iters, 100 per VU

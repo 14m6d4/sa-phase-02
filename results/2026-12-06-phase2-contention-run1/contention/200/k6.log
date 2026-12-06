@@ -1,0 +1,24 @@
+     ✓ claim won or 409
+
+     checks.........................: 100.00% ✓ 12001      ✗ 0    
+     data_received..................: 5.4 MB  90 kB/s
+     data_sent......................: 10 MB   167 kB/s
+     holds_won......................: 10      0.166605/s
+     http_req_blocked...............: avg=15.87µs min=3.7µs   med=4.92µs  max=9.88ms   p(90)=7.29µs   p(95)=17.19µs  p(99)=468.62µs
+     http_req_connecting............: avg=8.64µs  min=0s      med=0s      max=9.81ms   p(90)=0s       p(95)=0s       p(99)=387.32µs
+     http_req_duration..............: avg=4.02ms  min=2.48ms  med=3.55ms  max=243.26ms p(90)=4.02ms   p(95)=4.86ms   p(99)=7.73ms  
+       { expected_response:true }...: avg=4.02ms  min=2.48ms  med=3.55ms  max=243.26ms p(90)=4.02ms   p(95)=4.86ms   p(99)=7.73ms  
+     ✓ { phase:load }...............: avg=4.02ms  min=2.48ms  med=3.55ms  max=243.26ms p(90)=4.02ms   p(95)=4.85ms   p(99)=7.73ms  
+     http_req_failed................: 0.00%   ✓ 0          ✗ 12003
+     ✓ { phase:load }...............: 0.00%   ✓ 0          ✗ 12001
+     http_req_receiving.............: avg=79.2µs  min=33.52µs med=68.73µs max=4.58ms   p(90)=105.51µs p(95)=121.12µs p(99)=187.22µs
+     http_req_sending...............: avg=39.83µs min=12.86µs med=40.35µs max=501.98µs p(90)=56.65µs  p(95)=67.54µs  p(99)=83.88µs 
+     http_req_tls_handshaking.......: avg=0s      min=0s      med=0s      max=0s       p(90)=0s       p(95)=0s       p(99)=0s      
+     http_req_waiting...............: avg=3.9ms   min=2.39ms  med=3.44ms  max=242.65ms p(90)=3.9ms    p(95)=4.7ms    p(99)=7.58ms  
+     http_reqs......................: 12003   199.975495/s
+     ✓ { phase:load }...............: 12001   199.942174/s
+     iteration_duration.............: avg=4.26ms  min=2.69ms  med=3.79ms  max=243.46ms p(90)=4.31ms   p(95)=5.16ms   p(99)=8.09ms  
+     iterations.....................: 12001   199.942174/s
+     seat_conflicts.................: 11991   199.775569/s
+     vus............................: 1       min=0        max=2  
+     vus_max........................: 200     min=200      max=200

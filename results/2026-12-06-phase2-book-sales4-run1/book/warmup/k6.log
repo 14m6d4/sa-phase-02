@@ -1,0 +1,26 @@
+     ✗ seat claimed
+      ↳  39% — ✓ 593 / ✗ 908
+     ✓ order is 201 PENDING
+     ✗ pay is 200 PAID
+      ↳  91% — ✓ 543 / ✗ 50
+
+     checks.........................: 64.34% ✓ 1729      ✗ 958 
+     data_received..................: 28 MB  698 kB/s
+     data_sent......................: 1.8 MB 47 kB/s
+     http_req_blocked...............: avg=18.46µs  min=2.82µs  med=5µs     max=916.1µs  p(90)=13.07µs  p(95)=21.47µs  p(99)=627.1µs 
+     http_req_connecting............: avg=10.47µs  min=0s      med=0s      max=746.64µs p(90)=0s       p(95)=0s       p(99)=533.08µs
+     http_req_duration..............: avg=43.5ms   min=4.87ms  med=14.61ms max=803.28ms p(90)=118.12ms p(95)=122.53ms p(99)=366.91ms
+       { expected_response:true }...: avg=61.66ms  min=7.13ms  med=33.71ms max=803.28ms p(90)=120.55ms p(95)=126.9ms  p(99)=441.33ms
+     ✓ { phase:load }...............: avg=45.44ms  min=4.87ms  med=8.7ms   max=803.28ms p(90)=119.87ms p(95)=124.23ms p(99)=420.95ms
+     http_req_failed................: 34.23% ✓ 1008      ✗ 1936
+     ✓ { phase:load }...............: 45.74% ✓ 958       ✗ 1136
+     http_req_receiving.............: avg=179.78µs min=25.82µs med=98.62µs max=6.67ms   p(90)=240.1µs  p(95)=351.01µs p(99)=2.89ms  
+     http_req_sending...............: avg=33.07µs  min=7.26µs  med=28.7µs  max=367.86µs p(90)=57.05µs  p(95)=67.82µs  p(99)=92.85µs 
+     http_req_tls_handshaking.......: avg=0s       min=0s      med=0s      max=0s       p(90)=0s       p(95)=0s       p(99)=0s      
+     http_req_waiting...............: avg=43.28ms  min=4.74ms  med=14.39ms max=803.17ms p(90)=118.01ms p(95)=122.42ms p(99)=366.79ms
+     http_reqs......................: 2944   74.843265/s
+     ✓ { phase:load }...............: 2094   53.234306/s
+     iteration_duration.............: avg=64.61ms  min=5.11ms  med=8.05ms  max=860.68ms p(90)=132.07ms p(95)=139.37ms p(99)=577.75ms
+     iterations.....................: 1501   38.158879/s
+     vus............................: 8      min=0       max=32
+     vus_max........................: 50     min=50      max=50

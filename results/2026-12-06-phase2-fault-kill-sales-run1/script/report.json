@@ -1,0 +1,27 @@
+{
+  "fault": "kill-sales",
+  "fault_seconds": 28.095,
+  "requests_in_fault": 7973,
+  "failed_in_fault": 455,
+  "failed_share_in_fault": 0.0571,
+  "failure_ms_p95": 797.703199,
+  "failure_ms_max": 994.110811,
+  "statuses_in_fault": {
+    "200": 3759,
+    "201": 3759,
+    "502": 10,
+    "503": 445
+  },
+  "p95_ms_before": 220.977403,
+  "recovery_from": "start",
+  "recovery_s": 6,
+  "targets": {
+    "recovery_s": 10,
+    "failed_share_in_fault": 0.01
+  },
+  "checks": {
+    "recovered within target": true,
+    "failed share within target": false
+  },
+  "verdict": "missed"
+}

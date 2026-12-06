@@ -1,0 +1,12 @@
+rate: 300 arrivals/s
+SET
+            measure             | value 
+--------------------------------+-------
+ Pending Orders still unexpired |     0
+ stale PENDING orders           |     0
+ orders PAID                    |  5000
+ seats                          |  5000
+ seats sold                     |  5000
+ seats unsold                   |     0
+(6 rows)
+

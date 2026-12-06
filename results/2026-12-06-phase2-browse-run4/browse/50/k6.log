@@ -1,0 +1,24 @@
+     ✓ event list is 200
+     ✓ seat map is complete
+
+     checks.........................: 100.00% ✓ 5974      ✗ 0   
+     data_received..................: 201 MB  3.4 MB/s
+     data_sent......................: 593 kB  9.9 kB/s
+     dropped_iterations.............: 14      0.233046/s
+     http_req_blocked...............: avg=14.13µs  min=2.83µs  med=4.75µs   max=6.12ms   p(90)=8.66µs   p(95)=20.28µs  p(99)=500.54µs
+     http_req_connecting............: avg=7.11µs   min=0s      med=0s       max=6.03ms   p(90)=0s       p(95)=0s       p(99)=425.1µs 
+     http_req_duration..............: avg=14.05ms  min=381.1µs med=1ms      max=1.54s    p(90)=6.32ms   p(95)=12.68ms  p(99)=406.86ms
+       { expected_response:true }...: avg=14.05ms  min=381.1µs med=1ms      max=1.54s    p(90)=6.32ms   p(95)=12.68ms  p(99)=406.86ms
+     ✓ { phase:load }...............: avg=14.03ms  min=381.1µs med=1ms      max=1.54s    p(90)=6.24ms   p(95)=11.56ms  p(99)=415.31ms
+     http_req_failed................: 0.00%   ✓ 0         ✗ 5994
+     ✓ { phase:load }...............: 0.00%   ✓ 0         ✗ 5974
+     http_req_receiving.............: avg=315.47µs min=24.88µs med=265.45µs max=8.65ms   p(90)=594.95µs p(95)=651.01µs p(99)=955.08µs
+     http_req_sending...............: avg=25.83µs  min=7.39µs  med=24.82µs  max=174.83µs p(90)=40.86µs  p(95)=51.42µs  p(99)=70.43µs 
+     http_req_tls_handshaking.......: avg=0s       min=0s      med=0s       max=0s       p(90)=0s       p(95)=0s       p(99)=0s      
+     http_req_waiting...............: avg=13.7ms   min=293.5µs med=712.95µs max=1.54s    p(90)=5.75ms   p(95)=11.6ms   p(99)=406.79ms
+     http_reqs......................: 5994    99.776803/s
+     ✓ { phase:load }...............: 5974    99.44388/s
+     iteration_duration.............: avg=31.59ms  min=4.27ms  med=5.45ms   max=1.79s    p(90)=14.43ms  p(95)=43.4ms   p(99)=966.83ms
+     iterations.....................: 2987    49.72194/s
+     vus............................: 0       min=0       max=63
+     vus_max........................: 64      min=50      max=64

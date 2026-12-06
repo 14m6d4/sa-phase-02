@@ -1,0 +1,55 @@
+fault crash-postgres: on
+ Container bench-postgres-1 Killing 
+ Container bench-postgres-1 Killed 
+ Container bench-postgres-1 Starting 
+ Container bench-postgres-1 Started 
+fault crash-postgres: off after 6.4 s
+{
+  "fault": "crash-postgres",
+  "fault_seconds": 6.427,
+  "requests_in_fault": 104,
+  "failed_in_fault": 93,
+  "failed_share_in_fault": 0.8942,
+  "failure_ms_p95": 516.747932,
+  "failure_ms_max": 853.046067,
+  "statuses_in_fault": {
+    "200": 5,
+    "201": 6,
+    "500": 2,
+    "503": 91
+  },
+  "p95_ms_before": 376.598964,
+  "recovery_from": "end",
+  "recovery_s": null,
+  "targets": {
+    "recovery_s": 10,
+    "failure_ms_p95": 1000
+  },
+  "checks": {
+    "recovered within target": false,
+    "failures fast": true
+  },
+  "verdict": "missed"
+}
+settling 150s before the invariants
+SET
+SELECT 0
+SELECT 1
+SELECT 12
+                     name                      | violations 
+-----------------------------------------------+------------
+ events checked                                |          1
+ seat sold twice                               |          0
+ paid order without a ticket per seat          |          0
+ ticket seat not owned by its order            |          0
+ seat kept by an unpaid order                  |          0
+ several pending orders of one customer        |          0
+ seat cap exceeded                             |          0
+ pending order past grace                      |          0
+ charge of an unpaid order not voided          |          0
+ provider charge of an unpaid order not voided |          0
+ paid order not captured by the provider       |          0
+ pending order in a cancelled event            |          0
+(12 rows)
+
+DO

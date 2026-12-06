@@ -1,0 +1,403 @@
+
+         /\      Grafana   /‾‾/  
+    /\  /  \     |\  __   /  /   
+   /  \/    \    | |/ /  /   ‾‾\ 
+  /          \   |   (  |  (‾)  |
+ / __________ \  |_|\_\  \_____/ 
+
+
+     execution: local
+        script: /home/ubuntu/bench/checkout/loadtest/k6/race.js
+        output: -
+
+     scenarios: (100.00%) 1 scenario, 1 max VUs, 30m30s max duration (incl. graceful stop):
+              * I12: 100 iterations for each of 1 VUs (maxDuration: 30m0s, gracefulStop: 30s)
+
+
+running (00m01.0s), 1/1 VUs, 0 complete and 0 interrupted iterations
+I12    [   0% ] 1 VUs  00m01.0s/30m0s  000/100 iters, 100 per VU
+
+running (00m02.0s), 1/1 VUs, 1 complete and 0 interrupted iterations
+I12    [   1% ] 1 VUs  00m02.0s/30m0s  001/100 iters, 100 per VU
+
+running (00m03.0s), 1/1 VUs, 2 complete and 0 interrupted iterations
+I12    [   2% ] 1 VUs  00m03.0s/30m0s  002/100 iters, 100 per VU
+
+running (00m04.0s), 1/1 VUs, 3 complete and 0 interrupted iterations
+I12    [   3% ] 1 VUs  00m04.0s/30m0s  003/100 iters, 100 per VU
+
+running (00m05.0s), 1/1 VUs, 4 complete and 0 interrupted iterations
+I12    [   4% ] 1 VUs  00m05.0s/30m0s  004/100 iters, 100 per VU
+
+running (00m06.0s), 1/1 VUs, 4 complete and 0 interrupted iterations
+I12    [   4% ] 1 VUs  00m06.0s/30m0s  004/100 iters, 100 per VU
+
+running (00m07.0s), 1/1 VUs, 5 complete and 0 interrupted iterations
+I12    [   5% ] 1 VUs  00m07.0s/30m0s  005/100 iters, 100 per VU
+
+running (00m08.0s), 1/1 VUs, 6 complete and 0 interrupted iterations
+I12    [   6% ] 1 VUs  00m08.0s/30m0s  006/100 iters, 100 per VU
+
+running (00m09.0s), 1/1 VUs, 7 complete and 0 interrupted iterations
+I12    [   7% ] 1 VUs  00m09.0s/30m0s  007/100 iters, 100 per VU
+
+running (00m10.0s), 1/1 VUs, 8 complete and 0 interrupted iterations
+I12    [   8% ] 1 VUs  00m10.0s/30m0s  008/100 iters, 100 per VU
+
+running (00m11.0s), 1/1 VUs, 8 complete and 0 interrupted iterations
+I12    [   8% ] 1 VUs  00m11.0s/30m0s  008/100 iters, 100 per VU
+
+running (00m12.0s), 1/1 VUs, 9 complete and 0 interrupted iterations
+I12    [   9% ] 1 VUs  00m12.0s/30m0s  009/100 iters, 100 per VU
+
+running (00m13.0s), 1/1 VUs, 10 complete and 0 interrupted iterations
+I12    [  10% ] 1 VUs  00m13.0s/30m0s  010/100 iters, 100 per VU
+
+running (00m14.0s), 1/1 VUs, 11 complete and 0 interrupted iterations
+I12    [  11% ] 1 VUs  00m14.0s/30m0s  011/100 iters, 100 per VU
+
+running (00m15.0s), 1/1 VUs, 12 complete and 0 interrupted iterations
+I12    [  12% ] 1 VUs  00m15.0s/30m0s  012/100 iters, 100 per VU
+
+running (00m16.0s), 1/1 VUs, 12 complete and 0 interrupted iterations
+I12    [  12% ] 1 VUs  00m16.0s/30m0s  012/100 iters, 100 per VU
+
+running (00m17.0s), 1/1 VUs, 13 complete and 0 interrupted iterations
+I12    [  13% ] 1 VUs  00m17.0s/30m0s  013/100 iters, 100 per VU
+
+running (00m18.0s), 1/1 VUs, 14 complete and 0 interrupted iterations
+I12    [  14% ] 1 VUs  00m18.0s/30m0s  014/100 iters, 100 per VU
+
+running (00m19.0s), 1/1 VUs, 15 complete and 0 interrupted iterations
+I12    [  15% ] 1 VUs  00m19.0s/30m0s  015/100 iters, 100 per VU
+
+running (00m20.0s), 1/1 VUs, 16 complete and 0 interrupted iterations
+I12    [  16% ] 1 VUs  00m20.0s/30m0s  016/100 iters, 100 per VU
+
+running (00m21.0s), 1/1 VUs, 17 complete and 0 interrupted iterations
+I12    [  17% ] 1 VUs  00m21.0s/30m0s  017/100 iters, 100 per VU
+
+running (00m22.0s), 1/1 VUs, 17 complete and 0 interrupted iterations
+I12    [  17% ] 1 VUs  00m22.0s/30m0s  017/100 iters, 100 per VU
+
+running (00m23.0s), 1/1 VUs, 18 complete and 0 interrupted iterations
+I12    [  18% ] 1 VUs  00m23.0s/30m0s  018/100 iters, 100 per VU
+
+running (00m24.0s), 1/1 VUs, 19 complete and 0 interrupted iterations
+I12    [  19% ] 1 VUs  00m24.0s/30m0s  019/100 iters, 100 per VU
+
+running (00m25.0s), 1/1 VUs, 20 complete and 0 interrupted iterations
+I12    [  20% ] 1 VUs  00m25.0s/30m0s  020/100 iters, 100 per VU
+
+running (00m26.0s), 1/1 VUs, 21 complete and 0 interrupted iterations
+I12    [  21% ] 1 VUs  00m26.0s/30m0s  021/100 iters, 100 per VU
+
+running (00m27.0s), 1/1 VUs, 21 complete and 0 interrupted iterations
+I12    [  21% ] 1 VUs  00m27.0s/30m0s  021/100 iters, 100 per VU
+
+running (00m28.0s), 1/1 VUs, 22 complete and 0 interrupted iterations
+I12    [  22% ] 1 VUs  00m28.0s/30m0s  022/100 iters, 100 per VU
+
+running (00m29.0s), 1/1 VUs, 23 complete and 0 interrupted iterations
+I12    [  23% ] 1 VUs  00m29.0s/30m0s  023/100 iters, 100 per VU
+
+running (00m30.0s), 1/1 VUs, 24 complete and 0 interrupted iterations
+I12    [  24% ] 1 VUs  00m30.0s/30m0s  024/100 iters, 100 per VU
+
+running (00m31.0s), 1/1 VUs, 25 complete and 0 interrupted iterations
+I12    [  25% ] 1 VUs  00m31.0s/30m0s  025/100 iters, 100 per VU
+
+running (00m32.0s), 1/1 VUs, 25 complete and 0 interrupted iterations
+I12    [  25% ] 1 VUs  00m32.0s/30m0s  025/100 iters, 100 per VU
+
+running (00m33.0s), 1/1 VUs, 26 complete and 0 interrupted iterations
+I12    [  26% ] 1 VUs  00m33.0s/30m0s  026/100 iters, 100 per VU
+
+running (00m34.0s), 1/1 VUs, 27 complete and 0 interrupted iterations
+I12    [  27% ] 1 VUs  00m34.0s/30m0s  027/100 iters, 100 per VU
+
+running (00m35.0s), 1/1 VUs, 28 complete and 0 interrupted iterations
+I12    [  28% ] 1 VUs  00m35.0s/30m0s  028/100 iters, 100 per VU
+
+running (00m36.0s), 1/1 VUs, 29 complete and 0 interrupted iterations
+I12    [  29% ] 1 VUs  00m36.0s/30m0s  029/100 iters, 100 per VU
+
+running (00m37.0s), 1/1 VUs, 30 complete and 0 interrupted iterations
+I12    [  30% ] 1 VUs  00m37.0s/30m0s  030/100 iters, 100 per VU
+
+running (00m38.0s), 1/1 VUs, 30 complete and 0 interrupted iterations
+I12    [  30% ] 1 VUs  00m38.0s/30m0s  030/100 iters, 100 per VU
+
+running (00m39.0s), 1/1 VUs, 31 complete and 0 interrupted iterations
+I12    [  31% ] 1 VUs  00m39.0s/30m0s  031/100 iters, 100 per VU
+
+running (00m40.0s), 1/1 VUs, 32 complete and 0 interrupted iterations
+I12    [  32% ] 1 VUs  00m40.0s/30m0s  032/100 iters, 100 per VU
+
+running (00m41.0s), 1/1 VUs, 33 complete and 0 interrupted iterations
+I12    [  33% ] 1 VUs  00m41.0s/30m0s  033/100 iters, 100 per VU
+
+running (00m42.0s), 1/1 VUs, 34 complete and 0 interrupted iterations
+I12    [  34% ] 1 VUs  00m42.0s/30m0s  034/100 iters, 100 per VU
+
+running (00m43.0s), 1/1 VUs, 34 complete and 0 interrupted iterations
+I12    [  34% ] 1 VUs  00m43.0s/30m0s  034/100 iters, 100 per VU
+
+running (00m44.0s), 1/1 VUs, 35 complete and 0 interrupted iterations
+I12    [  35% ] 1 VUs  00m44.0s/30m0s  035/100 iters, 100 per VU
+
+running (00m45.0s), 1/1 VUs, 36 complete and 0 interrupted iterations
+I12    [  36% ] 1 VUs  00m45.0s/30m0s  036/100 iters, 100 per VU
+
+running (00m46.0s), 1/1 VUs, 37 complete and 0 interrupted iterations
+I12    [  37% ] 1 VUs  00m46.0s/30m0s  037/100 iters, 100 per VU
+
+running (00m47.0s), 1/1 VUs, 38 complete and 0 interrupted iterations
+I12    [  38% ] 1 VUs  00m47.0s/30m0s  038/100 iters, 100 per VU
+
+running (00m48.0s), 1/1 VUs, 38 complete and 0 interrupted iterations
+I12    [  38% ] 1 VUs  00m48.0s/30m0s  038/100 iters, 100 per VU
+
+running (00m49.0s), 1/1 VUs, 39 complete and 0 interrupted iterations
+I12    [  39% ] 1 VUs  00m49.0s/30m0s  039/100 iters, 100 per VU
+
+running (00m50.0s), 1/1 VUs, 40 complete and 0 interrupted iterations
+I12    [  40% ] 1 VUs  00m50.0s/30m0s  040/100 iters, 100 per VU
+
+running (00m51.0s), 1/1 VUs, 41 complete and 0 interrupted iterations
+I12    [  41% ] 1 VUs  00m51.0s/30m0s  041/100 iters, 100 per VU
+
+running (00m52.0s), 1/1 VUs, 42 complete and 0 interrupted iterations
+I12    [  42% ] 1 VUs  00m52.0s/30m0s  042/100 iters, 100 per VU
+
+running (00m53.0s), 1/1 VUs, 43 complete and 0 interrupted iterations
+I12    [  43% ] 1 VUs  00m53.0s/30m0s  043/100 iters, 100 per VU
+
+running (00m54.0s), 1/1 VUs, 43 complete and 0 interrupted iterations
+I12    [  43% ] 1 VUs  00m54.0s/30m0s  043/100 iters, 100 per VU
+
+running (00m55.0s), 1/1 VUs, 44 complete and 0 interrupted iterations
+I12    [  44% ] 1 VUs  00m55.0s/30m0s  044/100 iters, 100 per VU
+
+running (00m56.0s), 1/1 VUs, 45 complete and 0 interrupted iterations
+I12    [  45% ] 1 VUs  00m56.0s/30m0s  045/100 iters, 100 per VU
+
+running (00m57.0s), 1/1 VUs, 46 complete and 0 interrupted iterations
+I12    [  46% ] 1 VUs  00m57.0s/30m0s  046/100 iters, 100 per VU
+
+running (00m58.0s), 1/1 VUs, 47 complete and 0 interrupted iterations
+I12    [  47% ] 1 VUs  00m58.0s/30m0s  047/100 iters, 100 per VU
+
+running (00m59.0s), 1/1 VUs, 47 complete and 0 interrupted iterations
+I12    [  47% ] 1 VUs  00m59.0s/30m0s  047/100 iters, 100 per VU
+
+running (01m00.0s), 1/1 VUs, 48 complete and 0 interrupted iterations
+I12    [  48% ] 1 VUs  01m00.0s/30m0s  048/100 iters, 100 per VU
+
+running (01m01.0s), 1/1 VUs, 49 complete and 0 interrupted iterations
+I12    [  49% ] 1 VUs  01m01.0s/30m0s  049/100 iters, 100 per VU
+
+running (01m02.0s), 1/1 VUs, 50 complete and 0 interrupted iterations
+I12    [  50% ] 1 VUs  01m02.0s/30m0s  050/100 iters, 100 per VU
+
+running (01m03.0s), 1/1 VUs, 51 complete and 0 interrupted iterations
+I12    [  51% ] 1 VUs  01m03.0s/30m0s  051/100 iters, 100 per VU
+
+running (01m04.0s), 1/1 VUs, 52 complete and 0 interrupted iterations
+I12    [  52% ] 1 VUs  01m04.0s/30m0s  052/100 iters, 100 per VU
+
+running (01m05.0s), 1/1 VUs, 52 complete and 0 interrupted iterations
+I12    [  52% ] 1 VUs  01m05.0s/30m0s  052/100 iters, 100 per VU
+
+running (01m06.0s), 1/1 VUs, 53 complete and 0 interrupted iterations
+I12    [  53% ] 1 VUs  01m06.0s/30m0s  053/100 iters, 100 per VU
+
+running (01m07.0s), 1/1 VUs, 54 complete and 0 interrupted iterations
+I12    [  54% ] 1 VUs  01m07.0s/30m0s  054/100 iters, 100 per VU
+
+running (01m08.0s), 1/1 VUs, 55 complete and 0 interrupted iterations
+I12    [  55% ] 1 VUs  01m08.0s/30m0s  055/100 iters, 100 per VU
+
+running (01m09.0s), 1/1 VUs, 56 complete and 0 interrupted iterations
+I12    [  56% ] 1 VUs  01m09.0s/30m0s  056/100 iters, 100 per VU
+
+running (01m10.0s), 1/1 VUs, 56 complete and 0 interrupted iterations
+I12    [  56% ] 1 VUs  01m10.0s/30m0s  056/100 iters, 100 per VU
+
+running (01m11.0s), 1/1 VUs, 57 complete and 0 interrupted iterations
+I12    [  57% ] 1 VUs  01m11.0s/30m0s  057/100 iters, 100 per VU
+
+running (01m12.0s), 1/1 VUs, 58 complete and 0 interrupted iterations
+I12    [  58% ] 1 VUs  01m12.0s/30m0s  058/100 iters, 100 per VU
+
+running (01m13.0s), 1/1 VUs, 59 complete and 0 interrupted iterations
+I12    [  59% ] 1 VUs  01m13.0s/30m0s  059/100 iters, 100 per VU
+
+running (01m14.0s), 1/1 VUs, 60 complete and 0 interrupted iterations
+I12    [  60% ] 1 VUs  01m14.0s/30m0s  060/100 iters, 100 per VU
+
+running (01m15.0s), 1/1 VUs, 60 complete and 0 interrupted iterations
+I12    [  60% ] 1 VUs  01m15.0s/30m0s  060/100 iters, 100 per VU
+
+running (01m16.0s), 1/1 VUs, 61 complete and 0 interrupted iterations
+I12    [  61% ] 1 VUs  01m16.0s/30m0s  061/100 iters, 100 per VU
+
+running (01m17.0s), 1/1 VUs, 62 complete and 0 interrupted iterations
+I12    [  62% ] 1 VUs  01m17.0s/30m0s  062/100 iters, 100 per VU
+
+running (01m18.0s), 1/1 VUs, 63 complete and 0 interrupted iterations
+I12    [  63% ] 1 VUs  01m18.0s/30m0s  063/100 iters, 100 per VU
+
+running (01m19.0s), 1/1 VUs, 64 complete and 0 interrupted iterations
+I12    [  64% ] 1 VUs  01m19.0s/30m0s  064/100 iters, 100 per VU
+
+running (01m20.0s), 1/1 VUs, 65 complete and 0 interrupted iterations
+I12    [  65% ] 1 VUs  01m20.0s/30m0s  065/100 iters, 100 per VU
+
+running (01m21.0s), 1/1 VUs, 65 complete and 0 interrupted iterations
+I12    [  65% ] 1 VUs  01m21.0s/30m0s  065/100 iters, 100 per VU
+
+running (01m22.0s), 1/1 VUs, 66 complete and 0 interrupted iterations
+I12    [  66% ] 1 VUs  01m22.0s/30m0s  066/100 iters, 100 per VU
+
+running (01m23.0s), 1/1 VUs, 67 complete and 0 interrupted iterations
+I12    [  67% ] 1 VUs  01m23.0s/30m0s  067/100 iters, 100 per VU
+
+running (01m24.0s), 1/1 VUs, 68 complete and 0 interrupted iterations
+I12    [  68% ] 1 VUs  01m24.0s/30m0s  068/100 iters, 100 per VU
+
+running (01m25.0s), 1/1 VUs, 69 complete and 0 interrupted iterations
+I12    [  69% ] 1 VUs  01m25.0s/30m0s  069/100 iters, 100 per VU
+
+running (01m26.0s), 1/1 VUs, 69 complete and 0 interrupted iterations
+I12    [  69% ] 1 VUs  01m26.0s/30m0s  069/100 iters, 100 per VU
+
+running (01m27.0s), 1/1 VUs, 70 complete and 0 interrupted iterations
+I12    [  70% ] 1 VUs  01m27.0s/30m0s  070/100 iters, 100 per VU
+
+running (01m28.0s), 1/1 VUs, 71 complete and 0 interrupted iterations
+I12    [  71% ] 1 VUs  01m28.0s/30m0s  071/100 iters, 100 per VU
+
+running (01m29.0s), 1/1 VUs, 72 complete and 0 interrupted iterations
+I12    [  72% ] 1 VUs  01m29.0s/30m0s  072/100 iters, 100 per VU
+
+running (01m30.0s), 1/1 VUs, 73 complete and 0 interrupted iterations
+I12    [  73% ] 1 VUs  01m30.0s/30m0s  073/100 iters, 100 per VU
+
+running (01m31.0s), 1/1 VUs, 73 complete and 0 interrupted iterations
+I12    [  73% ] 1 VUs  01m31.0s/30m0s  073/100 iters, 100 per VU
+
+running (01m32.0s), 1/1 VUs, 74 complete and 0 interrupted iterations
+I12    [  74% ] 1 VUs  01m32.0s/30m0s  074/100 iters, 100 per VU
+
+running (01m33.0s), 1/1 VUs, 75 complete and 0 interrupted iterations
+I12    [  75% ] 1 VUs  01m33.0s/30m0s  075/100 iters, 100 per VU
+
+running (01m34.0s), 1/1 VUs, 76 complete and 0 interrupted iterations
+I12    [  76% ] 1 VUs  01m34.0s/30m0s  076/100 iters, 100 per VU
+
+running (01m35.0s), 1/1 VUs, 77 complete and 0 interrupted iterations
+I12    [  77% ] 1 VUs  01m35.0s/30m0s  077/100 iters, 100 per VU
+
+running (01m36.0s), 1/1 VUs, 78 complete and 0 interrupted iterations
+I12    [  78% ] 1 VUs  01m36.0s/30m0s  078/100 iters, 100 per VU
+
+running (01m37.0s), 1/1 VUs, 78 complete and 0 interrupted iterations
+I12    [  78% ] 1 VUs  01m37.0s/30m0s  078/100 iters, 100 per VU
+
+running (01m38.0s), 1/1 VUs, 79 complete and 0 interrupted iterations
+I12    [  79% ] 1 VUs  01m38.0s/30m0s  079/100 iters, 100 per VU
+
+running (01m39.0s), 1/1 VUs, 80 complete and 0 interrupted iterations
+I12    [  80% ] 1 VUs  01m39.0s/30m0s  080/100 iters, 100 per VU
+
+running (01m40.0s), 1/1 VUs, 81 complete and 0 interrupted iterations
+I12    [  81% ] 1 VUs  01m40.0s/30m0s  081/100 iters, 100 per VU
+
+running (01m41.0s), 1/1 VUs, 82 complete and 0 interrupted iterations
+I12    [  82% ] 1 VUs  01m41.0s/30m0s  082/100 iters, 100 per VU
+
+running (01m42.0s), 1/1 VUs, 82 complete and 0 interrupted iterations
+I12    [  82% ] 1 VUs  01m42.0s/30m0s  082/100 iters, 100 per VU
+
+running (01m43.0s), 1/1 VUs, 83 complete and 0 interrupted iterations
+I12    [  83% ] 1 VUs  01m43.0s/30m0s  083/100 iters, 100 per VU
+
+running (01m44.0s), 1/1 VUs, 84 complete and 0 interrupted iterations
+I12    [  84% ] 1 VUs  01m44.0s/30m0s  084/100 iters, 100 per VU
+
+running (01m45.0s), 1/1 VUs, 85 complete and 0 interrupted iterations
+I12    [  85% ] 1 VUs  01m45.0s/30m0s  085/100 iters, 100 per VU
+
+running (01m46.0s), 1/1 VUs, 86 complete and 0 interrupted iterations
+I12    [  86% ] 1 VUs  01m46.0s/30m0s  086/100 iters, 100 per VU
+
+running (01m47.0s), 1/1 VUs, 87 complete and 0 interrupted iterations
+I12    [  87% ] 1 VUs  01m47.0s/30m0s  087/100 iters, 100 per VU
+
+running (01m48.0s), 1/1 VUs, 87 complete and 0 interrupted iterations
+I12    [  87% ] 1 VUs  01m48.0s/30m0s  087/100 iters, 100 per VU
+
+running (01m49.0s), 1/1 VUs, 88 complete and 0 interrupted iterations
+I12    [  88% ] 1 VUs  01m49.0s/30m0s  088/100 iters, 100 per VU
+
+running (01m50.0s), 1/1 VUs, 89 complete and 0 interrupted iterations
+I12    [  89% ] 1 VUs  01m50.0s/30m0s  089/100 iters, 100 per VU
+
+running (01m51.0s), 1/1 VUs, 90 complete and 0 interrupted iterations
+I12    [  90% ] 1 VUs  01m51.0s/30m0s  090/100 iters, 100 per VU
+
+running (01m52.0s), 1/1 VUs, 91 complete and 0 interrupted iterations
+I12    [  91% ] 1 VUs  01m52.0s/30m0s  091/100 iters, 100 per VU
+
+running (01m53.0s), 1/1 VUs, 91 complete and 0 interrupted iterations
+I12    [  91% ] 1 VUs  01m53.0s/30m0s  091/100 iters, 100 per VU
+
+running (01m54.0s), 1/1 VUs, 92 complete and 0 interrupted iterations
+I12    [  92% ] 1 VUs  01m54.0s/30m0s  092/100 iters, 100 per VU
+
+running (01m55.0s), 1/1 VUs, 93 complete and 0 interrupted iterations
+I12    [  93% ] 1 VUs  01m55.0s/30m0s  093/100 iters, 100 per VU
+
+running (01m56.0s), 1/1 VUs, 94 complete and 0 interrupted iterations
+I12    [  94% ] 1 VUs  01m56.0s/30m0s  094/100 iters, 100 per VU
+
+running (01m57.0s), 1/1 VUs, 95 complete and 0 interrupted iterations
+I12    [  95% ] 1 VUs  01m57.0s/30m0s  095/100 iters, 100 per VU
+
+running (01m58.0s), 1/1 VUs, 95 complete and 0 interrupted iterations
+I12    [  95% ] 1 VUs  01m58.0s/30m0s  095/100 iters, 100 per VU
+
+running (01m59.0s), 1/1 VUs, 96 complete and 0 interrupted iterations
+I12    [  96% ] 1 VUs  01m59.0s/30m0s  096/100 iters, 100 per VU
+
+running (02m00.0s), 1/1 VUs, 97 complete and 0 interrupted iterations
+I12    [  97% ] 1 VUs  02m00.0s/30m0s  097/100 iters, 100 per VU
+
+running (02m01.0s), 1/1 VUs, 98 complete and 0 interrupted iterations
+I12    [  98% ] 1 VUs  02m01.0s/30m0s  098/100 iters, 100 per VU
+
+running (02m02.0s), 1/1 VUs, 99 complete and 0 interrupted iterations
+I12    [  99% ] 1 VUs  02m02.0s/30m0s  099/100 iters, 100 per VU
+     ✓ setup: PENDING order
+
+     checks.........................: 100.00% ✓ 100       ✗ 0   
+     data_received..................: 1.5 MB  12 kB/s
+     data_sent......................: 1.6 MB  13 kB/s
+     http_req_blocked...............: avg=20.39µs min=1.86µs  med=2.77µs  max=3.62ms   p(95)=6.14µs  p(99)=33.77µs 
+     http_req_connecting............: avg=16.4µs  min=0s      med=0s      max=3.56ms   p(95)=0s      p(99)=0s      
+     http_req_duration..............: avg=1.16s   min=4.34ms  med=1.21s   max=1.23s    p(95)=1.22s   p(99)=1.23s   
+       { expected_response:true }...: avg=1.16s   min=4.34ms  med=1.21s   max=1.23s    p(95)=1.22s   p(99)=1.23s   
+     http_req_failed................: 0.00%   ✓ 0         ✗ 2100
+     http_req_receiving.............: avg=38.75µs min=17.98µs med=31.54µs max=699.32µs p(95)=85.75µs p(99)=107.3µs 
+     http_req_sending...............: avg=31.45µs min=5.85µs  med=8.19µs  max=5.83ms   p(95)=84.31µs p(99)=723.79µs
+     http_req_tls_handshaking.......: avg=0s      min=0s      med=0s      max=0s       p(95)=0s      p(99)=0s      
+     http_req_waiting...............: avg=1.15s   min=4.27ms  med=1.21s   max=1.23s    p(95)=1.22s   p(99)=1.23s   
+     http_reqs......................: 2100    17.085538/s
+     iteration_duration.............: avg=1.22s   min=1.22s   med=1.22s   max=1.24s    p(95)=1.23s   p(99)=1.24s   
+     iterations.....................: 100     0.813597/s
+     race_rounds....................: 100     0.813597/s
+     vus............................: 1       min=1       max=1 
+     vus_max........................: 1       min=1       max=1 
+running (02m02.9s), 0/1 VUs, 100 complete and 0 interrupted iterations
+I12  ✓ [ 100% ] 1 VUs  02m02.9s/30m0s  100/100 iters, 100 per VU

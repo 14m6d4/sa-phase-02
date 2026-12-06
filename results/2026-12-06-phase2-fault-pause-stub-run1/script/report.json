@@ -1,0 +1,24 @@
+{
+  "fault": "pause-stub",
+  "fault_seconds": 20.934,
+  "requests_in_fault": 3452,
+  "failed_in_fault": 3130,
+  "failed_share_in_fault": 0.9067,
+  "failure_ms_p95": 13.597878,
+  "failure_ms_max": 514.354823,
+  "statuses_in_fault": {
+    "200": 12,
+    "201": 310,
+    "503": 3130
+  },
+  "p95_ms_before": 167.516521,
+  "recovery_from": "end",
+  "recovery_s": 2,
+  "targets": {
+    "recovery_s": 10
+  },
+  "checks": {
+    "recovered within target": true
+  },
+  "verdict": "met"
+}
