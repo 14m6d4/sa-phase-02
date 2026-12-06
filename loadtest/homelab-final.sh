@@ -10,6 +10,7 @@ set -uo pipefail
 cd "$(dirname "$0")/.." || exit
 : "${SUT_HOST:?}"
 curl -sf -o /dev/null localhost:9090/-/ready || { echo "start Prometheus first (homelab-load.yml)" >&2; exit 1; }
+curl -sf -o /dev/null localhost:16686/ || { echo "start Jaeger first (homelab-load.yml): the traced runs send it spans" >&2; exit 1; }
 [ -z "$(git status --porcelain --untracked-files=no)" ] || { echo "commit first: phase 2 is measured at HEAD" >&2; exit 2; }
 
 failed=()
