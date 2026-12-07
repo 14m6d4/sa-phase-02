@@ -66,11 +66,9 @@ about 7 GB of node 0.
 
 ## Results
 
-<!-- ponytail: the drift check waits for the final session (#43); add it here. -->
-
 Homelab session 1 (#40, 2026-12-01), baseline `phase-01-baseline` (`1d9cfb1`), harness `5e16937`, data in
-`results/` (`results/README.md` says which directories count). The drift check of the final session is
-pending (#43).
+`results/` (`results/README.md` says which directories count). The final session (#43, below) re-ran the baseline
+`book`: no drift.
 
 **Cpuset split of `sut`:** backend 0-8, PostgreSQL 9-12, exporters 13. k6 has 12 of `load`'s 14 CPUs.
 
@@ -106,3 +104,105 @@ faults **150 it/s**, faults that crash PostgreSQL **15 it/s** (half the durable 
 - **Disk:** `pg_test_fsync` (`fdatasync`) ranged from 5 to 51 ops/s (median 33) over 15 runs on the idle disk, so
   durable numbers carry that noise.
 - **k6** is capped with `GOMEMLIMIT=12GiB`: the hot sale grew to 15.5 GB without it and was killed on `load`.
+
+### Final session (#43, 2026-12-06)
+
+Phase 2 and its harness at `5384cd7`. The second `crash-postgres` run, the third `browse` and `book` runs and the
+second `bots` run are at `3323b8c`, which only changes `faults.sh`. The third `bots` run, the third and fourth hot
+sales and the fourth `browse` run are at `b8be15c`, which fixes the gateway's open-file limit (below). The host
+settings are those of session 1 (`clockRatio` 0.98 to 1.02); the server was rebooted in between. Data in
+`results/2026-12-06-*`.
+
+**Drift check** (`results/drift-check.json`): the baseline `book` re-run held 300 it/s and broke at 400, as both session 1
+runs did: 0% spread, **no drift**. Session 1's baseline numbers and locked rates stand.
+
+**Cpuset split of `sut` for phase 2:** gateway 0, identity 1, Waiting Room, Redis and payment stub 2, catalogue and
+Kafka 3, sales 4-8 (shared by every instance), PostgreSQL 9-12, exporters 13. Two sales instances unless stated. The
+bench settings are in each `meta.json`: the payment stub answers after 100 ms (the baseline calls no provider), and the
+Waiting Room admits 50 buyers/s.
+
+| Stepped run | Baseline (session 1) | Phase 2 ceilings by run (it/s) | Broke by |
+| --- | --- | --- | --- |
+| `browse` | 400, 400 | 800, none, none, none | 1,200: p95 330 ms, 10% errors (run 1); 50: dropped (runs 2 to 4) |
+| `book` | 300, 300 | 150, none, none | 200: 7.6% errors (run 1); 50: 5.8% and 6.2% errors (runs 2 and 3) |
+| `contention` | 1,600 (decided above) | 1,200, 1,200 | 1,600: 1.3% and 1.5% 5xx |
+| `login` (from 10) | 60, 60 | none, none | 10: p95 634 and 255 ms |
+| `book`, `synchronous_commit = on` (from 10) | 30, 30 | none | 10: p95 484 ms |
+
+**Scaling curve**, every instance in sales' five CPUs, one run each beside the two-instance runs above:
+
+| Sales instances | `book` ceiling (it/s) | `browse` ceiling (it/s) |
+| --- | --- | --- |
+| 1 | 100 | 75 |
+| 2 | 150, none, none | 800, none, none, none |
+| 4 | 150 | 75 |
+
+With tracing on (spans sent to Jaeger on `load`), `book` held 200 it/s.
+
+- **Disk stalls decide most phase 2 ceilings.** PostgreSQL's timed checkpoint (every 5 minutes) stalls the
+  write-cache-less HDD RAID1 for seconds. Phase 2 fails fast by design (Hikari waits 500 ms for a connection,
+  `lock_timeout` 200 ms, a 3 s socket timeout, then the database breaker), so a stall becomes a burst of 503s. Orders
+  whose payment failed in it stay Pending until their Hold ends, and their Customers get 409 on their next claim.
+  The baseline queues through the same stall instead. A step breaks whenever a stall lands in it, so on this disk a
+  phase 2 ceiling says more about when the checkpoint fell than about capacity. That causes the spread between runs.
+  The differences between 1, 2 and 4 instances and between tracing on and off are inside that noise, so the curve
+  shows no scaling trend. Measured as is: the writeback cache and the tmpfs data directory are rejected above.
+- **`browse` drops iterations with idle services.** In the steps that broke at 50 to 100 it/s, p95 stayed under 20 ms
+  and only dropped iterations broke them. Suspected, not verified: nginx workers write the micro-cache's files
+  and the access log (stdout, which Docker writes to disk) synchronously, so a worker blocks during a stall. Run 1,
+  with no stall in its low steps, held 800 it/s, twice the baseline. Run 4, after the gateway fix, broke at 50 it/s the
+  same way, so the open-file limit is not the cause.
+- **`book` has a latency floor of about 105 ms** at p50: the payment stub's 100 ms.
+- **`contention` held 1,200 it/s in both runs**, one step below the baseline's 1,600. At 1,600 it/s, 1.3% and 1.5% of
+  claims got a 5xx: the connection pool queued 29 requests at the step's start, and a few requests ran into k6's 60 s
+  timeout.
+- **`login` is bound by identity's one CPU**, where the baseline's backend had nine: BCrypt keeps it at 106 to 109%
+  of a core at 10 it/s.
+- **Durable `book` broke at 10 it/s**, against 30 for the baseline. `pg_test_fsync` gave 16 to 25 fsyncs/s in this
+  run. Suspected, not verified: a phase 2 booking commits more often than a baseline one, and each commit waits for
+  a flush.
+- **Hot sale at 300 arrivals/s**, two runs after the gateway fix (runs 3 and 4):
+  - Buyers paid for 5,000 and 4,999 of the 5,000 Seats during the run, against 1,966 and 2,039 for the baseline.
+  - The last Seats were paid near the end, so no buyer saw the sell-out before the run stopped, and there is no
+    sell-out time.
+  - Goodput 7.9 and 7.8 paid Orders/s (baseline 3.0); end-to-end p50 16.7 and 18.9 s; 51% of buyers had no
+    outcome in 120 s.
+  - 0.03% and 0.01% 5xx or timeouts; no stale Pending Order; SQL invariants pass. k6 could not start 60,000 and
+    79,000 arrivals.
+- **Hot sale before the fix** (runs 1 and 2, and one traced):
+  - It sold out in 427, 539 and 500 s at 11.7, 9.3 and 10.0 paid Orders/s, with 6.4 to 8.0% 5xx or timeouts,
+    and 33 to 47% of buyers without an outcome.
+  - Suspected, not verified: buyers whose connections the gateway reset left the line, so fewer admitted buyers
+    had given up by the time they were admitted. The later runs count.
+- **Races:** I1 to I13, 0 violations in 100 of 100 rounds each, no 5xx, SQL invariants pass (baseline: I1 to I5
+  violated).
+
+| Fault (#41) | Lasted | Failed in the fault | Failure p95 | Recovered | Verdict |
+| --- | --- | --- | --- | --- | --- |
+| `kill-sales` | 28 s | 5.7% (target 1%) | 798 ms | 6 s after the kill | missed |
+| `pause-postgres` | 21 s | 92% | 11 ms | at once | met |
+| `pause-redis` | 21 s | 0% | none | at once | met |
+| `pause-stub` | 21 s | 91% (payments only) | 14 ms | 2 s | met |
+| `crash-postgres`, durable, run 2 | 6.4 s | 89% | 517 ms | never, by the rule | missed |
+
+- Faults run at the locked 150 it/s, `crash-postgres` at 15 it/s. SQL invariants pass after every fault.
+- **`kill-sales`:** 3 s after the kill, the surviving instance's database breaker opened for about 3 s, and 391
+  claims got 503. That is most of the 5.7%.
+- **`crash-postgres`:**
+  - Run 1 is void: PostgreSQL was not started again (fixed in `3323b8c`).
+  - In run 2, the 5xx end about 10 s after PostgreSQL is back. The recovery rule (3 s in a row with
+    p95 < 200 ms and no failure) cannot be met: with durable commits, p95 was already 377 ms before the crash, and
+    the Orders failed in the crash leave a minute of 409s.
+- **Fault warm-ups:** each starts with the payment breaker open for up to about 15 s on the cold stack. This lies
+  outside the fault window, so it does not count.
+- **The gateway ran out of files.** A container's soft limit is 1,024 open files, and nginx kept it for workers
+  set to 4,096 connections. In `bots` run 2, 1,754 upstream connects and 290 micro-cache opens failed with "No file
+  descriptors available", and the gateway answered 500. Stepped runs do not keep the gateway's log; hot sale run 1
+  logged 1,975 connection resets, likely the same cause. `b8be15c` sets `worker_rlimit_nofile`, and the runs
+  after it measure the fixed gateway.
+- **Bots** (#42):
+  - Run 1 is void: a setup login got 503 in a disk stall, k6 stopped, and no Seat was sold.
+  - Run 2 (before the gateway fix): sold out, bots got 410 of 500 Seats, **82%** against the 15% target;
+    65 of 450 people bought; no Seat Cap overrun.
+  - Run 3 (after the fix): no 500. Sold out; bots got 406 of 500 Seats, **81%**; 63 of 450 people bought; no
+    Seat Cap overrun. The bot share does not depend on the gateway's limit.

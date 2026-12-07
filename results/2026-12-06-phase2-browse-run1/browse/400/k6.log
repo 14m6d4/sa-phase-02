@@ -1,0 +1,23 @@
+     ✓ event list is 200
+     ✓ seat map is complete
+
+     checks.........................: 100.00% ✓ 48002      ✗ 0    
+     data_received..................: 1.6 GB  27 MB/s
+     data_sent......................: 4.7 MB  79 kB/s
+     http_req_blocked...............: avg=9.78µs   min=2.2µs    med=4.86µs   max=9.38ms   p(90)=7.12µs   p(95)=12.45µs  p(99)=39.16µs 
+     http_req_connecting............: avg=3.46µs   min=0s       med=0s       max=9.29ms   p(90)=0s       p(95)=0s       p(99)=0s      
+     http_req_duration..............: avg=3.55ms   min=285.96µs med=743.03µs max=666.16ms p(90)=1.05ms   p(95)=1.23ms   p(99)=64.71ms 
+       { expected_response:true }...: avg=3.55ms   min=285.96µs med=743.03µs max=666.16ms p(90)=1.05ms   p(95)=1.23ms   p(99)=64.71ms 
+     ✓ { phase:load }...............: avg=3.55ms   min=285.96µs med=742.95µs max=666.16ms p(90)=1.05ms   p(95)=1.22ms   p(99)=64.89ms 
+     http_req_failed................: 0.00%   ✓ 0          ✗ 48022
+     ✓ { phase:load }...............: 0.00%   ✓ 0          ✗ 48002
+     http_req_receiving.............: avg=508.36µs min=19.38µs  med=257.53µs max=116.66ms p(90)=480.08µs p(95)=522.11µs p(99)=852.46µs
+     http_req_sending...............: avg=20.84µs  min=6.3µs    med=19.33µs  max=32.94ms  p(90)=35.79µs  p(95)=39.18µs  p(99)=58.65µs 
+     http_req_tls_handshaking.......: avg=0s       min=0s       med=0s       max=0s       p(90)=0s       p(95)=0s       p(99)=0s      
+     http_req_waiting...............: avg=3.02ms   min=216.1µs  med=450.91µs max=666.06ms p(90)=658.22µs p(95)=784.58µs p(99)=48.98ms 
+     http_reqs......................: 48022   799.604825/s
+     ✓ { phase:load }...............: 48002   799.271809/s
+     iteration_duration.............: avg=10.87ms  min=3.85ms   med=4.99ms   max=865.53ms p(90)=6.38ms   p(95)=9.19ms   p(99)=226.15ms
+     iterations.....................: 24001   399.635905/s
+     vus............................: 2       min=2        max=85 
+     vus_max........................: 400     min=400      max=400

@@ -1,0 +1,53 @@
+# Phase 2 on the homelab's sut VM (#43), over its docker-compose.yml and the exporters that both versions carry
+# (deploy/observability/exporters.yml). homelab.py starts it. The split mirrors the baseline's
+# (homelab-baseline.yml): PostgreSQL 9-12 and the exporters 13 as there, and the baseline's backend CPUs 0-8
+# shared by phase 2's services; every sales instance (1, 2 or 4) shares sales' cpuset, so scaling adds no CPU.
+# Images are pinned by digest; the services' own images are built from the measured SHA.
+services:
+  gateway:
+    image: nginx:1.29-alpine-otel@sha256:a80a89af3e19971a631877570f337623907ad33f2a57be628f15fe44a97eb3de
+    cpuset: ${GATEWAY_CPUS:-0}
+    ports: !override
+      - "${PRIVATE_IP:?}:8080:8080"
+    volumes:
+      # nginx.conf without the per-IP Waiting Room join limit: every k6 buyer comes from the load VM's one
+      # address. homelab.py writes it and records the change; bots.sh measures the limit itself (#42).
+      - ../nginx-bench.conf:/etc/nginx/nginx.conf:ro
+  sales:
+    cpuset: ${SALES_CPUS:-4-8}
+  identity:
+    cpuset: ${IDENTITY_CPUS:-1}
+    environment:
+      # Long enough for the token files homelab.py renews every 25 minutes; minting 6,000 hot-sale tokens
+      # through BCrypt takes longer than the 5-minute default. Tokens are verified locally either way.
+      IDENTITY_ACCESS_TOKEN_TTL: 60m
+  waiting-room:
+    cpuset: ${WAITING_ROOM_CPUS:-2}
+  redis:
+    image: redis:7-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
+    cpuset: ${REDIS_CPUS:-2}
+  payment-stub:
+    cpuset: ${PAYMENT_STUB_CPUS:-2}
+  catalogue:
+    cpuset: ${CATALOGUE_CPUS:-3}
+  kafka:
+    image: apache/kafka:4.2.2@sha256:1213eb3943d551e5ed1fca7a4e109001cee35770b66a02a0c37a8964efe09b69
+    cpuset: ${KAFKA_CPUS:-3}
+    # docker-compose.yml's check starts a Kafka CLI, a JVM, every 5 s: up to a core of the CPU that catalogue
+    # shares. The bench checks only that the broker accepts connections; its clients retry until it is ready.
+    healthcheck:
+      test: !override ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/9092"]
+  postgres:
+    image: postgres:18@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328
+    cpuset: ${POSTGRES_CPUS:-9-12}
+    command: ["postgres", "-c", "shared_preload_libraries=pg_stat_statements", "-c", "synchronous_commit=${SYNCHRONOUS_COMMIT:?}"]
+    # initdb on a fresh volume, while the build's writes still reach the host's spinning disks, can outlast
+    # docker-compose.yml's 20 checks 3 s apart; failed checks do not count during the start period.
+    healthcheck:
+      start_period: 5m
+  postgres-exporter:
+    image: quay.io/prometheuscommunity/postgres-exporter:v0.18.1@sha256:fb96c4413985d4b23ab02b19022b3d70a86c8e0a62f41ab15ebb6f4673781a5d
+    cpuset: ${POSTGRES_EXPORTER_CPUS:-13}
+  cadvisor:
+    image: gcr.io/cadvisor/cadvisor:v0.52.1@sha256:f40e65878e25c2e78ea037f73a449527a0fb994e303dc3e34cb6b187b4b91435
+    cpuset: ${CADVISOR_CPUS:-13}

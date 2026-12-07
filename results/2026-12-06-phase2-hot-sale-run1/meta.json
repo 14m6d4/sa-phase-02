@@ -1,0 +1,90 @@
+{
+  "version": "phase2",
+  "scenario": "hot-sale",
+  "run": 1,
+  "tracing": "off",
+  "synchronousCommit": "off",
+  "startedAt": "2026-12-06T11:16:08+00:00",
+  "startRate": 50,
+  "maxRate": 6400,
+  "duration": "60s",
+  "warmupSeconds": 30,
+  "hotSaleDuration": "600s",
+  "salesInstances": 2,
+  "bench": {
+    "waitingRoomJoinLimit": "lifted: every buyer comes from the load VM's one address",
+    "accessTokenTtl": "60m",
+    "waitingRoomAdmissionsPerSecond": "50",
+    "paymentStubLatency": "100ms"
+  },
+  "service": {
+    "ref": "HEAD",
+    "sha": "5384cd78ef48be6a165189ce89683a510b742557"
+  },
+  "harness": "5384cd78ef48be6a165189ce89683a510b742557",
+  "instrumented": false,
+  "cpusets": {
+    "cadvisor": "13",
+    "catalogue": "3",
+    "gateway": "0",
+    "identity": "1",
+    "kafka": "3",
+    "payment-stub": "2",
+    "postgres": "9-12",
+    "postgres-exporter": "13",
+    "redis": "2",
+    "sales-1": "4-8",
+    "sales-2": "4-8",
+    "waiting-room": "2"
+  },
+  "images": {
+    "cadvisor": "sha256:de1f4a4d7753c17e3434de26a9473fc95743267c9010e572bbdeb90df11c050e",
+    "catalogue": "sha256:f4a8cdac097a550a023df3ade9e8113b91815f1e86b1c2d87da8f81f644d4c59",
+    "gateway": "sha256:f59ee6964190654d6ebda9c7a86b4c03817cdc1b4f85f68f7242be0e57eb9d5e",
+    "identity": "sha256:0d1572a06f92c134b490c56a4d5202d56d1092ea5740aad6359cf27aed4e51e4",
+    "kafka": "sha256:2805184e4ad28dac8f911174609d66b853b04d62005397097ab1ad88bc7da2df",
+    "payment-stub": "sha256:b08eb65a2c32848948572052ccc53667a1dcb2ab7a7d0c46da638b5e1da62b2f",
+    "postgres": "sha256:71351f08f4be0e8675d0c8c35c7613b37a8e247e1a346e87ae06592cfa6e2b63",
+    "postgres-exporter": "sha256:519a5596d17c97cbdbe55bdabd93a0bde051be384540fe696ebb26650688f869",
+    "redis": "sha256:bb8953020f6597e47d5d699a9910a25d77a69608dbd58e0f722940598ed85fc0",
+    "sales-1": "sha256:19868c2c60b5f4ad410123716a5bb35782c9df859849bf607312c60d23846123",
+    "sales-2": "sha256:19868c2c60b5f4ad410123716a5bb35782c9df859849bf607312c60d23846123",
+    "waiting-room": "sha256:0bd594fc50a203ad29a3262a9ce6c8168eda4469a845a190fd4eee6de97d98c5"
+  },
+  "sut": {
+    "cpu": "Intel Core Processor (Broadwell, IBRS)",
+    "cpus": 14,
+    "memoryMb": 19997,
+    "kernel": "6.8.0-138-generic",
+    "docker": "29.10.1",
+    "postgres": "PostgreSQL 18.7 (Debian 18.7-1.pgdg13+5) on x86_64-pc-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+  },
+  "host": {
+    "server": "HPE ProLiant DL380 Gen9",
+    "cpu": "2x Xeon E5-2660 v4; sut pinned to CPUs 0-13 (node 0), load to 14-27 (node 1), their QEMU threads on 28-55",
+    "memory": "2x 32 GB DDR4-2133 LRDIMM, one DIMM per socket",
+    "disk": "2x 1 TB HDD (7200 and 5900 rpm), mdadm RAID1, drive write caches off, shared with OpenStack; VM disk qcow2, cache=none",
+    "power": "HPE Power Regulator: Static High Performance (Dynamic ran idle cores at 1.2 GHz)",
+    "state": "booted 2026-12-06 06:20:57; governor performance; system.slice 42-55, user.slice 42-55; turbo off=0"
+  },
+  "pgTestFsync": {
+    "open_datasync": 57.995,
+    "fdatasync": 41.816,
+    "fsync": 16.933,
+    "open_sync": 16.881
+  },
+  "liveSynchronousCommit": "off",
+  "k6": {
+    "image": "grafana/k6:2.3.0@sha256:2dd4756ec6e14e62778916e1eb850108e4b499304c02df56760fa0bdb0fba0b8",
+    "cpus": "0-11",
+    "memoryLimit": "12GiB"
+  },
+  "clockRatio": 1.01,
+  "outcome": {
+    "rate": 300,
+    "invariants": "PASS",
+    "soldOut": true,
+    "drained": true
+  },
+  "finishedAt": "2026-12-06T11:36:29+00:00"
+}

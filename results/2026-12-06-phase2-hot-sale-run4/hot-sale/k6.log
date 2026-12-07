@@ -1,0 +1,53 @@
+time="2026-12-06T17:46:32Z" level=warning msg="Request Failed" error="Post \"http://192.168.60.93:8080/api/v1/orders\": EOF"
+time="2026-12-06T17:46:33Z" level=warning msg="Request Failed" error="Post \"http://192.168.60.93:8080/api/v1/orders\": EOF"
+time="2026-12-06T17:46:38Z" level=warning msg="Request Failed" error="Post \"http://192.168.60.93:8080/api/v1/orders\": EOF"
+time="2026-12-06T17:46:38Z" level=warning msg="Request Failed" error="Post \"http://192.168.60.93:8080/api/v1/orders\": EOF"
+time="2026-12-06T17:46:48Z" level=warning msg="Request Failed" error="Post \"http://192.168.60.93:8080/api/v1/orders\": EOF"
+time="2026-12-06T17:46:48Z" level=warning msg="Request Failed" error="Post \"http://192.168.60.93:8080/api/v1/orders\": EOF"
+time="2026-12-06T17:46:48Z" level=warning msg="Request Failed" error="Post \"http://192.168.60.93:8080/api/v1/orders\": EOF"
+time="2026-12-06T17:46:54Z" level=warning msg="Request Failed" error="Post \"http://192.168.60.93:8080/api/v1/orders\": EOF"
+time="2026-12-06T17:47:03Z" level=warning msg="Request Failed" error="Post \"http://192.168.60.93:8080/api/v1/orders\": EOF"
+time="2026-12-06T17:47:22Z" level=warning msg="Request Failed" error="Post \"http://192.168.60.93:8080/api/v1/orders\": EOF"
+time="2026-12-06T17:47:23Z" level=warning msg="Request Failed" error="Post \"http://192.168.60.93:8080/api/v1/orders\": EOF"
+time="2026-12-06T17:47:23Z" level=warning msg="Request Failed" error="Post \"http://192.168.60.93:8080/api/v1/orders\": EOF"
+time="2026-12-06T17:47:23Z" level=warning msg="Request Failed" error="Post \"http://192.168.60.93:8080/api/v1/orders\": EOF"
+time="2026-12-06T17:47:23Z" level=warning msg="Request Failed" error="Post \"http://192.168.60.93:8080/api/v1/orders\": EOF"
+time="2026-12-06T17:47:36Z" level=warning msg="Request Failed" error="Post \"http://192.168.60.93:8080/api/v1/orders\": EOF"
+time="2026-12-06T17:47:48Z" level=warning msg="Request Failed" error="Post \"http://192.168.60.93:8080/api/v1/orders\": EOF"
+time="2026-12-06T17:47:49Z" level=warning msg="Request Failed" error="Post \"http://192.168.60.93:8080/api/v1/orders\": EOF"
+time="2026-12-06T17:47:49Z" level=warning msg="Request Failed" error="Post \"http://192.168.60.93:8080/api/v1/orders\": EOF"
+time="2026-12-06T17:47:50Z" level=warning msg="Request Failed" error="Post \"http://192.168.60.93:8080/api/v1/orders\": EOF"
+time="2026-12-06T17:48:04Z" level=warning msg="Request Failed" error="Post \"http://192.168.60.93:8080/api/v1/orders\": EOF"
+time="2026-12-06T17:48:19Z" level=warning msg="Request Failed" error="Post \"http://192.168.60.93:8080/api/v1/orders\": EOF"
+time="2026-12-06T17:48:19Z" level=warning msg="Request Failed" error="Post \"http://192.168.60.93:8080/api/v1/orders\": EOF"
+time="2026-12-06T17:48:19Z" level=warning msg="Request Failed" error="Post \"http://192.168.60.93:8080/api/v1/orders\": EOF"
+time="2026-12-06T17:48:21Z" level=warning msg="Request Failed" error="Post \"http://192.168.60.93:8080/api/v1/orders\": EOF"
+     ✗ viewer gets the seat map
+      ↳  99% — ✓ 49746 / ✗ 1
+
+     checks.........................: 99.99% ✓ 49746      ✗ 1     
+     data_received..................: 31 GB  49 MB/s
+     data_sent......................: 169 MB 265 kB/s
+     dropped_iterations.............: 78606  123.180326/s
+     e2e_ms.........................: avg=32.64s   min=1.18s    med=18.85s   max=3m42s  p(90)=1m28s    p(95)=1m48s    p(99)=2m10s   
+     http_req_blocked...............: avg=33.9ms   min=2.5µs    med=7.54µs   max=28.58s p(90)=17.47µs  p(95)=27.41µs  p(99)=1.04s   
+     http_req_connecting............: avg=21.85ms  min=0s       med=0s       max=20.8s  p(90)=0s       p(95)=0s       p(99)=907.78ms
+     http_req_duration..............: avg=1.62s    min=741.99µs med=943.54ms max=48.96s p(90)=3.54s    p(95)=5.98s    p(99)=13.42s  
+       { expected_response:true }...: avg=1.62s    min=741.99µs med=943.76ms max=48.96s p(90)=3.54s    p(95)=5.97s    p(99)=13.41s  
+     ✓ { phase:load }...............: avg=1.62s    min=741.99µs med=943.55ms max=48.96s p(90)=3.54s    p(95)=5.98s    p(99)=13.42s  
+     http_req_failed................: 0.14%  ✓ 254        ✗ 177866
+     ✓ { phase:load }...............: 0.14%  ✓ 254        ✗ 177864
+     http_req_receiving.............: avg=717ms    min=0s       med=285.7µs  max=47.55s p(90)=1.97s    p(95)=4.39s    p(99)=12.13s  
+     http_req_sending...............: avg=29.23ms  min=7.58µs   med=26.49µs  max=25.03s p(90)=181.86µs p(95)=449.43µs p(99)=545.84ms
+     http_req_tls_handshaking.......: avg=0s       min=0s       med=0s       max=0s     p(90)=0s       p(95)=0s       p(99)=0s      
+     http_req_waiting...............: avg=878.76ms min=278.13µs med=755.7ms  max=18.2s  p(90)=1.81s    p(95)=2.13s    p(99)=3.25s   
+     http_reqs......................: 178120 279.124745/s
+     ✓ { phase:load }...............: 178118 279.121611/s
+     iteration_duration.............: avg=19.25s   min=1.25ms   med=2.9s     max=4m22s  p(90)=1m10s    p(95)=2m15s    p(99)=2m51s   
+     iterations.....................: 60616  94.988915/s
+     outcome_abandoned..............: 560    0.877554/s
+     outcome_paid...................: 4999   7.833733/s
+     outcome_timeout................: 5106   8.001409/s
+     server_errors..................: 24     0.037609/s
+     vus............................: 190    min=3        max=3138
+     vus_max........................: 3140   min=300      max=3140

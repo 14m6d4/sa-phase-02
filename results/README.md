@@ -14,3 +14,13 @@ edited: `a6227d4` is now `f2d8074`, `cb28f91` is `230ebf3`, `d722b3a` is `664014
 
 `2026-12-02-phase2-races-compose/` is not a homelab run: phase 2 races I1 to I13 on Docker Compose on a developer
 machine (#95), cited by ADR 0003.
+
+`2026-12-06-*` is the final session (#43), harness and phase 2 at `5384cd7` (`3323b8c` and `b8be15c` for the later
+runs; ADR 0005 says which: `b8be15c` fixes the gateway's open-file limit, so the runs before it ran a gateway that
+could fail under many connections). `baseline-book-run1` is the drift check; `drift-check.json` compares it with session 1. The phase 2
+`-sales1` and `-sales4` runs are the scaling curve, `-traced` the runs with tracing on. Void, kept for the record:
+`fault-crash-postgres-durable-run1` (PostgreSQL was not started again after the crash) and `bots-run1` (k6 stopped
+in setup on a 503). `browse` and `book` have a third run because the first two differ by more than 10%; `browse-run4`, `hot-sale-run3`
+and `-run4` and `bots-run3` re-measure after the gateway fix. Files over
+1 MB are gzipped (`requests.csv.gz`, `services.log.gz`, `k6.log.gz`). `report.py` reads the runs as they are;
+`gunzip` a copy of a fault run's `requests.csv` before running `fault_report.py` on it again.

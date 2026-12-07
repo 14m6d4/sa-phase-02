@@ -4,7 +4,7 @@ import exec from 'k6/execution';
 import { check, fail } from 'k6';
 import { Counter } from 'k6/metrics';
 import { MAX_VUS, arrivalRate, handleSummary, load, summaryOptions } from './lib/summary.js';
-import { claim, claimed, field, findEvents, order, pay, seatMaps } from './lib/api.js';
+import { abandon, claim, claimed, field, findEvents, order, pay, seatMaps } from './lib/api.js';
 import { savedTokens } from './lib/customers.js';
 import { BOOK_EVENTS, SEATS_PER_BOOK_EVENT, bookEvent } from './lib/seed.js';
 
@@ -53,6 +53,7 @@ export default function ({ events }) {
 	if (!check(claimRes, { 'seat claimed': claimed })) return;
 	const placed = order(claimRes, token, load);
 	if (!check(placed, { 'order is 201 PENDING': (r) => r.status === 201 && field(r, 'status') === 'PENDING' })) return;
-	const paid = pay(field(placed, 'id'), token, load('POST /orders/{id}/pay'));
-	check(paid, { 'pay is 200 PAID': (r) => r.status === 200 && field(r, 'status') === 'PAID' });
+	const orderId = field(placed, 'id');
+	const paid = pay(orderId, token, load('POST /orders/{id}/pay'));
+	if (!check(paid, { 'pay is 200 PAID': (r) => r.status === 200 && field(r, 'status') === 'PAID' })) abandon(orderId, token);
 }

@@ -33,6 +33,15 @@ for the report.
 | [45756799760](https://github.com/14m6d4/sa-phase-02/actions/runs/45756799760) | 200 / 200 (sold out) | 154 | **77%** | 36 of 180 | 0 violations |
 | [45755169346](https://github.com/14m6d4/sa-phase-02/actions/runs/45755169346) | 182 / 200 | 48 | **26%** | 105 of 180 | (checked too early; see below) |
 
+Homelab, full-size sale (#43, ADR 0005): 450 people, 50 bot clients × 10 accounts, 500 Seats.
+
+| Run | Sold | Bot Seats | Bot share | People who bought | Invariants |
+| --- | --- | --- | --- | --- | --- |
+| `results/2026-12-06-phase2-bots-run2` (gateway ran out of files, fixed in `b8be15c`) | 500 / 500 (sold out) | 410 | **82%** | 65 of 450 | 0 violations |
+| `results/2026-12-06-phase2-bots-run3` | 500 / 500 (sold out) | 406 | **81%** | 63 of 450 | 0 violations |
+
+`results/2026-12-06-phase2-bots-run1` is void: k6 stopped in setup on a 503 and nothing was sold.
+
 - **The 77% run is the representative one.** The early line holds the 200 bot accounts and about 54 early
   people, in random order, so about 79% of the first places are bots. Seats run out after about 110
   Admissions, bots take 2 Seats and people 1.5, so bots get about 80% of the Seats.
@@ -65,8 +74,8 @@ orders first among Customers admitted together.
 ## Decision on pre-registration
 
 **Status: proposed.** The CI number is indicative: the sale overloads the 2-CPU runner, so sales and
-payment-stub shed load with 503 for part of it. The homelab run (#43) decides. Every valid CI run is
-above the 15% target (26% and 77%), so the #18 trigger condition is met on the evidence so far.
+payment-stub shed load with 503 for part of it. The homelab runs (#43) give 82% and 81%, well above the 15%
+target, so the #18 trigger condition is met.
 
 | Option | Stops | Costs |
 | --- | --- | --- |

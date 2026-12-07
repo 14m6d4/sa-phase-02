@@ -117,7 +117,11 @@ case "$fault" in
 		sleep "$FAULT"
 		docker compose unpause "$service" >/dev/null ;;
 	crash-postgres)
+		victim=$(docker compose ps -q postgres)
 		docker compose kill -s KILL postgres >/dev/null
+		# Backends killed in the middle of a disk write exit only once it completes: until then the container
+		# still runs, and start would do nothing.
+		docker wait "$victim" >/dev/null
 		docker compose start postgres >/dev/null ;;
 esac
 end=$(now)

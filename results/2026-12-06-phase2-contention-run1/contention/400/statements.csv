@@ -1,0 +1,118 @@
+calls,total_ms,mean_ms,query
+123,12971,105.454,"WITH ended AS (
+    UPDATE orders SET status = $1
+    WHERE status = $2 AND id IN (SELECT o.id FROM orders o JOIN events e ON e.id = o.event_id
+       WHERE o.status = $3 AND e.status = $4
+       LIMIT $5 FOR UPDATE OF o SKIP LOCKED)
+    RETURNING id, event_id, customer_id),
+freed AS (
+    UPDATE seats SET order_id = $6, claimed_until = $7
+    WHERE order_id IN (SELECT id FROM ended)
+    RETURNING id, old.order_id AS order_id)
+SELECT e.id, e.event_id, e.customer_id, now() AS at,
+       coalesce(array_agg(f.id ORDER BY f.id) FILTER (WHERE f.id IS NOT NULL), $8) AS seat_ids
+FROM ended e LEFT JOIN freed f ON f.order_id = e.id GROUP BY e.id, e.event_id, e.customer_id"
+24001,12389,0.516,"INSERT INTO orders (customer_id, event_id, status, seat_count, expires_at)
+SELECT $1, id, $5, $2, now() + make_interval(mins => hold_minutes)
+FROM events WHERE id = $3 AND status = $6 AND now() < starts_at AND (NOT gated OR $4)
+ON CONFLICT (customer_id, event_id) WHERE status = $7 DO NOTHING
+RETURNING id, expires_at, created_at"
+23408,474,0.020,"SELECT name, seat_cap >= $1 + (SELECT coalesce(sum(seat_count), $5) FROM orders
+                                   WHERE customer_id = $2 AND event_id = $3 AND status = $6) AS within_cap
+FROM events WHERE id = $4"
+24001,428,0.018,"WITH ended AS (
+    UPDATE orders SET status = $1
+    WHERE status = $5 AND customer_id = $2 AND event_id = $3 AND status = $6 AND expires_at + make_interval(secs => $4) <= now()
+    RETURNING id, event_id, customer_id),
+freed AS (
+    UPDATE seats SET order_id = $7, claimed_until = $8
+    WHERE order_id IN (SELECT id FROM ended)
+    RETURNING id, old.order_id AS order_id)
+SELECT e.id, e.event_id, e.customer_id, now() AS at,
+       coalesce(array_agg(f.id ORDER BY f.id) FILTER (WHERE f.id IS NOT NULL), $9) AS seat_ids
+FROM ended e LEFT JOIN freed f ON f.order_id = e.id GROUP BY e.id, e.event_id, e.customer_id"
+23398,342,0.015,SELECT count(*) FROM seats WHERE event_id = $1 AND id = ANY($2)
+23408,332,0.014,"SELECT id, label FROM seats
+WHERE event_id = $1 AND id = ANY($2) AND (order_id IS NULL OR claimed_until < now())
+ORDER BY id FOR UPDATE SKIP LOCKED"
+52,68,1.299,SELECT pg_database_size($1)
+2439,30,0.012,"SELECT event_id FROM outbox
+WHERE published_at IS NULL
+GROUP BY event_id
+ORDER BY min(id)
+LIMIT $1"
+13,21,1.652,"SELECT name, setting, COALESCE(unit, $1), short_desc, vartype FROM pg_settings WHERE vartype IN ($2 /*, ... */) AND name != $3"
+26822,18,0.001,BEGIN
+123,16,0.133,"WITH ended AS (
+    UPDATE orders SET status = $1
+    WHERE status = $3 AND id IN (SELECT id FROM orders WHERE status = $4 AND expires_at + make_interval(secs => $2) <= now() ORDER BY expires_at LIMIT $5 FOR UPDATE SKIP LOCKED)
+    RETURNING id, event_id, customer_id),
+freed AS (
+    UPDATE seats SET order_id = $6, claimed_until = $7
+    WHERE order_id IN (SELECT id FROM ended)
+    RETURNING id, old.order_id AS order_id)
+SELECT e.id, e.event_id, e.customer_id, now() AS at,
+       coalesce(array_agg(f.id ORDER BY f.id) FILTER (WHERE f.id IS NOT NULL), $8) AS seat_ids
+FROM ended e LEFT JOIN freed f ON f.order_id = e.id GROUP BY e.id, e.event_id, e.customer_id"
+593,6,0.011,SELECT id FROM orders WHERE customer_id = $1 AND event_id = $2 AND status = $3
+13,4,0.346,"SELECT 
+		  pg_database.datname as datname,
+		  tmp.mode as mode,
+		  COALESCE(count, $1) as count 
+		FROM 
+		  (
+		    VALUES 
+		      ($2), 
+		      ($3), 
+		      ($4), 
+		      ($5), 
+		      ($6), 
+		      ($7), 
+		      ($8), 
+		      ($9), 
+		      ($10)
+		  ) AS tmp(mode)
+		  CROSS JOIN pg_database 
+		  LEFT JOIN (
+		    SELECT 
+		      database, 
+		      lower(mode) AS mode, 
+		      count(*) AS count 
+		    FROM 
+		      pg_locks 
+		    WHERE 
+		      database IS NOT NULL 
+		    GROUP BY 
+		      database, 
+		      lower(mode)
+		  ) AS tmp2 ON tmp.mode = tmp2.mode 
+		  and pg_database.oid = tmp2.database 
+		ORDER BY 
+		  1"
+13,3,0.266,"SELECT
+			COUNT(*) AS segments,
+			SUM(size) AS size
+		FROM pg_ls_waldir()
+		WHERE name ~ $1"
+10,2,0.217,"UPDATE seats SET order_id = $1, claimed_until = $2 WHERE id = ANY($3)"
+136,1,0.010,"UPDATE payments SET voiding_until = now() + interval $1 WHERE order_id IN (
+    SELECT p.order_id FROM payments p JOIN orders o ON o.id = p.order_id
+    WHERE p.status IN ($2 /*, ... */) AND o.status <> $3
+      AND o.expires_at + make_interval(secs => $4) <= now()
+      AND (p.voiding_until IS NULL OR p.voiding_until < now())
+    ORDER BY p.order_id LIMIT $5 FOR UPDATE OF p, o SKIP LOCKED)
+RETURNING order_id"
+95,1,0.010,SELECT count(*) FROM outbox WHERE published_at IS NULL
+10,1,0.068,"INSERT INTO seat_projection (event_id, seat_id, state, order_id, claimed_until, version)
+SELECT $1, s, $2, $3, $4, $5
+FROM (SELECT DISTINCT s FROM unnest($6) AS s) AS seats
+ON CONFLICT (event_id, seat_id) DO UPDATE
+SET state = EXCLUDED.state, order_id = EXCLUDED.order_id, claimed_until = EXCLUDED.claimed_until,
+    version = EXCLUDED.version
+WHERE seat_projection.version < EXCLUDED.version"
+10,1,0.062,"INSERT INTO order_projection (event_id, order_id, status, claimed_until, version)
+VALUES ($1, $2, $3, $4, $5)
+ON CONFLICT (event_id, order_id) DO UPDATE
+SET status = EXCLUDED.status, claimed_until = EXCLUDED.claimed_until, version = EXCLUDED.version
+WHERE order_projection.version < EXCLUDED.version"
+52,0,0.009,SET LOCAL lock_timeout = $1

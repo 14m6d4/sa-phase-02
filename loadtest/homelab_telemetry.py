@@ -1,7 +1,13 @@
 """Runs on the sut VM while a measured k6 run goes (homelab.py pipes it over SSH): once a second one
 CSV line on stdout with the CPU of java and PostgreSQL (% of one core), iowait, Hikari, Tomcat and GC
 (actuator, when the service has it) and PostgreSQL's active backends by wait type. The columns are those
-of the Kaggle notebook without k6's, which homelab.py appends on the load VM. Ends when stdout closes."""
+of the Kaggle notebook without k6's, which homelab.py appends on the load VM. Ends when stdout closes.
+
+  homelab_telemetry.py BASE_URL POSTGRES_CONTAINER TOKEN [PGUSER [PROMETHEUS_URL]]
+
+The baseline answers /actuator/metrics on its API port behind a token; phase 2 publishes only
+/actuator/prometheus on a management port (PROMETHEUS_URL, one sales instance), where cpu_java is every
+Java service on the VM."""
 import csv
 import glob
 import json
@@ -13,6 +19,8 @@ import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
 BASE_URL, CONTAINER, TOKEN = sys.argv[1:4]  # TOKEN: an access token, since phase 1 guards its actuator
+PGUSER = sys.argv[4] if len(sys.argv) > 4 else "ticket"
+PROMETHEUS_URL = sys.argv[5] if len(sys.argv) > 5 else None
 COLUMNS = ["t", "cpu_java", "cpu_postgres", "iowait", "hikari_active", "hikari_pending", "hikari_acquire_count",
            "hikari_acquire_total_ms", "tomcat_busy", "gc_pause_count", "gc_pause_total_ms",
            "pg_active", "pg_lock", "pg_lwlock", "pg_io", "pg_other"]
@@ -33,6 +41,29 @@ def actuator(name):
             return {m["statistic"]: m["value"] for m in json.load(r)["measurements"]}
     except (OSError, ValueError):
         return {}
+
+
+# The same measurements from Micrometer's Prometheus names, summed over every series of the name.
+PROMETHEUS = {"active": {"VALUE": "hikaricp_connections_active"}, "pending": {"VALUE": "hikaricp_connections_pending"},
+              "acquire": {"COUNT": "hikaricp_connections_acquire_seconds_count",
+                          "TOTAL_TIME": "hikaricp_connections_acquire_seconds_sum"},
+              "tomcat": {"VALUE": "tomcat_threads_busy_threads"},
+              "gc": {"COUNT": "jvm_gc_pause_seconds_count", "TOTAL_TIME": "jvm_gc_pause_seconds_sum"}}
+
+
+def prometheus():
+    """Every metric of METRICS by statistic, from one scrape; {} for each when the scrape fails."""
+    totals = {}
+    try:
+        with urllib.request.urlopen(PROMETHEUS_URL, timeout=1) as r:
+            for line in r.read().decode().splitlines():
+                if line and not line.startswith("#"):
+                    name, value = line.split("{", 1)[0].split(" ", 1)[0], line.rsplit(" ", 1)[1]
+                    totals[name] = totals.get(name, 0.0) + float(value)
+    except (OSError, ValueError, IndexError):
+        pass
+    return {key: {stat: totals[name] for stat, name in names.items() if name in totals}
+            for key, names in PROMETHEUS.items()}
 
 
 def cpu_ticks():
@@ -56,7 +87,7 @@ def iowait_ticks():
 
 
 # One session for the whole run: a psql per second would be load of its own.
-psql = subprocess.Popen(["docker", "exec", "-i", CONTAINER, "psql", "-U", "ticket", "-d", "ticket", "-qtA"],
+psql = subprocess.Popen(["docker", "exec", "-i", CONTAINER, "psql", "-U", PGUSER, "-d", "ticket", "-qtA"],
                         stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, bufsize=1)
 
 
@@ -84,7 +115,7 @@ try:
                 # An exiting process takes its ticks with it, so a group can briefly seem to shrink.
                 row[f"cpu_{name}"] = round(max(now_ticks[name] - ticks[name], 0) / CLK_TCK / (now - last) * 100, 1)
             ticks, iowait, total, last = now_ticks, now_iowait, now_total, now
-            m = dict(zip(METRICS, pool.map(actuator, METRICS.values())))
+            m = prometheus() if PROMETHEUS_URL else dict(zip(METRICS, pool.map(actuator, METRICS.values())))
             row.update(hikari_active=m["active"].get("VALUE", ""), hikari_pending=m["pending"].get("VALUE", ""),
                        hikari_acquire_count=m["acquire"].get("COUNT", ""),
                        hikari_acquire_total_ms=m["acquire"]["TOTAL_TIME"] * 1000 if "TOTAL_TIME" in m["acquire"] else "",

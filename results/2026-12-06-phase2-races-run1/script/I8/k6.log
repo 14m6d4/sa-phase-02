@@ -1,0 +1,40 @@
+
+         /\      Grafana   /‾‾/  
+    /\  /  \     |\  __   /  /   
+   /  \/    \    | |/ /  /   ‾‾\ 
+  /          \   |   (  |  (‾)  |
+ / __________ \  |_|\_\  \_____/ 
+
+
+     execution: local
+        script: /home/ubuntu/bench/checkout/loadtest/k6/race.js
+        output: -
+
+     scenarios: (100.00%) 1 scenario, 1 max VUs, 30m30s max duration (incl. graceful stop):
+              * I8: 100 iterations for each of 1 VUs (maxDuration: 30m0s, gracefulStop: 30s)
+
+
+running (00m01.0s), 1/1 VUs, 49 complete and 0 interrupted iterations
+I8     [  49% ] 1 VUs  00m01.0s/30m0s  049/100 iters, 100 per VU
+
+running (00m02.0s), 0/1 VUs, 100 complete and 0 interrupted iterations
+I8   ✓ [ 100% ] 1 VUs  00m02.0s/30m0s  100/100 iters, 100 per VU
+     data_received..................: 966 kB 484 kB/s
+     data_sent......................: 1.8 MB 882 kB/s
+     http_req_blocked...............: avg=24.97µs  min=1.72µs  med=2.6µs    max=3.45ms  p(95)=6.73µs   p(99)=35.04µs 
+     http_req_connecting............: avg=21.16µs  min=0s      med=0s       max=3.39ms  p(95)=0s       p(99)=0s      
+     http_req_duration..............: avg=9.19ms   min=2.67ms  med=8.98ms   max=18.09ms p(95)=13.74ms  p(99)=16.36ms 
+       { expected_response:true }...: avg=9.19ms   min=2.67ms  med=8.98ms   max=18.09ms p(95)=13.74ms  p(99)=16.36ms 
+     http_req_failed................: 0.00%  ✓ 0           ✗ 2108
+     http_req_receiving.............: avg=152.45µs min=15.44µs med=136.81µs max=3.99ms  p(95)=295.67µs p(99)=874.71µs
+     http_req_sending...............: avg=33.51µs  min=6.21µs  med=9.16µs   max=2.89ms  p(95)=135.89µs p(99)=589.88µs
+     http_req_tls_handshaking.......: avg=0s       min=0s      med=0s       max=0s      p(95)=0s       p(99)=0s      
+     http_req_waiting...............: avg=9ms      min=2.63ms  med=8.74ms   max=17.81ms p(95)=13.57ms  p(99)=15.9ms  
+     http_reqs......................: 2108   1054.996265/s
+     iteration_duration.............: avg=19.94ms  min=16.37ms med=19.14ms  max=34.57ms p(95)=25.37ms  p(99)=33.05ms 
+     iterations.....................: 100    50.047261/s
+     race_rounds....................: 100    50.047261/s
+     vus............................: 1      min=1         max=1 
+     vus_max........................: 1      min=1         max=1 
+running (00m02.0s), 0/1 VUs, 100 complete and 0 interrupted iterations
+I8   ✓ [ 100% ] 1 VUs  00m02.0s/30m0s  100/100 iters, 100 per VU

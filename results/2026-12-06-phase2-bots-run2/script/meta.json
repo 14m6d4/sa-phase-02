@@ -1,0 +1,4 @@
+{"event_id": 1, "event_name": "Loadtest Bots 20261206T160859Z", "seats": 500, "seat_cap": 2, "humans": 450,
+ "bot_clients": 50, "accounts_per_bot": 10, "pre_s": 60, "spread_s": 30,
+ "early_share": 0.3, "open_at_ms": 1796573579000, "human_ips": "172.18.254.11-172.18.255.204", "bot_ips": "172.18.255.205-172.18.255.254",
+ "commit": "3323b8cccc05c48caa3958b133e2f7a9b2500a22", "started_at": "2026-12-06T16:08:59Z"}

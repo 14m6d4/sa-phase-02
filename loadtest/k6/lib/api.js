@@ -114,6 +114,13 @@ export function release(eventId, seatId, orderId, token, params) {
 	return V2 ? http.del(...cancelRequest(orderId, token, params).slice(1)) : releaseHold(eventId, seatId, token, params);
 }
 
+// Gives up an Order whose payment failed, so its Customer can claim again: v2 allows one Pending Order
+// per Customer and Event, which would refuse that Customer's claims there until it expires; v1 needs
+// nothing. Not tagged as load: the failed payment is what the step counts.
+export function abandon(orderId, token) {
+	if (V2 && orderId) http.del(...cancelRequest(orderId, token, { tags: { name: 'DELETE /orders/{id}' } }).slice(1));
+}
+
 // The Waiting Room step of a Gated Event (v2 only): joins, then polls until Admission. Returns the
 // params of the Order request (the admission token as a header), or null when deadline (ms since
 // epoch) passes first. 429 and 503 mean wait, as in hot-sale.js.

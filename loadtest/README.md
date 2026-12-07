@@ -25,7 +25,8 @@ Before/after runs happen on the homelab (`homelab.py`, ADR 0005), the baseline v
 | `races.sh`, `races.yml` | v2 only: race tests I1..I13 on docker compose, each on fresh Events, then `sql/invariants-v2.sql` with the provider's charges |
 | `seat_map_freshness.py` | measures hot-sale lag from sales commit to catalogue Seat Map and sold-out visibility (`test_seat_map_freshness.py` checks it) |
 | `security_attacks.py` | pass/fail attack probes for phase 1 findings S1, S2, S3 and S7 (`test_security_attacks.py` checks it; `deploy/security-tests.sh` runs it against phase 2 and `phase-01-baseline`) |
-| `homelab.py`, `homelab-session1.sh` | one measured run on the homelab VMs; session 1 of the baseline (`test_homelab.py` checks the decisions) |
+| `homelab.py`, `homelab-session1.sh`, `homelab-final.sh` | one measured run on the homelab VMs; session 1 of the baseline; the final session of phase 2 with the drift check (`test_homelab.py` checks the decisions) |
+| `seed_v2.py` | `seed.sql`'s Customers and scenario Events on phase 2, the Events through the admin API so catalogue lists them |
 | `footprint.py` | at no load: seat-map bytes on the wire, SQL statements per request |
 | `report.py` | judges results (`test_report.py` checks it) |
 
@@ -56,7 +57,8 @@ version's requests, and every other path and payload is the same on both.
 
 So v2 reports one `POST /orders` series where v1 reports a hold and an order series; race I2 on v2
 sends the concurrent orders for one Seat, and I5 releases by cancelling the Order. `seed.sql`,
-`sql/*.sql`, `footprint.py` and the notebook still read the baseline schema.
+`sql/invariants.sql`, `sql/hot-sale.sql`, `footprint.py` and the notebook read the baseline schema; `seed_v2.py`,
+`sql/invariants-v2.sql` and `sql/hot-sale-v2.sql` are their phase 2 counterparts.
 
 ## Kaggle run
 
@@ -107,7 +109,13 @@ else to install). Every run is one command and one results directory:
 | `python3 loadtest/homelab.py run --scenario book --run 1` | one run; scenarios: browse, book, contention, login, hot-sale, race |
 | `... --sync on` | the same with `synchronous_commit = on`: the durable write ceiling |
 | `python3 loadtest/homelab.py lock <run 1> <run 2> --durable <run> <run>` | `results/spike-rates.json`: hot sale at the lower `book` ceiling, faults at half of it |
+| `... --version phase2` | the same scenario on phase 2 at the checkout's commit, with 2 sales instances (#43) |
+| `... --version phase2 --scenario book --sales 4` | a point of the scaling curve: `book` and `browse` with 1, 2 or 4 sales instances |
+| `... --version phase2 --scenario hot-sale --tracing on` | what tracing costs: `book` and `hot-sale` again with tracing |
+| `python3 loadtest/homelab.py script races --run 1` | `races.sh` on `sut` against phase 2; also `bots` and `fault-<fault>` (`kill-sales`, `pause-postgres`, `crash-postgres`, `pause-redis`, `pause-stub`) |
 | `bash loadtest/homelab-session1.sh` | all of session 1, in tmux; start it again to finish an interrupted one |
+| `python3 loadtest/homelab.py drift <baseline book run>` | `results/drift-check.json`: the baseline's `book` ceiling again against the runs the rates were locked from; more than 10% apart means the homelab drifted |
+| `bash loadtest/homelab-final.sh` | all of the final session (#43): the drift check, phase 2, the scaling curve, tracing, faults, bots and races; resumable like session 1 |
 | `python3 loadtest/report.py results/<run>` | the tables of a run |
 
 A run with other settings (`--duration`, `--rate`, ...) needs a `--label`, and an aborted run is kept as
@@ -115,6 +123,28 @@ A run with other settings (`--duration`, `--rate`, ...) needs a `--label`, and a
 cpusets or VM differ. The steps of the search lie 33% or more apart, so two ceilings either agree or are
 refused; measure `book` again (`--run 3`) and report all three. `hot-sale` reads the locked rate. The steps of one run share a database, so `book`
 moves on to unused Seats and `contention` to the next Event.
+
+**Phase 2** (`--version phase2`, #43) builds every service image of the checkout's commit and starts it with
+`homelab-phase2.yml`. Its split mirrors the baseline's: PostgreSQL 9-12 and the exporters 13 as there, and the
+baseline's backend CPUs 0-8 shared as gateway 0, identity 1, waiting-room, redis and payment-stub 2, catalogue and
+kafka 3, sales 4-8; every sales instance shares 4-8, so the scaling curve adds instances, not CPUs. `seed_v2.py`
+makes `seed.sql`'s Customers and Events, the Events through the admin API so that catalogue gets them from the
+outbox; hot-sale Events are Gated and the buyers queue in the Waiting Room. Two settings differ from
+`docker-compose.yml`, and `meta.json` records them under `bench`: the gateway lifts the Waiting Room's per-IP join
+limit, since every k6 buyer comes from `load`'s one address (`bots.sh` measures that limit, #42), and access tokens
+live 60 minutes instead of 5, since minting 6,000 hot-sale tokens takes longer than that. Runs compared with the
+baseline have tracing off; `--tracing on` measures its cost. Phase 2's checks read the sales schema
+(`sql/invariants-v2.sql` with the provider's charges, `sql/hot-sale-v2.sql`).
+
+**Scripts on `sut`** (`homelab.py script <name>`): `races.sh`, `faults.sh` and `bots.sh` drive `docker compose`
+themselves, so they run on `sut`. `homelab.py` builds phase 2 as for a measured run, pushes the commit to a clean
+checkout on `sut` (`bench/checkout`, since the scripts refuse uncommitted changes and record `HEAD`), starts the
+stack with the same split and two sales instances (`COMPOSE_FILE` names the overlays) and the gateway config as it
+is, since `bots.sh` measures its join limit. k6 runs on `sut`'s CPU 13 beside the exporters, off the services'
+CPUs 0-12. Faults put the locked fault rate on the stack (`spike-rates.json`), `crash-postgres` the durable one with
+`synchronous_commit = on`. `results/<date>-phase2-<name>[-durable]-run<n>/` holds `meta.json` with the run's facts
+and the script's exit code, `script.log`, and the script's own results under `script/`; a script exits non-zero on a
+violation as on breakage, so read its report.
 
 Once, in the server's iLO or BIOS: HPE Power Regulator **Static High Performance**. Under Dynamic Power Savings
 the firmware ran lightly loaded cores at 1.2 GHz whatever the governor, so light steps looked 1.3 to 1.5 times
@@ -278,11 +308,12 @@ Results go to `loadtest/results/<date>-phase2-races/<race>/` (`summary.json`, `i
 violation, server error (except I9's, which the kill causes), round that could not be set up, or violated
 invariant, and I9 fails unless the kill left a charge to void.
 
-`homelab.py` does not call it yet (#43). It runs on the host of the compose stack (`sut`), since it drives the
-stack with `docker compose` (the `races.yml` overlay, killing sales for I9, psql, the stub's `GET /charges`) and
-runs k6 there too: races measure correctness, so k6 sharing `sut` does not skew them, but keep them out of the
-timed runs. On exit it brings the plain stack back up; run the races last, or before a fresh `up` for measured
-runs. The 13 races take about 25 minutes; copy `report.py`'s table into the repo-root `results/` with the session's metadata.
+On the homelab, `homelab.py script races` runs it on `sut` (Homelab run, above). It runs on the host of the compose
+stack, since it drives the stack with `docker compose` (the `races.yml` overlay, killing sales for I9, psql, the
+stub's `GET /charges`) and runs k6 there too: races measure correctness, so k6 sharing `sut` does not skew them, but
+keep them out of the timed runs. On exit it brings the plain stack back up; run the races last, or before a fresh
+`up` for measured runs. The 13 races take about 25 minutes. With `COMPOSE_FILE` set, `races.yml` goes over the files
+it names instead of `docker-compose.yml`.
 
 ## Fault injection (#41)
 

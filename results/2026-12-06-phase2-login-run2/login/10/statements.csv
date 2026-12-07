@@ -1,0 +1,119 @@
+calls,total_ms,mean_ms,query
+601,342,0.569,"WITH family AS (
+	INSERT INTO refresh_families (id, customer_id, expires_at)
+	VALUES ($1, $2, now() + make_interval(secs => $3))
+	RETURNING id, expires_at
+)
+INSERT INTO refresh_tokens (family_id, token_hash, expires_at)
+SELECT id, $4, LEAST(now() + make_interval(secs => $5), expires_at)
+FROM family"
+52,63,1.208,SELECT pg_database_size($1)
+2642,32,0.012,"SELECT event_id FROM outbox
+WHERE published_at IS NULL
+GROUP BY event_id
+ORDER BY min(id)
+LIMIT $1"
+13,21,1.585,"SELECT name, setting, COALESCE(unit, $1), short_desc, vartype FROM pg_settings WHERE vartype IN ($2 /*, ... */) AND name != $3"
+601,19,0.031,"SELECT id, email, password_hash, full_name, role FROM customers WHERE email = $1"
+13,4,0.318,"SELECT 
+		  pg_database.datname as datname,
+		  tmp.mode as mode,
+		  COALESCE(count, $1) as count 
+		FROM 
+		  (
+		    VALUES 
+		      ($2), 
+		      ($3), 
+		      ($4), 
+		      ($5), 
+		      ($6), 
+		      ($7), 
+		      ($8), 
+		      ($9), 
+		      ($10)
+		  ) AS tmp(mode)
+		  CROSS JOIN pg_database 
+		  LEFT JOIN (
+		    SELECT 
+		      database, 
+		      lower(mode) AS mode, 
+		      count(*) AS count 
+		    FROM 
+		      pg_locks 
+		    WHERE 
+		      database IS NOT NULL 
+		    GROUP BY 
+		      database, 
+		      lower(mode)
+		  ) AS tmp2 ON tmp.mode = tmp2.mode 
+		  and pg_database.oid = tmp2.database 
+		ORDER BY 
+		  1"
+13,3,0.248,"SELECT
+			COUNT(*) AS segments,
+			SUM(size) AS size
+		FROM pg_ls_waldir()
+		WHERE name ~ $1"
+135,2,0.018,"WITH ended AS (
+    UPDATE orders SET status = $1
+    WHERE status = 'PENDING' AND id IN (SELECT o.id FROM orders o JOIN events e ON e.id = o.event_id
+       WHERE o.status = 'PENDING' AND e.status = 'CANCELLED'
+       LIMIT 500 FOR UPDATE OF o SKIP LOCKED)
+    RETURNING id, event_id, customer_id),
+freed AS (
+    UPDATE seats SET order_id = NULL, claimed_until = NULL
+    WHERE order_id IN (SELECT id FROM ended)
+    RETURNING id, old.order_id AS order_id)
+SELECT e.id, e.event_id, e.customer_id, now() AS at,
+       coalesce(array_agg(f.id ORDER BY f.id) FILTER (WHERE f.id IS NOT NULL), '{}') AS seat_ids
+FROM ended e LEFT JOIN freed f ON f.order_id = e.id GROUP BY e.id, e.event_id, e.customer_id"
+3047,2,0.001,BEGIN
+135,2,0.012,"UPDATE payments SET voiding_until = now() + interval '2 minutes' WHERE order_id IN (
+    SELECT p.order_id FROM payments p JOIN orders o ON o.id = p.order_id
+    WHERE p.status IN ('STARTED', 'CAPTURED') AND o.status <> 'PAID'
+      AND o.expires_at + make_interval(secs => $1) <= now()
+      AND (p.voiding_until IS NULL OR p.voiding_until < now())
+    ORDER BY p.order_id LIMIT 100 FOR UPDATE OF p, o SKIP LOCKED)
+RETURNING order_id"
+135,2,0.012,"WITH ended AS (
+    UPDATE orders SET status = $1
+    WHERE status = 'PENDING' AND id IN (SELECT id FROM orders WHERE status = 'PENDING' AND expires_at + make_interval(secs => $2) <= now() ORDER BY expires_at LIMIT 500 FOR UPDATE SKIP LOCKED)
+    RETURNING id, event_id, customer_id),
+freed AS (
+    UPDATE seats SET order_id = NULL, claimed_until = NULL
+    WHERE order_id IN (SELECT id FROM ended)
+    RETURNING id, old.order_id AS order_id)
+SELECT e.id, e.event_id, e.customer_id, now() AS at,
+       coalesce(array_agg(f.id ORDER BY f.id) FILTER (WHERE f.id IS NOT NULL), '{}') AS seat_ids
+FROM ended e LEFT JOIN freed f ON f.order_id = e.id GROUP BY e.id, e.event_id, e.customer_id"
+94,1,0.014,SELECT count(*) FROM outbox WHERE published_at IS NULL
+13,0,0.016,"SELECT
+	CASE
+		WHEN NOT pg_is_in_recovery() THEN $1
+                WHEN pg_last_wal_receive_lsn () = pg_last_wal_replay_lsn () THEN $2
+		ELSE GREATEST ($3, EXTRACT($4 FROM (now() - pg_last_xact_replay_timestamp())))
+	END AS lag,
+	CASE
+		WHEN pg_is_in_recovery() THEN $5
+		ELSE $6
+	END as is_replica,
+	GREATEST ($7, EXTRACT($8 FROM (now() - pg_last_xact_replay_timestamp()))) as last_replay"
+13,0,0.014,"SELECT pg_roles.rolname, pg_roles.rolconnlimit FROM pg_roles"
+26,0,0.007,SELECT version()
+13,0,0.014,"SELECT
+		slot_name,
+		slot_type,
+		CASE WHEN pg_is_in_recovery() THEN
+		    pg_last_wal_receive_lsn() - $1
+		ELSE
+		    pg_current_wal_lsn() - $2
+		END AS current_wal_lsn,
+		COALESCE(confirmed_flush_lsn, $3) - $4 AS confirmed_flush_lsn,
+		active,
+		safe_wal_size,
+		wal_status
+	FROM pg_replication_slots"
+13,0,0.009,"SELECT pg_database.datname, pg_database.datconnlimit FROM pg_database"
+13,0,0.009,"SELECT slot_name, database, active,
+				(case pg_is_in_recovery() when $1 then pg_wal_lsn_diff(pg_last_wal_receive_lsn(), restart_lsn) else pg_wal_lsn_diff(pg_current_wal_lsn(), restart_lsn) end) as pg_wal_lsn_diff
+			FROM pg_replication_slots"

@@ -1,6 +1,6 @@
 # The load VM's monitoring, kept off k6's CPUs (homelab.py pins k6 to 0-11):
 #   PRIVATE_IP=<load ip> SUT_HOST=<sut ip> GRAFANA_ADMIN_PASSWORD=... docker compose \
-#     -f deploy/observability/compose.yml -f loadtest/homelab-load.yml up -d prometheus grafana
+#     -f deploy/observability/compose.yml -f loadtest/homelab-load.yml up -d prometheus grafana jaeger
 services:
   jaeger:
     cpuset: ${JAEGER_CPUS:-12-13}

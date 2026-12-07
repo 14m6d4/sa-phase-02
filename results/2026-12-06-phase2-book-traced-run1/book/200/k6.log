@@ -1,0 +1,25 @@
+     ✗ seat claimed
+      ↳  99% — ✓ 11999 / ✗ 1
+     ✓ order is 201 PENDING
+     ✓ pay is 200 PAID
+
+     checks.........................: 99.99% ✓ 35997      ✗ 1    
+     data_received..................: 43 MB  643 kB/s
+     data_sent......................: 19 MB  294 kB/s
+     http_req_blocked...............: avg=10.71µs  min=2.34µs  med=4.82µs   max=6.5ms    p(90)=7.82µs   p(95)=20.51µs  p(99)=46.9µs  
+     http_req_connecting............: avg=4µs      min=0s      med=0s       max=6.4ms    p(90)=0s       p(95)=0s       p(99)=0s      
+     http_req_duration..............: avg=56.91ms  min=3.33ms  med=22.98ms  max=332.33ms p(90)=109.48ms p(95)=111.98ms p(99)=142.42ms
+       { expected_response:true }...: avg=56.91ms  min=3.33ms  med=22.93ms  max=332.33ms p(90)=109.48ms p(95)=111.98ms p(99)=142.43ms
+     ✓ { phase:load }...............: avg=58.18ms  min=3.42ms  med=105.24ms max=332.33ms p(90)=109.54ms p(95)=112.12ms p(99)=142.29ms
+     http_req_failed................: 0.00%  ✓ 1          ✗ 24798
+     ✓ { phase:load }...............: 0.00%  ✓ 1          ✗ 23998
+     http_req_receiving.............: avg=77.81µs  min=20.53µs med=66.48µs  max=3.79ms   p(90)=111.76µs p(95)=149.24µs p(99)=233.42µs
+     http_req_sending...............: avg=28.22µs  min=5.26µs  med=25.17µs  max=616.19µs p(90)=47.66µs  p(95)=57.96µs  p(99)=77.78µs 
+     http_req_tls_handshaking.......: avg=0s       min=0s      med=0s       max=0s       p(90)=0s       p(95)=0s       p(99)=0s      
+     http_req_waiting...............: avg=56.8ms   min=3.26ms  med=22.67ms  max=332.25ms p(90)=109.38ms p(95)=111.91ms p(99)=142.33ms
+     http_reqs......................: 24799  375.465095/s
+     ✓ { phase:load }...............: 23999  363.352829/s
+     iteration_duration.............: avg=116.87ms min=43.89ms med=112.81ms max=387.89ms p(90)=120ms    p(95)=131.43ms p(99)=212.02ms
+     iterations.....................: 12000  181.683985/s
+     vus............................: 3      min=0        max=37 
+     vus_max........................: 200    min=200      max=200

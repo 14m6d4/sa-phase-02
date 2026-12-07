@@ -1,0 +1,2 @@
+PASS SQL verification
+event 428: 10 claims won, 10 kept, on 10 seats

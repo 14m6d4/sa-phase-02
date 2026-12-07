@@ -1,0 +1,26 @@
+{
+  "fault": "pause-postgres",
+  "fault_seconds": 21.34,
+  "requests_in_fault": 3337,
+  "failed_in_fault": 3080,
+  "failed_share_in_fault": 0.923,
+  "failure_ms_p95": 10.829406,
+  "failure_ms_max": 3131.802457,
+  "statuses_in_fault": {
+    "200": 120,
+    "201": 137,
+    "503": 3080
+  },
+  "p95_ms_before": 189.055451,
+  "recovery_from": "end",
+  "recovery_s": 0,
+  "targets": {
+    "recovery_s": 10,
+    "failure_ms_p95": 1000
+  },
+  "checks": {
+    "recovered within target": true,
+    "failures fast": true
+  },
+  "verdict": "met"
+}

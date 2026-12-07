@@ -1,0 +1,25 @@
+     ✓ viewer gets the seat map
+
+     checks.........................: 100.00% ✓ 999       ✗ 0   
+     data_received..................: 422 MB  14 MB/s
+     data_sent......................: 1.6 MB  51 kB/s
+     e2e_ms.........................: avg=1.19s    min=1.16s    med=1.18s    max=1.79s    p(90)=1.23s    p(95)=1.27s    p(99)=1.36s   
+     http_req_blocked...............: avg=21.46µs  min=3.27µs   med=5.09µs   max=950.47µs p(90)=9.22µs   p(95)=21.07µs  p(99)=657.34µs
+     http_req_connecting............: avg=13.08µs  min=0s       med=0s       max=822.55µs p(90)=0s       p(95)=0s       p(99)=561.08µs
+     http_req_duration..............: avg=17.46ms  min=977.04µs med=1.97ms   max=403.07ms p(90)=112.37ms p(95)=116.31ms p(99)=126.3ms 
+       { expected_response:true }...: avg=17.46ms  min=977.04µs med=1.97ms   max=403.07ms p(90)=112.37ms p(95)=116.31ms p(99)=126.3ms 
+     ✓ { phase:load }...............: avg=17.4ms   min=977.04µs med=1.97ms   max=403.07ms p(90)=112.33ms p(95)=116.3ms  p(99)=126.23ms
+     http_req_failed................: 0.00%   ✓ 0         ✗ 2290
+     ✓ { phase:load }...............: 0.00%   ✓ 0         ✗ 2288
+     http_req_receiving.............: avg=713.2µs  min=38.63µs  med=816.07µs max=20.26ms  p(90)=1.19ms   p(95)=1.35ms   p(99)=3.61ms  
+     http_req_sending...............: avg=33.67µs  min=9.58µs   med=36.06µs  max=289.34µs p(90)=51.78µs  p(95)=60.79µs  p(99)=88.42µs 
+     http_req_tls_handshaking.......: avg=0s       min=0s       med=0s       max=0s       p(90)=0s       p(95)=0s       p(99)=0s      
+     http_req_waiting...............: avg=16.71ms  min=357.25µs med=866.4µs  max=402.91ms p(90)=112.24ms p(95)=116.23ms p(99)=126.18ms
+     http_reqs......................: 2290    73.153522/s
+     ✓ { phase:load }...............: 2288    73.089632/s
+     iteration_duration.............: avg=241.19ms min=1.33ms   med=1.97ms   max=1.79s    p(90)=1.18s    p(95)=1.19s    p(99)=1.26s   
+     iterations.....................: 1249    39.899017/s
+     outcome_abandoned..............: 25      0.798619/s
+     outcome_paid...................: 225     7.187573/s
+     vus............................: 4       min=1       max=13
+     vus_max........................: 50      min=50      max=50

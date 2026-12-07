@@ -1,0 +1,24 @@
+     ✓ event list is 200
+     ✓ seat map is complete
+
+     checks.........................: 100.00% ✓ 11928      ✗ 0    
+     data_received..................: 402 MB  6.7 MB/s
+     data_sent......................: 1.2 MB  20 kB/s
+     dropped_iterations.............: 37      0.614971/s
+     http_req_blocked...............: avg=14µs     min=2.97µs   med=4.72µs   max=6.5ms   p(90)=8.25µs   p(95)=20µs    p(99)=474.84µs
+     http_req_connecting............: avg=7.07µs   min=0s       med=0s       max=6.41ms  p(90)=0s       p(95)=0s      p(99)=385.19µs
+     http_req_duration..............: avg=14.73ms  min=327.56µs med=966.6µs  max=1.69s   p(90)=3.28ms   p(95)=14.07ms p(99)=364.94ms
+       { expected_response:true }...: avg=14.73ms  min=327.56µs med=966.6µs  max=1.69s   p(90)=3.28ms   p(95)=14.07ms p(99)=364.94ms
+     ✓ { phase:load }...............: avg=14.68ms  min=327.56µs med=966.16µs max=1.69s   p(90)=2.55ms   p(95)=13.77ms p(99)=368.25ms
+     http_req_failed................: 0.00%   ✓ 0          ✗ 11948
+     ✓ { phase:load }...............: 0.00%   ✓ 0          ✗ 11928
+     http_req_receiving.............: avg=460.23µs min=22.74µs  med=249.93µs max=62.6ms  p(90)=573.15µs p(95)=632.8µs p(99)=2.67ms  
+     http_req_sending...............: avg=30.89µs  min=6.66µs   med=24.85µs  max=18.63ms p(90)=41.81µs  p(95)=52.92µs p(99)=73.6µs  
+     http_req_tls_handshaking.......: avg=0s       min=0s       med=0s       max=0s      p(90)=0s       p(95)=0s      p(99)=0s      
+     http_req_waiting...............: avg=14.24ms  min=263.56µs med=677.84µs max=1.69s   p(90)=2.03ms   p(95)=13.17ms p(99)=364.4ms 
+     http_reqs......................: 11948   198.585651/s
+     ✓ { phase:load }...............: 11928   198.253234/s
+     iteration_duration.............: avg=32.94ms  min=3.89ms   med=5.26ms   max=1.91s   p(90)=11.44ms  p(95)=48.51ms p(99)=1.17s   
+     iterations.....................: 5964    99.126617/s
+     vus............................: 1       min=0        max=112
+     vus_max........................: 137     min=100      max=137

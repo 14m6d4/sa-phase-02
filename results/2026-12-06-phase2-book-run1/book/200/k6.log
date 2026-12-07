@@ -1,0 +1,26 @@
+     ✗ seat claimed
+      ↳  90% — ✓ 10805 / ✗ 1196
+     ✓ order is 201 PENDING
+     ✗ pay is 200 PAID
+      ↳  94% — ✓ 10260 / ✗ 545
+
+     checks.........................: 94.82% ✓ 31870      ✗ 1741 
+     data_received..................: 42 MB  624 kB/s
+     data_sent......................: 19 MB  284 kB/s
+     http_req_blocked...............: avg=10.55µs  min=2.21µs  med=4.78µs   max=6.08ms   p(90)=7.13µs   p(95)=20.05µs  p(99)=44.02µs 
+     http_req_connecting............: avg=3.89µs   min=0s      med=0s       max=6.01ms   p(90)=0s       p(95)=0s       p(99)=0s      
+     http_req_duration..............: avg=53.11ms  min=2.15ms  med=8.34ms   max=717.84ms p(90)=109.4ms  p(95)=112.32ms p(99)=160.75ms
+       { expected_response:true }...: avg=56.55ms  min=3.27ms  med=14.2ms   max=717.84ms p(90)=109.58ms p(95)=112.4ms  p(99)=145.06ms
+     ✓ { phase:load }...............: avg=55.24ms  min=2.3ms   med=8.02ms   max=717.84ms p(90)=109.55ms p(95)=112.54ms p(99)=161ms   
+     http_req_failed................: 9.46%  ✓ 2286       ✗ 21865
+     ✓ { phase:load }...............: 7.63%  ✓ 1741       ✗ 21065
+     http_req_receiving.............: avg=87.83µs  min=20.81µs med=67.55µs  max=18.4ms   p(90)=121.75µs p(95)=165.92µs p(99)=294.89µs
+     http_req_sending...............: avg=27.46µs  min=5.68µs  med=25.11µs  max=386.29µs p(90)=44.88µs  p(95)=55.37µs  p(99)=75.15µs 
+     http_req_tls_handshaking.......: avg=0s       min=0s      med=0s       max=0s       p(90)=0s       p(95)=0s       p(99)=0s      
+     http_req_waiting...............: avg=52.99ms  min=2.01ms  med=8.21ms   max=717.62ms p(90)=109.31ms p(95)=112.22ms p(99)=160.69ms
+     http_reqs......................: 24151  362.594845/s
+     ✓ { phase:load }...............: 22806  342.401475/s
+     iteration_duration.............: avg=105.95ms min=2.6ms   med=112.42ms max=831.33ms p(90)=120.03ms p(95)=131.15ms p(99)=335.1ms 
+     iterations.....................: 12001  180.178905/s
+     vus............................: 23     min=0        max=97 
+     vus_max........................: 200    min=200      max=200

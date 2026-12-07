@@ -1,0 +1,103 @@
+ Container bench-waiting-room-1 Running 
+ Container bench-redis-1 Running 
+ Container bench-catalogue-1 Running 
+ Container bench-kafka-1 Running 
+ Container bench-postgres-exporter-1 Running 
+ Container bench-postgres-1 Running 
+ Container bench-cadvisor-1 Running 
+ Container bench-gateway-1 Running 
+ Container bench-identity-1 Running 
+ Container bench-sales-1 Recreate 
+ Container bench-sales-2 Stopping 
+ Container bench-payment-stub-1 Recreate 
+ Container bench-sales-2 Stopped 
+ Container bench-sales-2 Removing 
+ Container bench-sales-2 Removed 
+ Container bench-payment-stub-1 Recreated 
+ Container bench-sales-1 Recreated 
+ Container bench-payment-stub-1 Starting 
+ Container bench-kafka-1 Waiting 
+ Container bench-redis-1 Waiting 
+ Container bench-postgres-1 Waiting 
+ Container bench-redis-1 Healthy 
+ Container bench-postgres-1 Healthy 
+ Container bench-sales-1 Starting 
+ Container bench-kafka-1 Healthy 
+ Container bench-payment-stub-1 Started 
+ Container bench-sales-1 Started 
+ Container bench-payment-stub-1 Waiting 
+ Container bench-identity-1 Waiting 
+ Container bench-waiting-room-1 Waiting 
+ Container bench-redis-1 Waiting 
+ Container bench-kafka-1 Waiting 
+ Container bench-postgres-exporter-1 Waiting 
+ Container bench-postgres-1 Waiting 
+ Container bench-gateway-1 Waiting 
+ Container bench-sales-1 Waiting 
+ Container bench-catalogue-1 Waiting 
+ Container bench-cadvisor-1 Waiting 
+ Container bench-gateway-1 Healthy 
+ Container bench-cadvisor-1 Healthy 
+ Container bench-identity-1 Healthy 
+ Container bench-kafka-1 Healthy 
+ Container bench-catalogue-1 Healthy 
+ Container bench-postgres-1 Healthy 
+ Container bench-waiting-room-1 Healthy 
+ Container bench-postgres-exporter-1 Healthy 
+ Container bench-redis-1 Healthy 
+ Container bench-sales-1 Healthy 
+ Container bench-payment-stub-1 Healthy 
+I1: running
+I1: ok
+I2: running
+I2: ok
+I3: running
+I3: ok
+I4: running
+I4: ok
+I5: running
+I5: ok
+I6: running
+I6: ok
+I7: running
+I7: ok
+I8: running
+I8: ok
+I9: running
+ Container bench-sales-1 Killing 
+ Container bench-sales-1 Killed 
+I9: sales killed with the pays in flight
+ Container bench-postgres-1 Running 
+ Container bench-postgres-1 Waiting 
+ Container bench-postgres-1 Healthy 
+ Container bench-sales-1 Starting 
+ Container bench-sales-1 Started 
+ Container bench-sales-1 Waiting 
+ Container bench-postgres-1 Waiting 
+ Container bench-postgres-1 Healthy 
+ Container bench-sales-1 Healthy 
+I9: ok
+I10: running
+I10: ok
+I11: running
+I11: ok
+I12: running
+I12: ok
+I13: running
+I13: ok
+
+=== race scripts ===
+race  violations/rounds  5xx  setup checks  SQL invariants
+I1    0/100              0    100.00%       SQL invariants: ok
+I2    0/100              0    n/a           SQL invariants: ok
+I3    0/100              0    n/a           SQL invariants: ok
+I4    0/100              0    n/a           SQL invariants: ok
+I5    0/100              0    100.00%       SQL invariants: ok
+I6    0/100              0    100.00%       SQL invariants: ok
+I7    0/100              0    100.00%       SQL invariants: ok
+I8    0/100              0    n/a           SQL invariants: ok
+I9    0/100              0    n/a           SQL invariants: ok
+I10   0/100              0    100.00%       SQL invariants: ok
+I11   0/100              0    100.00%       SQL invariants: ok
+I12   0/100              0    100.00%       SQL invariants: ok
+I13   0/100              0    100.00%       SQL invariants: ok

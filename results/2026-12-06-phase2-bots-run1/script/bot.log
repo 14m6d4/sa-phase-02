@@ -1,0 +1,21 @@
+
+
+  █ TOTAL RESULTS 
+
+    HTTP
+    http_req_duration..............: avg=1.3s min=142.78ms med=1.2s  max=3.39s p(90)=2.31s p(95)=2.56s
+      { expected_response:true }...: avg=1.3s min=142.78ms med=1.21s max=3.39s p(90)=2.32s p(95)=2.56s
+    http_req_failed................: 1.00% 1 out of 100
+    http_reqs......................: 100   4.577421/s
+
+    EXECUTION
+    vus............................: 0     min=0        max=0  
+    vus_max........................: 500   min=500      max=500
+
+    NETWORK
+    data_received..................: 99 kB 4.5 kB/s
+    data_sent......................: 21 kB 966 B/s
+
+
+
+time="2026-12-06T14:29:38Z" level=error msg="GoError: login loadtest-bot-88@loadtest.local: HTTP 503 {\"detail\":\"database unavailable, try again\",\"instance\":\"/api/v1/auth/login\",\"status\":503,\"title\":\"Service Unavailable\"}\n\tat go.k6.io/k6/v2/internal/js/modules/k6.(*K6).Fail-fm (native)\n\tat file:///k6/bots.js:73:32(22)\n\tat forEach (native)\n\tat setup (file:///k6/bots.js:72:75(53))\n" hint="script exception" source=stacktrace

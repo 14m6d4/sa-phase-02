@@ -1,0 +1,27 @@
+
+
+  █ TOTAL RESULTS 
+
+    CUSTOM
+    bot_gave_up....................: 295    0.907787/s
+    bot_paid.......................: 205    0.630835/s
+    bot_refused_joins..............: 1224   3.766546/s
+
+    HTTP
+    http_req_duration..............: avg=621.18ms min=136.09µs med=103.61ms max=10.5s p(90)=1.85s p(95)=2.37s
+      { expected_response:true }...: avg=675.29ms min=230.9µs  med=260.92ms max=10.5s p(90)=1.92s p(95)=2.46s
+    http_req_failed................: 8.30%  4534 out of 54582
+    http_reqs......................: 54582  167.962092/s
+
+    EXECUTION
+    iteration_duration.............: avg=3m18s    min=2m26s    med=3m49s    max=3m52s p(90)=3m51s p(95)=3m51s
+    iterations.....................: 500    1.538622/s
+    vus............................: 3      min=0             max=500
+    vus_max........................: 500    min=500           max=500
+
+    NETWORK
+    data_received..................: 620 MB 1.9 MB/s
+    data_sent......................: 29 MB  89 kB/s
+
+
+

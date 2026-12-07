@@ -1,4 +1,4 @@
-// What seed.sql creates; keep the two in step.
+// What seed.sql (baseline) and seed_v2.py (phase 2) create; keep the three in step.
 export const BOOK_EVENTS = 400;
 export const SEATS_PER_BOOK_EVENT = 1000;
 export const BROWSE_EVENTS = 20;

@@ -1,0 +1,49 @@
+fault pause-redis: on
+ Container bench-redis-1 Paused 
+ Container bench-redis-1 Unpaused 
+fault pause-redis: off after 20.7 s
+{
+  "fault": "pause-redis",
+  "fault_seconds": 20.749,
+  "requests_in_fault": 6224,
+  "failed_in_fault": 0,
+  "failed_share_in_fault": 0.0,
+  "failure_ms_p95": null,
+  "failure_ms_max": null,
+  "statuses_in_fault": {
+    "200": 3112,
+    "201": 3112
+  },
+  "p95_ms_before": 208.441644,
+  "recovery_from": "end",
+  "recovery_s": 0,
+  "targets": {
+    "recovery_s": 10
+  },
+  "checks": {
+    "recovered within target": true
+  },
+  "verdict": "met"
+}
+settling 150s before the invariants
+SET
+SELECT 0
+SELECT 1
+SELECT 12
+                     name                      | violations 
+-----------------------------------------------+------------
+ events checked                                |          1
+ seat sold twice                               |          0
+ paid order without a ticket per seat          |          0
+ ticket seat not owned by its order            |          0
+ seat kept by an unpaid order                  |          0
+ several pending orders of one customer        |          0
+ seat cap exceeded                             |          0
+ pending order past grace                      |          0
+ charge of an unpaid order not voided          |          0
+ provider charge of an unpaid order not voided |          0
+ paid order not captured by the provider       |          0
+ pending order in a cancelled event            |          0
+(12 rows)
+
+DO

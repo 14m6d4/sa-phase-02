@@ -1,0 +1,3 @@
+{"fault": "crash-postgres", "rate": 15, "warmup_s": 20, "fault_s": 20, "cooldown_s": 40,
+ "event_id": 1, "event_name": "Loadtest Fault crash-postgres 20261206T142115Z", "sales_instances": 2,
+ "commit": "5384cd78ef48be6a165189ce89683a510b742557", "started_at": "2026-12-06T14:21:16Z"}
