@@ -450,6 +450,8 @@ def build_phase2(sut, ref, sync, tracing, lift_join_limit=True):
     if tracing == "off":
         sut.files.append("deploy/observability/no-tracing.yml")  # the service's own: the gateway's tracing.conf too
     sut.env = f"PRIVATE_IP={sut.host} LOAD_HOST={load_host} SYNCHRONOUS_COMMIT={sync}"
+    if lift_join_limit:  # one address for every buyer: lift waiting-room's places per address too (#18)
+        sut.env += " WAITING_ROOM_PLACES_PER_ADDRESS=0"
     sut.compose = f"cd ~/{source} && {sut.env} docker compose -p bench " + " ".join(f"-f {f}" for f in sut.files)
     sut.dc("down -v --remove-orphans")
     log(f"building {ref} ({sha[:12]}) on sut")
@@ -540,6 +542,7 @@ def bench_config(sut):
     return {"waitingRoomJoinLimit": "lifted: every buyer comes from the load VM's one address" if lifted else "as in nginx.conf",
             "accessTokenTtl": env("identity", "IDENTITY_ACCESS_TOKEN_TTL"),
             "waitingRoomAdmissionsPerSecond": env("waiting-room", "WAITING_ROOM_ADMISSIONS_PER_SECOND"),
+            "waitingRoomPlacesPerAddress": env("waiting-room", "WAITING_ROOM_PLACES_PER_ADDRESS"),
             "paymentStubLatency": env("payment-stub", "STUB_LATENCY")}
 
 

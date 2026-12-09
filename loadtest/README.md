@@ -140,7 +140,8 @@ baseline have tracing off; `--tracing on` measures its cost. Phase 2's checks re
 themselves, so they run on `sut`. `homelab.py` builds phase 2 as for a measured run, pushes the commit to a clean
 checkout on `sut` (`bench/checkout`, since the scripts refuse uncommitted changes and record `HEAD`), starts the
 stack with the same split and two sales instances (`COMPOSE_FILE` names the overlays) and the gateway config as it
-is, since `bots.sh` measures its join limit. k6 runs on `sut`'s CPU 13 beside the exporters, off the services'
+is, since `bots.sh` measures its join limit and waiting-room's places per address. Measured runs lift both
+(`WAITING_ROOM_PLACES_PER_ADDRESS=0`), as every k6 buyer comes from one address; so must a local `hot-sale.js -e WAITING_ROOM=1`. k6 runs on `sut`'s CPU 13 beside the exporters, off the services'
 CPUs 0-12. Faults put the locked fault rate on the stack (`spike-rates.json`), `crash-postgres` the durable one with
 `synchronous_commit = on`. `results/<date>-phase2-<name>[-durable]-run<n>/` holds `meta.json` with the run's facts
 and the script's exit code, `script.log`, and the script's own results under `script/`; a script exits non-zero on a

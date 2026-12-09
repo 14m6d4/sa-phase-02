@@ -107,6 +107,8 @@ services:
       OTLP_TRACES_ENDPOINT: http://load:4318/v1/traces
       # Admissions per second per Gated Event; keep it below the sales book ceiling of the run.
       WAITING_ROOM_ADMISSIONS_PER_SECOND: ${WAITING_ROOM_ADMISSIONS_PER_SECOND:-50}
+      # Customers that may take a place per client address per Gated Event (#18); 0 lifts it for one-address load tests.
+      WAITING_ROOM_PLACES_PER_ADDRESS: ${WAITING_ROOM_PLACES_PER_ADDRESS:-1}
       # One signing key for every instance (--scale waiting-room=N) and restart, created by the first to start.
       WAITING_ROOM_SIGNING_KEY_FILE: /var/lib/waiting-room/keys/jwks.json
     ports:

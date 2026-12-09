@@ -72,7 +72,7 @@ _Avoid_: Seat chart, availability
 An Event whose Seats can be ordered only after Admission. An Admin marks an Event as gated for a hot on-sale.
 
 **Waiting Room**:
-The line Customers join to buy Seats of a Gated Event. Those who join before the sale opens get a random place; later arrivals line up in order of arrival. One place per Customer per Event.
+The line Customers join to buy Seats of a Gated Event. Those who join before the sale opens get a random place; later arrivals line up in order of arrival. One place per Customer per Event, and a limited number of places per client address per Event.
 _Avoid_: Queue, lobby
 
 **Admission**:

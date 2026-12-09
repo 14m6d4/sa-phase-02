@@ -119,7 +119,9 @@ runs did: 0% spread, **no drift**. Session 1's baseline numbers and locked rates
 **Cpuset split of `sut` for phase 2:** gateway 0, identity 1, Waiting Room, Redis and payment stub 2, catalogue and
 Kafka 3, sales 4-8 (shared by every instance), PostgreSQL 9-12, exporters 13. Two sales instances unless stated. The
 bench settings are in each `meta.json`: the payment stub answers after 100 ms (the baseline calls no provider), and the
-Waiting Room admits 50 buyers/s.
+Waiting Room admits 50 buyers/s. Runs from one address (every k6 buyer comes from `load`) lift the Waiting Room's
+per-address limits, the gateway's join limit and waiting-room's places per address (#18, added after the session), so
+code with that limit runs these scenarios as the session did; `bots` keeps both, since it measures them.
 
 | Stepped run | Baseline (session 1) | Phase 2 ceilings by run (it/s) | Broke by |
 | --- | --- | --- | --- |

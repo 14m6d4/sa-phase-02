@@ -31,7 +31,7 @@ import com.nimbusds.jwt.SignedJWT;
 import io.micrometer.core.instrument.MeterRegistry;
 
 /** The Waiting Room end to end: Event snapshots from Kafka, the line in Redis, admission tokens over HTTP. */
-@SpringBootTest(properties = "waiting-room.admissions-per-second=20")
+@SpringBootTest(properties = { "waiting-room.admissions-per-second=20", "waiting-room.places-per-address=1" })
 @AutoConfigureMockMvc
 @Import(TestcontainersConfiguration.class)
 class WaitingRoomHttpTest {
@@ -113,6 +113,17 @@ class WaitingRoomHttpTest {
 	}
 
 	@Test
+	void anAddressHoldsOnePlaceAndIsToldSo() {
+		long event = publish(EventSnapshot.Status.UPCOMING, true);
+		assertThat(join(1, event, "203.0.113.9")).hasStatus(202);
+		var refused = join(2, event, "203.0.113.9");
+		assertThat(refused).hasStatus(409);
+		assertThat(refused.getResponse().getHeader("Retry-After")).isNull(); // trying again never helps
+		assertThat(poll(2, event)).hasStatus(404);
+		assertThat(join(1, event, "203.0.113.9")).hasStatus(202); // its own place, unchanged
+	}
+
+	@Test
 	void eventThatIsNotGatedHasNoWaitingRoom() {
 		long open = publish(EventSnapshot.Status.ON_SALE, false);
 		assertThat(join(1, open)).hasStatus(404);
@@ -176,8 +187,14 @@ class WaitingRoomHttpTest {
 		kafka.send("ticket.sales.events.v1", Long.toString(event), EventSnapshot.toJson(snapshot)).join();
 	}
 
+	/** Every Customer from an address of its own, as the gateway's X-Forwarded-For says. */
 	private MvcTestResult join(long customer, long event) {
+		return join(customer, event, "10.1.0." + customer);
+	}
+
+	private MvcTestResult join(long customer, long event, String address) {
 		return mvc.post().uri("/api/v1/events/{id}/waiting-room", event).header("Authorization", TestTokens.customer(customer))
+			.header("X-Forwarded-For", address)
 			.exchange();
 	}
 

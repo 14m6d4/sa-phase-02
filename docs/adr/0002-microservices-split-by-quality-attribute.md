@@ -10,7 +10,7 @@ each one, and every write that contends for a Seat stays inside one service and 
 | identity | Register, login, tokens. Its own process and cpuset are the bulkhead for BCrypt login |
 | sales | Owns every write: Event, Seat, Order (with its Hold), Ticket, Seat Cap, admin API. The database is the arbiter (ADR 0003) |
 | catalogue | Read side only: event list, search and Seat Map built from sales events (ADR 0004). No write API |
-| waiting-room | Waiting Room and Admission for Gated Events |
+| waiting-room | Waiting Room and Admission for Gated Events; a limited number of places per client address per Event (one by default) |
 | payment-stub | Payment provider stub with configurable latency and failure rate |
 
 One PostgreSQL holds one schema per service; each service logs in as its own role and reads
@@ -45,6 +45,10 @@ on its own `cpuset`.
   service needs its own schema, role and cpuset variable.
 - payment-stub is a test stand-in for the payment provider, not part of the product: it is
   exempt from the hexagonal split and has no domain core, schema or ArchUnit rule.
+- The Waiting Room limits places per client address (#18, `docs/fairness-bot-share.md`): a bot client running
+  many accounts from one address gets one place, not one per account. People behind one address (a household,
+  carrier NAT) share that place too; a bot spread over many addresses is not stopped. Load tests from one address
+  set `WAITING_ROOM_PLACES_PER_ADDRESS=0`.
 - Access tokens are signed by identity with an asymmetric key and verified locally in each
   service through `common-security`, so no request calls identity on the hot path.
 

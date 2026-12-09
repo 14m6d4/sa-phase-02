@@ -25,11 +25,13 @@ public class WaitingRoom {
 	}
 
 	/**
+	 * @param address the client's network address, as the gateway saw it
 	 * @throws NotGatedException when the Event is not a Gated Event whose sale is upcoming or open
+	 * @throws AddressFullException when the address has no place left in this Waiting Room
 	 */
-	public Standing join(long customerId, long eventId) {
+	public Standing join(long customerId, long eventId, String address) {
 		SaleStage stage = events.stage(eventId).orElseThrow(NotGatedException::new);
-		return standing(customerId, eventId, line.join(eventId, customerId, stage == SaleStage.BEFORE_SALE));
+		return standing(customerId, eventId, line.join(eventId, customerId, stage == SaleStage.BEFORE_SALE, address));
 	}
 
 	/**

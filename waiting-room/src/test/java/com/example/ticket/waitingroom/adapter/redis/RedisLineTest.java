@@ -1,6 +1,7 @@
 package com.example.ticket.waitingroom.adapter.redis;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.Duration;
 import java.util.ArrayList;
@@ -15,6 +16,7 @@ import org.springframework.data.redis.connection.lettuce.LettuceConnectionFactor
 import org.springframework.data.redis.core.StringRedisTemplate;
 
 import com.example.ticket.waitingroom.TestcontainersConfiguration;
+import com.example.ticket.waitingroom.domain.AddressFullException;
 import com.example.ticket.waitingroom.domain.Place;
 
 /** The line's rules in a real Redis; two RedisLine objects stand for two waiting-room instances. */
@@ -37,8 +39,8 @@ class RedisLineTest {
 	@Test
 	void joinsBeforeTheSaleAreRandomAndAheadOfEveryLaterArrival() {
 		var line = line(1, Duration.ofMinutes(2));
-		LongStream.rangeClosed(1, 30).forEach(c -> line.join(event, c, true));
-		LongStream.rangeClosed(31, 35).forEach(c -> line.join(event, c, false));
+		LongStream.rangeClosed(1, 30).forEach(c -> line.join(event, c, true, "10.0.0." + c));
+		LongStream.rangeClosed(31, 35).forEach(c -> line.join(event, c, false, "10.0.0." + c));
 
 		List<Long> early = LongStream.rangeClosed(1, 30).mapToObj(c -> ahead(line, c)).toList();
 		assertThat(early).containsExactlyInAnyOrderElementsOf(LongStream.range(0, 30).boxed().toList())
@@ -49,10 +51,10 @@ class RedisLineTest {
 	@Test
 	void onceAdmissionStartedLateEarlyJoinsLineUpInOrder() {
 		var line = line(1, Duration.ofMinutes(2));
-		line.join(event, 1, true);
+		line.join(event, 1, true, "10.0.0." + 1);
 		line.admit(event); // starts the pace, admits nobody yet
-		line.join(event, 2, true); // this instance has not heard that the sale opened
-		line.join(event, 3, false);
+		line.join(event, 2, true, "10.0.0." + 2); // this instance has not heard that the sale opened
+		line.join(event, 3, false, "10.0.0." + 3);
 		assertThat(ahead(line, 2)).isEqualTo(1);
 		assertThat(ahead(line, 3)).isEqualTo(2);
 	}
@@ -60,12 +62,12 @@ class RedisLineTest {
 	@Test
 	void oneplacePerCustomerPerEvent() {
 		var line = line(1, Duration.ofMinutes(2));
-		var first = line.join(event, 1, true);
-		line.join(event, 2, true);
-		assertThat(line.join(event, 1, true)).isEqualTo(line.find(event, 1).orElseThrow());
+		var first = line.join(event, 1, true, "10.0.0." + 1);
+		line.join(event, 2, true, "10.0.0." + 2);
+		assertThat(line.join(event, 1, true, "10.0.0." + 1)).isEqualTo(line.find(event, 1).orElseThrow());
 		assertThat(redis.opsForZSet().size("waiting-room:" + event + ":line")).isEqualTo(2);
 		assertThat(first).isInstanceOf(Place.Waiting.class);
-		assertThat(line.join(event + 1, 1, true)).isEqualTo(new Place.Waiting(0)); // another Event, another line
+		assertThat(line.join(event + 1, 1, true, "10.0.0." + 1)).isEqualTo(new Place.Waiting(0)); // another Event, another line
 	}
 
 	@Test
@@ -73,7 +75,7 @@ class RedisLineTest {
 		double rate = 20;
 		var a = line(rate, Duration.ofMinutes(2));
 		var b = line(rate, Duration.ofMinutes(2));
-		LongStream.rangeClosed(1, 500).forEach(c -> a.join(event, c, false));
+		LongStream.rangeClosed(1, 500).forEach(c -> a.join(event, c, false, "10.0.0." + c));
 
 		long started = System.nanoTime();
 		var runs = new ArrayList<CompletableFuture<Integer>>();
@@ -105,7 +107,7 @@ class RedisLineTest {
 		var line = line(5, Duration.ofMinutes(2));
 		line.admit(event);
 		sleep(1500);
-		LongStream.rangeClosed(1, 50).forEach(c -> line.join(event, c, false));
+		LongStream.rangeClosed(1, 50).forEach(c -> line.join(event, c, false, "10.0.0." + c));
 		assertThat(line.admit(event)).isEqualTo(5);
 		assertThat(line.admit(event)).isLessThanOrEqualTo(1); // only what refilled since the call before
 	}
@@ -114,18 +116,43 @@ class RedisLineTest {
 	void admissionGoesInLineOrderAndLapses() {
 		// 1/s also caps the bucket at one token, so a slow runner cannot admit two in one call
 		var line = line(1, Duration.ofMillis(1500));
-		line.join(event, 1, false);
-		line.join(event, 2, false);
+		line.join(event, 1, false, "10.0.0." + 1);
+		line.join(event, 2, false, "10.0.0." + 2);
 		line.admit(event);
 		sleep(1100);
 		assertThat(line.admit(event)).isEqualTo(1);
 		assertThat(line.find(event, 1)).get().isInstanceOf(Place.Admitted.class);
-		assertThat(line.join(event, 1, false)).isInstanceOf(Place.Admitted.class); // joining again changes nothing
+		assertThat(line.join(event, 1, false, "10.0.0." + 1)).isInstanceOf(Place.Admitted.class); // joining again changes nothing
 		assertThat(line.find(event, 2)).contains(new Place.Waiting(0));
 
 		sleep(1600);
 		assertThat(line.find(event, 1)).isEmpty();
-		assertThat(line.join(event, 1, false)).isInstanceOf(Place.Waiting.class); // out, so back of the line
+		assertThat(line.join(event, 1, false, "10.0.0." + 1)).isInstanceOf(Place.Waiting.class); // out, so back of the line
+	}
+
+	@Test
+	void anAddressTakesItsPlacesAndNoMore() {
+		var line = line(1, Duration.ofMinutes(2), 2);
+		line.join(event, 1, true, "203.0.113.9");
+		line.join(event, 2, false, "203.0.113.9");
+		assertThatThrownBy(() -> line.join(event, 3, false, "203.0.113.9")).isInstanceOf(AddressFullException.class);
+		assertThat(line.find(event, 3)).isEmpty();
+		assertThat(line.join(event, 1, true, "203.0.113.9")).isEqualTo(line.find(event, 1).orElseThrow()); // its own
+		assertThat(line.join(event, 3, false, "203.0.113.10")).isInstanceOf(Place.Waiting.class); // another address
+		assertThat(line.join(event + 1, 3, false, "203.0.113.9")).isInstanceOf(Place.Waiting.class); // another Event
+	}
+
+	@Test
+	void aPlaceStillCountsAgainstItsAddressAfterTheAdmissionLapses() {
+		var line = line(1, Duration.ofMillis(1500), 1);
+		line.join(event, 1, false, "203.0.113.9");
+		line.admit(event);
+		sleep(1100);
+		assertThat(line.admit(event)).isEqualTo(1);
+		sleep(1600);
+		assertThat(line.find(event, 1)).isEmpty();
+		assertThatThrownBy(() -> line.join(event, 2, false, "203.0.113.9")).isInstanceOf(AddressFullException.class);
+		assertThat(line.join(event, 1, false, "203.0.113.9")).isInstanceOf(Place.Waiting.class); // back of the line
 	}
 
 	@Test
@@ -134,7 +161,11 @@ class RedisLineTest {
 	}
 
 	private static RedisLine line(double rate, Duration admissionTtl) {
-		return new RedisLine(redis, rate, admissionTtl, Duration.ofMinutes(5));
+		return line(rate, admissionTtl, 0);
+	}
+
+	private static RedisLine line(double rate, Duration admissionTtl, int placesPerAddress) {
+		return new RedisLine(redis, rate, admissionTtl, Duration.ofMinutes(5), placesPerAddress);
 	}
 
 	private long ahead(RedisLine line, long customer) {
