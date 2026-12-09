@@ -50,19 +50,31 @@ on its own `cpuset`.
 
 ## Results
 
-<!-- ponytail: the phase 2 half waits for the final session (#43); add it here. -->
-
 **Baseline**, homelab session 1 (#40, ADR 0005): `phase-01-baseline`, one backend instance on cpuset 0-8,
 PostgreSQL on 9-12, data in `results/`.
 
-| Stepped run | Baseline ceiling (it/s) | Phase 2 |
-| --- | --- | --- |
-| `browse` | 400 | pending (#43) |
-| `book` | 300 | pending (#43) |
-| `contention` | 1,600 (runs: 2,400, 1,600, 1,600; ADR 0005 takes the lowest) | pending (#43) |
-| `login` | 60 | pending (#43) |
-| `book`, `synchronous_commit = on` | 30 | pending (#43) |
+**Phase 2**, final session (#43, ADR 0005): two sales instances, every service on its own cpuset (gateway 0,
+identity 1, Waiting Room, Redis and payment stub 2, catalogue and Kafka 3, sales 4-8, PostgreSQL 9-12), data in
+`results/2026-12-06-*`. "None" means the first step already broke.
 
-**Pending (#43).** Phase 2's ceilings in the same steps, the login bulkhead (login at 2x its ceiling keeps
-`browse`/`book` p95 under SLO), the 1/2/4-instance scaling curve and the kill-one-instance fault, with the
-per-service cpuset split. Owners: 14m6d4 (performance), strycks (availability).
+| Stepped run | Baseline ceiling (it/s) | Phase 2 ceilings by run (it/s) |
+| --- | --- | --- |
+| `browse` | 400 | 800, none, none, none (runs 2 to 4 dropped iterations at 50) |
+| `book` | 300 | 150, none, none (5.8% and 6.2% errors at 50 in runs 2 and 3) |
+| `contention` | 1,600 (runs: 2,400, 1,600, 1,600; ADR 0005 takes the lowest) | 1,200, 1,200 |
+| `login` | 60 | none, none (p95 634 and 255 ms at 10) |
+| `book`, `synchronous_commit = on` | 30 | none (p95 484 ms at 10) |
+
+- **Disk stalls decide most phase 2 ceilings.** PostgreSQL's timed checkpoint stalls the homelab's HDD RAID1 for
+  seconds; phase 2 fails fast (500 ms connection wait, 200 ms `lock_timeout`, then the database breaker), so a
+  stall becomes a burst of 503s and breaks the step it lands in. The baseline queues through the same stall.
+  The spread between runs follows when the checkpoint fell (ADR 0005).
+- **`login` is bound by identity's one CPU** (BCrypt at 106 to 109% of a core at 10 it/s); the baseline's
+  backend had nine. The split isolates BCrypt from the hot sale at the cost of login capacity.
+- **Scaling curve:** `book` 100, 150 and 150 it/s and `browse` 75, 800 and 75 it/s with 1, 2 and 4 sales
+  instances in the same five CPUs. The differences lie inside the disk-stall noise, so the curve shows no trend.
+- **Kill one sales instance** (#41): 5.7% of requests failed in the fault against the 1% target, recovered 6 s
+  after the kill. Most of the failures are 391 claims that got 503 while the surviving instance's database breaker
+  was open for about 3 s.
+- **Login bulkhead: not measured.** The final session ran no `login` at twice its ceiling beside `browse` and
+  `book`, and phase 2's `login` held no step to double.
