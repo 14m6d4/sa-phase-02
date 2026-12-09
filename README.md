@@ -4,8 +4,33 @@ Phase 2 of a software architecture course project: the phase 1 ticketing system 
 `phase-01-baseline`, docs in `docs/archive/phase-1/`) rebuilt as microservices to improve its
 quality attributes, with before/after measurements.
 
-Work in progress. The architecture, targets and improvement report land here during
-implementation.
+## Results
+
+[`docs/improvement-report.md`](docs/improvement-report.md) compares phase 2 with the baseline target by target. In short:
+
+- **Integrity:** races I1 to I13 have 0 violations in 100 of 100 rounds each; the baseline violated I1 to I5 every
+  round.
+- **Hot sale** at 300 arrivals/s: 5,000 of 5,000 Seats paid against about 2,000, 2.6x the goodput, no stale Pending
+  Order.
+- **Missed:** the stepped ceilings of `browse`, `book`, `contention` and `login` are below their targets, mostly
+  because phase 2 fails fast through the homelab disk's checkpoint stalls; the bot share is 81% against 15%. The
+  report says why for each.
+
+## Architecture
+
+Microservices split by the quality attribute that drives each one (ADR 0002), behind an Nginx gateway:
+
+| Service | Role |
+| --- | --- |
+| `gateway` | Nginx: routing, load balancing, gzip, micro-cache and ETag for the Seat Map, per-IP limits |
+| `identity` | Registers and logs in Customers, signs access tokens (BCrypt in its own process) |
+| `sales` | Every write: Event, Seat, Order, Ticket. PostgreSQL decides who owns a Seat (ADR 0003) |
+| `catalogue` | Read side: Event list, search and Seat Map, fed by sales' outbox over Kafka (ADR 0004) |
+| `waiting-room` | The line of each Gated Event in Redis, and Admission tokens that sales checks |
+| `payment-stub` | Stand-in payment provider with set latency and failure rate |
+
+One PostgreSQL with a schema per service. Diagrams: [`docs/architecture.md`](docs/architecture.md). Decisions:
+[`docs/adr/`](docs/adr/). How it was measured: ADR 0005.
 
 ## Run
 
