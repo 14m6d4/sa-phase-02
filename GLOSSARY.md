@@ -78,6 +78,16 @@ _Avoid_: Queue, lobby
 **Admission**:
 The permission, handed out from the Waiting Room at a fixed pace, for one Customer to place an Order for one Gated Event within a short time.
 
+### Measurement
+
+**Ceiling**:
+The highest load rate of a stepped scenario at which every service-level rule of the evaluation method still holds. A lower Ceiling says where those rules first break, not by itself that requests are slower.
+_Avoid_: Speed, capacity, max throughput
+
+**Goodput**:
+Paid Orders per second of a hot on-sale, counted until its Seats sell out, or over the whole sale if they never do.
+_Avoid_: Throughput, speed
+
 ### People
 
 **Customer**:

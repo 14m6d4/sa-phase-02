@@ -54,6 +54,10 @@ database clock decides time. The exact statements are the resolution of #23, ref
 
 - Throughput of the write path is bounded by one PostgreSQL primary. This is accepted:
   integrity outranks performance, and the hot sale is gated by the Waiting Room.
+- Failing fast lowers the Ceiling on a disk that stalls: with `lock_timeout` and the 500 ms connection wait
+  of ADR 0001, a checkpoint stall of a few seconds becomes a burst of 503s that breaks the step it lands in,
+  where the baseline queues through it, so `book` and `contention` end below the baseline (ADR 0005). This
+  is accepted: no request waits on a Seat another Order holds.
 - A rare false 409 when the transaction holding a Seat later rolls back.
 - Between `expires_at` and the end of grace an Order reads as Expired without a write; the
   stored status changes only once grace has passed.
