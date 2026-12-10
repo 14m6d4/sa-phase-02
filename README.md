@@ -12,10 +12,10 @@ quality attributes, with before/after measurements.
   round.
 - **Hot sale** at 300 arrivals/s: 5,000 of 5,000 Seats paid against about 2,000, 2.6x the Goodput, no stale Pending
   Order.
-- **Missed:** the Ceilings of `browse`, `book`, `contention` and `login` are below their targets and the baseline's,
-  mostly because phase 2 fails fast through the homelab disk's checkpoint stalls: a lower Ceiling is not a slower
-  request, and the hot sale above has 2.6x the Goodput. The bot share is 81% against 15%. The report says why for
-  each.
+- **Missed:** the Ceilings of `browse`, `book`, `contention` and `login` are below their targets, and all but `browse`
+  run 1 (800 against 400) below the baseline's, mostly because the homelab disk's checkpoint stalls break the step
+  they land in, where the baseline queues through them. A lower Ceiling does not by itself mean slower requests: the
+  hot sale above has 2.6x the Goodput. The bot share is 81% against 15%. The report says why for each.
 - **Testability:** 268 tests, 193 on Testcontainers and 75 in-process; 97.7% line coverage of the domain packages
   (256 of 262 lines).
 

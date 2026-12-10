@@ -32,7 +32,7 @@ missed its target says missed.
 
 Data: `results/2026-12-06-phase2-races-run1`, `results/2026-12-02-phase2-races-compose`, `results/2026-12-10-phase2-races-compose`, `results/2026-12-10-phase2-races-compose-final`, `results/2026-12-01-baseline-race-run{1,2}`.
 
-### Performance, stepped ceilings (ADR 0002, ADR 0005)
+### Performance, stepped Ceilings (ADR 0002, ADR 0005)
 
 Highest step held, in iterations/s; "none" means the first step broke.
 
@@ -42,14 +42,15 @@ Highest step held, in iterations/s; "none" means the first step broke.
 | `book` | >= 2x (600) | 300, 300 | 150, none, none | **missed** |
 | `contention` | >= 2x (3,200) | 1,600 | 1,200, 1,200 | **missed** |
 | `login` | >= 1x (60), same BCrypt cost | 60, 60 | none, none | **missed** |
-| `login` bulkhead: at 2x its ceiling, `browse`/`book` p95 under SLO | | | no run | **not measured** |
+| `login` bulkhead: at 2x its Ceiling, `browse`/`book` p95 under SLO | | | no run | **not measured** |
 | `book`, `synchronous_commit = on` | reported | 30, 30 | none | reported |
 
 Data: `results/2026-12-01-baseline-{browse,book,contention,login}-*`, `results/2026-12-06-phase2-{browse,book,contention,login}-*`.
 
-A Ceiling is where the step rules first break, not how fast one request is (`GLOSSARY.md`). Phase 2's are lower
-because it fails fast through the disk's checkpoint stalls (ADR 0003, and "What did not improve" below); in the hot
-sale the same code has 2.6x the baseline's Goodput. Two rows are not like for like: every phase 2 `book` iteration
+A Ceiling is where the step rules first break, not how fast one request is (`GLOSSARY.md`). Phase 2's are lower,
+except `browse` run 1, mostly because the disk's checkpoint stalls break the step they land in: sales fails fast
+through them (ADR 0001, ADR 0003), and in `browse` the gateway is suspected to block on them ("What did not improve"
+below). In the hot sale, phase 2 has 2.6x the baseline's Goodput. Two rows are not like for like: every phase 2 `book` iteration
 waits about 100 ms on the payment stub, which the baseline does not call, and `login` runs BCrypt on identity's one
 CPU, where the baseline's backend had nine.
 
@@ -81,7 +82,7 @@ Data: `results/2026-12-01-baseline-hot-sale-run{1,2}`, `results/2026-12-06-phase
 
 ### Availability (#41, ADR 0005)
 
-Faults at 150 it/s, half the baseline `book` ceiling; `crash-postgres` at 15 it/s with durable commits. The baseline
+Faults at 150 it/s, half the baseline `book` Ceiling; `crash-postgres` at 15 it/s with durable commits. The baseline
 has one instance and no fault runs.
 
 | Target | Phase 2 | Verdict |
@@ -183,14 +184,14 @@ they were measured at: `5384cd7`, a few runs at `3323b8c` or `b8be15c` (ADR 0005
 
 | Missed | Cause | Next step |
 | --- | --- | --- |
-| `browse`, `book`, `contention` ceilings | Measured: PostgreSQL's timed checkpoint stalls the write-cache-less HDD RAID1 for seconds. Phase 2 fails fast (500 ms connection wait, 200 ms `lock_timeout`, database breaker), so a stall becomes a burst of 503s that breaks the step it lands in; the baseline queues through it. The ceiling follows when the checkpoint fell. | Spread checkpoints (`checkpoint_completion_target`, `max_wal_size`) on both versions, or measure on a disk with a write cache |
+| `browse`, `book`, `contention` Ceilings | Measured: PostgreSQL's timed checkpoint stalls the write-cache-less HDD RAID1 for seconds. Phase 2 fails fast (500 ms connection wait, 200 ms `lock_timeout`, database breaker), so a stall becomes a burst of 503s that breaks the step it lands in; the baseline queues through it. The Ceiling follows when the checkpoint fell. | Spread checkpoints (`checkpoint_completion_target`, `max_wal_size`) on both versions, or measure on a disk with a write cache |
 | `browse` broke at 50 it/s with idle services | Suspected, not verified: nginx workers block on the micro-cache and access log writes during a stall | Access log off or buffered; micro-cache on tmpfs |
 | `book` latency | Payment stub answers after 100 ms; the baseline calls no provider | Inherent to the comparison; reported |
 | `login` | Measured: identity has one CPU, BCrypt uses all of it at 10 it/s; the baseline's backend had nine | Give identity more CPUs: the cost is CPUs taken from sales, the bulkhead it buys is the trade |
 | Durable `book` | Suspected, not verified: a phase 2 booking commits more often, each commit waits for a flush on a 16 to 25 fsync/s disk | Count commits per booking; batch where the rules allow |
 | Kill one sales instance | Measured: the surviving instance's database breaker opened for about 3 s; 391 claims got 503 | Tune the breaker's threshold to the doubled load |
 | PostgreSQL crash | p95 was 377 ms before the crash with durable commits, so the 200 ms recovery rule cannot be met; Orders failed in the crash leave a minute of 409s | Same disk cause as durable `book` |
-| Hot sale buyers without outcome, end-to-end p95 | The Waiting Room admits 50 buyers/s by design, below what sales sustains in a stall; a buyer late in line waits longer than 120 s | Admission rate set from a ceiling measured on a disk without stalls |
+| Hot sale buyers without outcome, end-to-end p95 | The Waiting Room admits 50 buyers/s by design, below what sales sustains in a stall; a buyer late in line waits longer than 120 s | Admission rate set from a Ceiling measured on a disk without stalls |
 | Bot share | Measured: the Waiting Room is fair per account, not per client; every bot account joins before the sale and buys the full Seat Cap | Places per client address (#104); pre-registration with a lottery (option B) to reach 15% |
 
 ## Not done
