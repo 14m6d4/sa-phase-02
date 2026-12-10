@@ -1,7 +1,6 @@
-package com.example.ticket.sales.domain;
+package com.example.ticket.sales;
 
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -9,12 +8,14 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
-import java.util.function.Consumer;
 import java.util.function.LongConsumer;
 
+import com.example.ticket.sales.domain.PaymentProvider;
+import com.example.ticket.sales.domain.PaymentUnavailableException;
+
 /**
- * In-process {@link PaymentProvider} adapter for domain unit tests: implements the same idempotent charge and void
- * semantics as {@code payment-stub} without HTTP or Spring, with configurable failures and call recording.
+ * In-process {@link PaymentProvider} adapter for {@link PaymentsTest}: the same idempotent charge and void semantics
+ * as {@code payment-stub} without HTTP, with scripted failures, hooks and call recording.
  */
 final class InMemoryPaymentProvider implements PaymentProvider {
 
@@ -22,7 +23,6 @@ final class InMemoryPaymentProvider implements PaymentProvider {
 		CAPTURED, VOIDED
 	}
 
-	private final Consumer<String> trace;
 	private final Map<Long, ChargeStatus> charges = new LinkedHashMap<>();
 	private final List<Long> chargeCalls = new ArrayList<>();
 	private final List<Long> voidCalls = new ArrayList<>();
@@ -34,19 +34,9 @@ final class InMemoryPaymentProvider implements PaymentProvider {
 	private LongConsumer onVoid = id -> {
 	};
 
-	InMemoryPaymentProvider() {
-		this(event -> {
-		});
-	}
-
-	InMemoryPaymentProvider(Consumer<String> trace) {
-		this.trace = Objects.requireNonNull(trace);
-	}
-
 	@Override
 	public void charge(long orderId) {
 		chargeCalls.add(orderId);
-		trace.accept("charge:" + orderId);
 		if (failingCharges.contains(orderId)) {
 			throw new PaymentUnavailableException(new RuntimeException("simulated charge failure for order " + orderId));
 		}
@@ -59,7 +49,6 @@ final class InMemoryPaymentProvider implements PaymentProvider {
 	@Override
 	public void voidCharge(long orderId) {
 		voidCalls.add(orderId);
-		trace.accept("voidCharge:" + orderId);
 		if (failingVoids.contains(orderId)) {
 			throw new PaymentUnavailableException(new RuntimeException("simulated void failure for order " + orderId));
 		}
@@ -98,10 +87,6 @@ final class InMemoryPaymentProvider implements PaymentProvider {
 
 	Optional<ChargeStatus> status(long orderId) {
 		return Optional.ofNullable(charges.get(orderId));
-	}
-
-	Map<Long, ChargeStatus> charges() {
-		return Collections.unmodifiableMap(charges);
 	}
 
 	List<Long> chargeCalls() {

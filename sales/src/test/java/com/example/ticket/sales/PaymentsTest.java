@@ -1,4 +1,4 @@
-package com.example.ticket.sales.domain;
+package com.example.ticket.sales;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -15,9 +15,14 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 
-import com.example.ticket.sales.Holds;
-import com.example.ticket.sales.TestcontainersConfiguration;
-import com.example.ticket.sales.domain.InMemoryPaymentProvider.ChargeStatus;
+import com.example.ticket.sales.InMemoryPaymentProvider.ChargeStatus;
+import com.example.ticket.sales.domain.NotFoundException;
+import com.example.ticket.sales.domain.Order;
+import com.example.ticket.sales.domain.OrderNotPendingException;
+import com.example.ticket.sales.domain.OrderStatus;
+import com.example.ticket.sales.domain.Orders;
+import com.example.ticket.sales.domain.PaymentUnavailableException;
+import com.example.ticket.sales.domain.Payments;
 
 /**
  * {@link Payments} through its interface against the real {@link Orders} on PostgreSQL, with the in-memory
@@ -74,7 +79,7 @@ class PaymentsTest {
 	void chargeIsVoidedWhenTheOrderCanNoLongerBecomePaid() {
 		long order = placeFor(1);
 		// the Admin cancels the Event while the provider is charging
-		provider.onCharge(id -> jdbc.sql("UPDATE events SET status = 'CANCELLED' WHERE id = :e").param("e", event).update());
+		provider.onCharge(id -> cancelEvent());
 
 		assertThatThrownBy(() -> payments.pay(1, order)).isInstanceOf(OrderNotPendingException.class)
 			.hasMessage("the order can no longer be paid; the charge was voided");
@@ -84,6 +89,40 @@ class PaymentsTest {
 		// a later attempt fails before charging
 		assertThatThrownBy(() -> payments.pay(1, order)).isInstanceOf(OrderNotPendingException.class);
 		assertThat(provider.chargeCalls()).containsExactly(order);
+	}
+
+	@Test
+	void chargeUnavailableLeavesThePaymentStartedAndVoidsNothing() {
+		long order = placeFor(1);
+		provider.failChargeFor(order);
+
+		assertThatThrownBy(() -> payments.pay(1, order)).isInstanceOf(PaymentUnavailableException.class);
+
+		assertThat(paymentStatus(order)).isEqualTo("STARTED");
+		assertThat(orders.find(1, order).orElseThrow().status()).isEqualTo(OrderStatus.PENDING);
+		assertThat(provider.chargeCalls()).containsExactly(order);
+		assertThat(provider.status(order)).isEmpty();
+		assertThat(provider.voidCalls()).isEmpty();
+	}
+
+	@Test
+	void voidUnavailableLeavesThePaymentStartedForTheOrphanVoider() {
+		long order = placeFor(1);
+		provider.onCharge(id -> cancelEvent());
+		provider.failVoidFor(order);
+
+		assertThatThrownBy(() -> payments.pay(1, order)).isInstanceOf(PaymentUnavailableException.class);
+
+		assertThat(provider.status(order)).contains(ChargeStatus.CAPTURED);
+		assertThat(provider.voidCalls()).containsExactly(order);
+		assertThat(paymentStatus(order)).isEqualTo("STARTED");
+		// past its Grace, with the provider back, the voider voids it again with the same key and records it
+		holds.lapse(order, "1 hour");
+		provider.succeedVoidFor(order);
+		payments.voidOrphanCharges();
+		assertThat(provider.voidCalls()).containsExactly(order, order);
+		assertThat(provider.status(order)).contains(ChargeStatus.VOIDED);
+		assertThat(paymentStatus(order)).isEqualTo("VOIDED");
 	}
 
 	@Test
@@ -158,6 +197,18 @@ class PaymentsTest {
 		// the rest stay leased, so an immediate second pass finds nothing
 		assertThat(payments.voidOrphanCharges()).isZero();
 		assertThat(provider.voidCalls()).isEqualTo(calls);
+
+		// once the leases lapse and the provider is back, a later pass voids the rest
+		jdbc.sql("UPDATE payments SET voiding_until = now() - interval '1 second' WHERE order_id = ANY(:o)")
+			.param("o", all.toArray(Long[]::new)).update();
+		provider.onVoid(id -> {
+		});
+		all.forEach(provider::succeedVoidFor);
+		assertThat(payments.voidOrphanCharges()).isEqualTo(2);
+		all.forEach(id -> {
+			assertThat(provider.status(id)).contains(ChargeStatus.VOIDED);
+			assertThat(paymentStatus(id)).isEqualTo("VOIDED");
+		});
 	}
 
 	@Test
@@ -191,6 +242,10 @@ class PaymentsTest {
 		provider.seedCaptured(order);
 		holds.lapse(order, "1 hour");
 		return order;
+	}
+
+	private void cancelEvent() {
+		jdbc.sql("UPDATE events SET status = 'CANCELLED' WHERE id = :e").param("e", event).update();
 	}
 
 	private String paymentStatus(long orderId) {
