@@ -15,7 +15,7 @@ Load numbers come from the homelab (ADR 0005): the baseline in session 1 (#40, 2
 session (#43, 2026-12-06) on the same `sut` CPU budget, with a drift check that found no drift. Each row links its
 data in `results/`; `python3 loadtest/report.py results/<run>` reprints a run. The defects behind the targets are in
 [`phase-1-findings.md`](phase-1-findings.md); [`phase-1-traceability.md`](phase-1-traceability.md) maps each one to
-its fix and tests (as of 2026-11-26, before the homelab sessions).
+its fix and tests.
 
 **Verdicts:** met, missed, or not measured (no run produced the number). A row that improved on the baseline but
 missed its target says missed.
@@ -120,14 +120,17 @@ Data: `results/2026-12-06-phase2-bots-run{2,3}`.
 | Target | Baseline | Phase 2 | Verdict |
 | --- | --- | --- | --- |
 | Health and readiness, metrics, correlation ids | none (A2) | readiness probes, Prometheus metrics and traces from the gateway through every service; Grafana "Hot sale" dashboard | **met** (waiting-room has no test for it) |
-| Someone not told the fault names the failing tier within 2 minutes | | not run | **not measured** |
+| Someone not told the fault names the failing tier within 2 minutes | | [`observability-drill.md`](observability-drill.md): not run yet | **not measured** |
 
 ### Testability
 
 | Target | Baseline | Phase 2 | Verdict |
 | --- | --- | --- | --- |
 | A regression test in CI for every testable finding | about 14 Mockito tests | 224 JUnit tests on Testcontainers, ArchUnit, race suite, security probes, smoke | **met** except the gaps in the traceability matrix |
-| JaCoCo line coverage >= 80% on the domain layer | | JaCoCo not configured | **not measured** |
+| JaCoCo line coverage >= 80% on the domain layer | no coverage tool | 245 of 255 lines (96.1%): sales 100%, identity 99.0%, catalogue 100%, waiting-room 80.9% | **met** |
+
+The domain packages are small by design: Seat ownership lives in SQL statements in the adapters (ADR 0001, ADR 0003),
+which the Testcontainers tests and the race suite cover; #10 sets no coverage target for adapters.
 
 ## What did not improve, and why
 
@@ -147,7 +150,7 @@ Data: `results/2026-12-06-phase2-bots-run{2,3}`.
 
 - `GET /orders/my`, `GET /tickets/my`, `GET /tickets/{id}`, `GET /admin/orders` and seat-zone creation are in
   [`openapi.yaml`](api/openapi.yaml) but not built, so the `<= 3 SQL` target and S4 on those lists are open.
-- JaCoCo is not configured, so domain coverage has no number.
-- The observability drill (name the failing tier from the dashboards in 2 minutes) was not run.
+- The observability drill (name the failing tier from the dashboards in 2 minutes) has a script,
+  [`observability-drill.md`](observability-drill.md), and no results yet.
 - Seat Map freshness: the harness exists (`loadtest/seat_map_freshness.py`), but no homelab run used it.
 - Cancelling an Event does not refund Tickets already sold (#23).
