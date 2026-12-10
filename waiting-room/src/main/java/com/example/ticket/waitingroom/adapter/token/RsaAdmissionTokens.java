@@ -10,25 +10,20 @@ import java.nio.file.attribute.PosixFilePermissions;
 import java.text.ParseException;
 import java.time.Clock;
 import java.time.Instant;
-import java.util.Date;
 import java.util.UUID;
 
+import com.example.ticket.security.AdmissionToken;
 import com.example.ticket.waitingroom.domain.AdmissionTokens;
 import com.nimbusds.jose.JOSEException;
 import com.nimbusds.jose.JWSAlgorithm;
-import com.nimbusds.jose.JWSHeader;
-import com.nimbusds.jose.crypto.RSASSASigner;
 import com.nimbusds.jose.jwk.JWKSet;
 import com.nimbusds.jose.jwk.KeyUse;
 import com.nimbusds.jose.jwk.RSAKey;
 import com.nimbusds.jose.jwk.gen.RSAKeyGenerator;
-import com.nimbusds.jwt.JWTClaimsSet;
-import com.nimbusds.jwt.SignedJWT;
 
 /**
- * Signs admission tokens with RS256 (#18): subject the Customer id, claim {@code eventId}, {@code tokenType: ADMISSION},
- * expiring with the Admission. sales verifies them against {@link #publicKeys()}, served as this service's JWKS, so it
- * can check them but never mint one.
+ * Signs Admission tokens through {@link AdmissionToken} (#18, #108). sales verifies them against the public half of
+ * this key, served as this service's JWKS, so it can check them but never mint one.
  *
  * <p>Scaled instances must sign with one key, since sales may fetch the JWKS from any of them. With a key file, the
  * first instance to start generates the key and publishes the file with an atomic hard link; every other instance,
@@ -36,48 +31,22 @@ import com.nimbusds.jwt.SignedJWT;
  */
 public class RsaAdmissionTokens implements AdmissionTokens {
 
-	static final String TOKEN_TYPE = "ADMISSION";
-
 	private final RSAKey key;
-	private final RSASSASigner signer;
 	private final String issuer;
 	private final Clock clock;
 
 	public RsaAdmissionTokens(RSAKey key, String issuer, Clock clock) {
+		if (!key.isPrivate()) {
+			throw new IllegalArgumentException("not an RSA private key");
+		}
 		this.key = key;
 		this.issuer = issuer;
 		this.clock = clock;
-		try {
-			this.signer = new RSASSASigner(key);
-		}
-		catch (JOSEException e) {
-			throw new IllegalArgumentException("not an RSA private key", e);
-		}
 	}
 
 	@Override
 	public String sign(long customerId, long eventId, Instant expiresAt) {
-		var jwt = new SignedJWT(new JWSHeader.Builder(JWSAlgorithm.RS256).keyID(key.getKeyID()).build(),
-				new JWTClaimsSet.Builder()
-					.issuer(issuer)
-					.subject(Long.toString(customerId))
-					.claim("eventId", eventId)
-					.claim("tokenType", TOKEN_TYPE)
-					.issueTime(Date.from(clock.instant()))
-					.expirationTime(Date.from(expiresAt))
-					.build());
-		try {
-			jwt.sign(signer);
-		}
-		catch (JOSEException e) {
-			throw new IllegalStateException(e);
-		}
-		return jwt.serialize();
-	}
-
-	/** The public key only. */
-	public JWKSet publicKeys() {
-		return new JWKSet(key.toPublicJWK());
+		return AdmissionToken.sign(key, issuer, customerId, eventId, clock.instant(), expiresAt);
 	}
 
 	/** The key in {@code keyFile}, created there by whichever instance comes first; ephemeral when blank. */

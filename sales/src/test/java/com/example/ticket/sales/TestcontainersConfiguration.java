@@ -25,7 +25,7 @@ public class TestcontainersConfiguration {
 
 	@Bean
 	DynamicPropertyRegistrar admissionJwks() {
-		return registry -> registry.add("sales.admission.jwk-set-uri", () -> TestAdmissions.jwksUri);
+		return registry -> registry.add("sales.admission.jwk-set-uri", () -> TestTokens.admissionJwksUri);
 	}
 
 	@Bean
