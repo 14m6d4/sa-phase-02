@@ -40,8 +40,8 @@ class DatabaseOutageTest {
 		registry.add("spring.datasource.url", POSTGRES::getJdbcUrl);
 		registry.add("spring.datasource.username", POSTGRES::getUsername);
 		registry.add("spring.datasource.password", POSTGRES::getPassword);
-		registry.add("spring.security.oauth2.resourceserver.jwt.jwk-set-uri", () -> TestTokens.jwksUri);
-		registry.add("sales.admission.jwk-set-uri", () -> TestAdmissions.jwksUri);
+		registry.add("spring.security.oauth2.resourceserver.jwt.jwk-set-uri", () -> TestTokens.accessJwksUri);
+		registry.add("sales.admission.jwk-set-uri", () -> TestTokens.admissionJwksUri);
 		registry.add("sales.payment.url", () -> FakeProvider.url);
 	}
 
@@ -106,7 +106,7 @@ class DatabaseOutageTest {
 
 	private ResponseEntity<String> order(long event, long seat) {
 		return http.post().uri("http://localhost:" + apiPort + "/api/v1/orders")
-			.header("Authorization", "Bearer " + TestTokens.valid(1))
+			.header("Authorization", "Bearer " + TestTokens.access(1))
 			.header("Content-Type", "application/json")
 			.body("{\"eventId\":%d,\"seatIds\":[%d]}".formatted(event, seat))
 			.retrieve().toEntity(String.class);

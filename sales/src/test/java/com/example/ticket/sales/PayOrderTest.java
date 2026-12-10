@@ -46,6 +46,9 @@ class PayOrderTest {
 	JdbcClient jdbc;
 
 	@Autowired
+	Holds holds;
+
+	@Autowired
 	Orders orders;
 
 	@Autowired
@@ -95,7 +98,7 @@ class PayOrderTest {
 		assertThat(lastChange().seatIds()).containsExactlyInAnyOrder(seatA, seatB);
 		// sold: no lapse frees it, and no other Customer can claim it
 		jdbc.sql("UPDATE orders SET expires_at = now() - interval '1 hour' WHERE id = :o").param("o", order).update();
-		assertThat(mvc.post().uri("/api/v1/orders").header("Authorization", "Bearer " + TestTokens.valid(2))
+		assertThat(mvc.post().uri("/api/v1/orders").header("Authorization", "Bearer " + TestTokens.access(2))
 			.contentType("application/json").content("{\"eventId\":%d,\"seatIds\":[%d]}".formatted(event, seatA)))
 			.hasStatus(409);
 	}
@@ -158,7 +161,7 @@ class PayOrderTest {
 		// sales captured, then died before the Paid transaction; the Hold lapsed meanwhile
 		jdbc.sql("INSERT INTO payments (order_id, status) VALUES (:o, 'STARTED')").param("o", order).update();
 		FakeProvider.charges.put(order, "CAPTURED");
-		lapse(order, "1 second");
+		holds.lapse(order, Duration.ofSeconds(1));
 		assertThat(pay(1, order)).hasStatus(200).bodyJson().extractingPath("$.status").isEqualTo("PAID");
 		assertThat(FakeProvider.charges).containsEntry(order, "CAPTURED");
 	}
@@ -166,7 +169,7 @@ class PayOrderTest {
 	@Test
 	void paymentCannotStartOnceTheHoldLapsed() {
 		long order = orders.place(1, event, List.of(seatA), false).id();
-		lapse(order, "1 second");
+		holds.lapse(order, Duration.ofSeconds(1));
 		assertThat(pay(1, order)).hasStatus(400);
 		assertThat(FakeProvider.charges).isEmpty();
 	}
@@ -183,10 +186,10 @@ class PayOrderTest {
 		long orphan = orders.place(1, event, List.of(seatA), false).id();
 		jdbc.sql("INSERT INTO payments (order_id, status) VALUES (:o, 'STARTED')").param("o", orphan).update();
 		FakeProvider.charges.put(orphan, "CAPTURED");
-		lapse(orphan, "1 hour");
+		holds.lapse(orphan, Duration.ofHours(1));
 		long paid = orders.place(2, event, List.of(seatB), false).id();
 		assertThat(pay(2, paid)).hasStatus(200);
-		lapse(paid, "1 hour");
+		holds.lapse(paid, Duration.ofHours(1));
 
 		payments.voidOrphanCharges();
 
@@ -200,7 +203,7 @@ class PayOrderTest {
 	void voiderHoldsNoLockWhileTheProviderWorks() {
 		long orphan = orders.place(1, event, List.of(seatA), false).id();
 		jdbc.sql("INSERT INTO payments (order_id, status) VALUES (:o, 'STARTED')").param("o", orphan).update();
-		lapse(orphan, "1 hour");
+		holds.lapse(orphan, Duration.ofHours(1));
 		var lockable = new AtomicBoolean();
 		var parallelPass = new AtomicInteger(-1);
 		FakeProvider.onVoid = () -> {
@@ -222,7 +225,7 @@ class PayOrderTest {
 	void voiderLeavesChargesWithinGrace() {
 		long order = orders.place(1, event, List.of(seatA), false).id();
 		jdbc.sql("INSERT INTO payments (order_id, status) VALUES (:o, 'STARTED')").param("o", order).update();
-		lapse(order, "1 second");
+		holds.lapse(order, Duration.ofSeconds(1));
 		payments.voidOrphanCharges();
 		assertThat(paymentStatus(order)).isEqualTo("STARTED");
 	}
@@ -302,24 +305,15 @@ class PayOrderTest {
 	}
 
 	private MockMvcTester.MockMvcRequestBuilder pay(long customer, long orderId) {
-		return mvc.post().uri("/api/v1/orders/" + orderId + "/pay").header("Authorization", "Bearer " + TestTokens.valid(customer));
+		return mvc.post().uri("/api/v1/orders/" + orderId + "/pay").header("Authorization", "Bearer " + TestTokens.access(customer));
 	}
 
 	private MockMvcTester.MockMvcRequestBuilder cancel(long customer, long orderId) {
-		return mvc.delete().uri("/api/v1/orders/" + orderId).header("Authorization", "Bearer " + TestTokens.valid(customer));
+		return mvc.delete().uri("/api/v1/orders/" + orderId).header("Authorization", "Bearer " + TestTokens.access(customer));
 	}
 
 	private MockMvcTester.MockMvcRequestBuilder read(long customer, long orderId) {
-		return mvc.get().uri("/api/v1/orders/" + orderId).header("Authorization", "Bearer " + TestTokens.valid(customer));
-	}
-
-	/** Moves the Order's Hold into the past by the given interval, as the clock would. */
-	private void lapse(long orderId, String ago) {
-		jdbc.sql("UPDATE orders SET expires_at = now() - CAST(:ago AS interval) WHERE id = :o")
-			.param("ago", ago).param("o", orderId).update();
-		jdbc.sql("""
-				UPDATE seats SET claimed_until = (SELECT expires_at FROM orders WHERE id = :o) + interval '30 seconds'
-				WHERE order_id = :o AND claimed_until <> 'infinity'""").param("o", orderId).update();
+		return mvc.get().uri("/api/v1/orders/" + orderId).header("Authorization", "Bearer " + TestTokens.access(customer));
 	}
 
 	private List<Long> ticketSeats(long orderId) {

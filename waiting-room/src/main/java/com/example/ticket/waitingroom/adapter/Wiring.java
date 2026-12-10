@@ -16,9 +16,12 @@ import org.springframework.security.web.SecurityFilterChain;
 import com.example.ticket.waitingroom.adapter.messaging.KafkaGatedEvents;
 import com.example.ticket.events.SalesTopicProvisioner;
 import com.example.ticket.waitingroom.adapter.token.RsaAdmissionTokens;
+import com.example.ticket.waitingroom.domain.AdmissionTokens;
 import com.example.ticket.waitingroom.domain.GatedEvents;
 import com.example.ticket.waitingroom.domain.Line;
 import com.example.ticket.waitingroom.domain.WaitingRoom;
+
+import com.nimbusds.jose.jwk.RSAKey;
 
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -45,14 +48,19 @@ class Wiring {
 		return new SalesTopicProvisioner(kafkaAdmin, topic, provisionTopic && listenerAutoStartup);
 	}
 
+	/** The Admission tokens' signing key; its public half is this service's JWKS. */
 	@Bean
-	RsaAdmissionTokens admissionTokens(@Value("${waiting-room.signing.key-file:}") String keyFile,
-			@Value("${waiting-room.issuer}") String issuer, Clock clock) {
-		return new RsaAdmissionTokens(RsaAdmissionTokens.signingKey(keyFile), issuer, clock);
+	RSAKey admissionKey(@Value("${waiting-room.signing.key-file:}") String keyFile) {
+		return RsaAdmissionTokens.signingKey(keyFile);
 	}
 
 	@Bean
-	WaitingRoom waitingRoom(GatedEvents events, Line line, RsaAdmissionTokens tokens,
+	AdmissionTokens admissionTokens(RSAKey admissionKey, @Value("${waiting-room.issuer}") String issuer, Clock clock) {
+		return new RsaAdmissionTokens(admissionKey, issuer, clock);
+	}
+
+	@Bean
+	WaitingRoom waitingRoom(GatedEvents events, Line line, AdmissionTokens tokens,
 			@Value("${waiting-room.admissions-per-second}") double admissionsPerSecond) {
 		return new WaitingRoom(events, line, tokens, admissionsPerSecond);
 	}

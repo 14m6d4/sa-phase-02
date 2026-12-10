@@ -3,11 +3,13 @@ package com.example.ticket.sales;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
 import org.springframework.test.context.DynamicPropertyRegistrar;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.DockerImageName;
 
 @TestConfiguration(proxyBeanMethods = false)
+@Import(Holds.class)
 public class TestcontainersConfiguration {
 
 	@Bean
@@ -18,12 +20,12 @@ public class TestcontainersConfiguration {
 
 	@Bean
 	DynamicPropertyRegistrar jwks() {
-		return registry -> registry.add("spring.security.oauth2.resourceserver.jwt.jwk-set-uri", () -> TestTokens.jwksUri);
+		return registry -> registry.add("spring.security.oauth2.resourceserver.jwt.jwk-set-uri", () -> TestTokens.accessJwksUri);
 	}
 
 	@Bean
 	DynamicPropertyRegistrar admissionJwks() {
-		return registry -> registry.add("sales.admission.jwk-set-uri", () -> TestAdmissions.jwksUri);
+		return registry -> registry.add("sales.admission.jwk-set-uri", () -> TestTokens.admissionJwksUri);
 	}
 
 	@Bean

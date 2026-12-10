@@ -12,7 +12,10 @@ import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 
-/** #38: an Order for a Gated Event needs the Waiting Room's admission token for that Customer and Event. */
+/**
+ * #38: an Order for a Gated Event needs the Waiting Room's admission token for that Customer and Event. Which tokens
+ * admit whom is the contract test of {@code AdmissionToken} in common-security (#108).
+ */
 @SpringBootTest
 @AutoConfigureMockMvc
 @Import(TestcontainersConfiguration.class)
@@ -35,7 +38,7 @@ class GatedOrderTest {
 
 	@Test
 	void admittedCustomerPlacesTheOrder() {
-		assertThat(order(1, gated, TestAdmissions.valid(1, gated))).hasStatus(201)
+		assertThat(order(1, gated, TestTokens.admission(1, gated))).hasStatus(201)
 			.bodyJson().extractingPath("$.status").isEqualTo("PENDING");
 	}
 
@@ -44,47 +47,6 @@ class GatedOrderTest {
 		assertThat(order(1, gated, null)).hasStatus(403);
 		assertThat(claimedBy(seat)).isNull();
 		assertThat(orders()).isZero();
-	}
-
-	@Test
-	void tokenOfAnotherCustomerIsForbidden() {
-		assertThat(order(1, gated, TestAdmissions.valid(2, gated))).hasStatus(403);
-	}
-
-	@Test
-	void tokenForAnotherEventIsForbidden() {
-		long other = newEvent(true);
-		assertThat(order(1, gated, TestAdmissions.valid(1, other))).hasStatus(403);
-	}
-
-	@Test
-	void expiredTokenIsForbidden() {
-		assertThat(order(1, gated, TestAdmissions.expired(1, gated))).hasStatus(403);
-	}
-
-	@Test
-	void forgedTokenIsForbidden() {
-		assertThat(order(1, gated, TestAdmissions.forged(1, gated))).hasStatus(403);
-	}
-
-	@Test
-	void tokenOfAnotherIssuerIsForbidden() {
-		assertThat(order(1, gated, TestAdmissions.otherIssuer(1, gated))).hasStatus(403);
-	}
-
-	@Test
-	void tokenOfAnotherTypeIsForbidden() {
-		assertThat(order(1, gated, TestAdmissions.withTokenType(1, gated, "ACCESS"))).hasStatus(403);
-	}
-
-	@Test
-	void accessTokenIsNoAdmission() {
-		assertThat(order(1, gated, TestTokens.valid(1))).hasStatus(403);
-	}
-
-	@Test
-	void malformedTokenIsForbidden() {
-		assertThat(order(1, gated, "not-a-token")).hasStatus(403);
 	}
 
 	@Test
@@ -97,7 +59,7 @@ class GatedOrderTest {
 
 	@Test
 	void admittedDoubleClickStillGetsTheExistingOrderId() {
-		String token = TestAdmissions.valid(1, gated);
+		String token = TestTokens.admission(1, gated);
 		assertThat(order(1, gated, token)).hasStatus(201);
 		assertThat(order(1, gated, null, newSeat(gated))).hasStatus(409).bodyJson().extractingPath("$.orderId")
 			.isNotNull();
@@ -108,7 +70,7 @@ class GatedOrderTest {
 	}
 
 	private MockMvcTester.MockMvcRequestBuilder order(long customer, long eventId, String admission, long seatId) {
-		var request = mvc.post().uri("/api/v1/orders").header("Authorization", "Bearer " + TestTokens.valid(customer))
+		var request = mvc.post().uri("/api/v1/orders").header("Authorization", "Bearer " + TestTokens.access(customer))
 			.contentType(MediaType.APPLICATION_JSON)
 			.content("{\"eventId\":%d,\"seatIds\":[%d]}".formatted(eventId, seatId));
 		return admission == null ? request : request.header("X-Admission-Token", admission);
