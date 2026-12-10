@@ -30,7 +30,7 @@ missed its target says missed.
 | SQL invariants after races, hot sale and every fault | fail after I1 to I4 | pass after every run | **met** |
 | 0 stale Pending Orders after the hot sale | 128 and 114 | 0 and 0 | **met** |
 
-Data: `results/2026-12-06-phase2-races-run1`, `results/2026-12-02-phase2-races-compose`, `results/2026-12-01-baseline-race-run{1,2}`.
+Data: `results/2026-12-06-phase2-races-run1`, `results/2026-12-02-phase2-races-compose`, `results/2026-12-10-phase2-races-compose`, `results/2026-12-01-baseline-race-run{1,2}`.
 
 ### Performance, stepped ceilings (ADR 0002, ADR 0005)
 
@@ -126,11 +126,50 @@ Data: `results/2026-12-06-phase2-bots-run{2,3}`.
 
 | Target | Baseline | Phase 2 | Verdict |
 | --- | --- | --- | --- |
-| A regression test in CI for every testable finding | about 14 Mockito tests | 224 JUnit tests on Testcontainers, ArchUnit, race suite, security probes, smoke | **met** except the gaps in the traceability matrix |
-| JaCoCo line coverage >= 80% on the domain layer | no coverage tool | 245 of 255 lines (96.1%): sales 100%, identity 99.0%, catalogue 100%, waiting-room 80.9% | **met** |
+| A regression test in CI for every testable finding | about 14 Mockito tests | 264 JUnit tests (190 on Testcontainers, 74 in-process), ArchUnit, race suite, security probes, smoke | **met** except the gaps in the traceability matrix |
+| JaCoCo line coverage >= 80% on the domain layer | no coverage tool | 254 of 260 lines (97.7%): sales 100%, identity 99.0%, catalogue 100%, waiting-room 89.8% | **met** |
 
 The domain packages are small by design: Seat ownership lives in SQL statements in the adapters (ADR 0001, ADR 0003),
 which the Testcontainers tests and the race suite cover; #10 sets no coverage target for adapters.
+
+### Architecture review of 2026-12-10
+
+A review of the modules for testability and maintainability (decisions #108 to #111) led to the changes below, merged
+together through #118. None changes behaviour on a measured path.
+
+| Change | Ticket (decision) | What it gives |
+| --- | --- | --- |
+| One Admission token contract | #112 (#108) | `AdmissionToken` in `common-security` alone knows the claims of an Admission token: the Waiting Room signs and sales verifies through it, and one bounded JWKS helper (`Jwks.bounded`) serves both that verifier and the access token decoder. An in-process contract test runs the real signer against the real verifier (9 cases: a valid token, its lifetime, and wrong Customer, wrong Event, expired, forged, other issuer, other token type and malformed tokens admitting nobody). It replaces the signer copy `TestAdmissions` and 8 Docker-backed cases of `GatedOrderTest`. |
+| Named Hold and Grace predicates | #113 (#109) | `JdbcOrders` writes each time rule once (Hold running, lapsed, within Grace, Seat claimable) and builds every statement of the Order lifecycle from them; Grace is added in SQL only, no longer also in Java. #23 stays matched statement for statement. One `lapse()` test helper reads `sales.grace` instead of three copies hard-coding 30 s, and a new case checks that a claim lasts until Grace ends. |
+| `Payments` tested against the real adapter | #114 (#109) | `PaymentsTest` runs through `Payments` against the real `JdbcOrders` on PostgreSQL, with the in-memory payment provider. `FakeOrders`, which had drifted from the SQL, is gone, as are the cases the HTTP pay tests already cover: 12 in-process cases became 8 Docker-backed ones. |
+| In-process Event and Waiting Room tests | #116 (#110) | `NewEvent` rejects an end not after the start for every caller, not only the admin endpoint (2 cases). `WaitingRoomTest` builds the Waiting Room with stubs for the line and the Gated Events and the real signer (4 cases: `Retry-After` bounds, the Admission token and its expiry, stopping on an outage, an Event that is not gated). |
+| Race rerun | #115 (#109) | See below. |
+
+Measured with `./mvnw clean verify` on `main` before the review (`ccbe881`) and on the review's tip (`f6fde62`).
+A test is one Surefire execution; it is Docker-backed when its class starts a Testcontainers PostgreSQL, Redis or Kafka.
+
+| Measure | Before | After |
+| --- | --- | --- |
+| JaCoCo line coverage, domain packages | 247 of 257 (96.1%) | 254 of 260 (97.7%) |
+| ... sales | 84 of 84 (100%) | 87 of 87 (100%) |
+| ... waiting-room | 40 of 49 (81.6%) | 44 of 49 (89.8%) |
+| ... identity, catalogue | 101 of 102, 22 of 22 | unchanged |
+| Docker-backed tests | 189 | 190 |
+| In-process tests | 71 | 74 |
+| All tests | 260 | 264 |
+
+In-process tests grow by only 3 on purpose: the Admission token (+9), Event (+2) and Waiting Room (+4) rules moved
+off Docker, while `Payments` moved onto PostgreSQL (-12 in-process, +8 Docker-backed) because a fake of the Order
+lifecycle adapter had drifted from its SQL (#109). Docker-backed tests grow by 1 although `GatedOrderTest` lost 8
+cases. Both runs were on Windows, where two key-file tests that need POSIX file permissions error; they pass in CI and
+are counted above.
+
+**Race rerun.** The predicates sit on the measured write path, so `loadtest/races.sh` ran I1 to I13 again on Docker
+Compose at `57f548a`, the commit that lands #113, with the settings of the clean rerun in ADR 0003 (100 rounds,
+concurrency 20, one sales instance, Grace 1 s, provider latency 1.2 s): 0 violations in 100 of 100 rounds each, no
+5xx, SQL invariants pass, so every provider charge was voided or its Order Paid. Data:
+`results/2026-12-10-phase2-races-compose`. The homelab numbers in this report predate the review and keep the commit
+they were measured at: `5384cd7`, a few runs at `3323b8c` or `b8be15c` (ADR 0005).
 
 ## What did not improve, and why
 
@@ -154,3 +193,10 @@ which the Testcontainers tests and the race suite cover; #10 sets no coverage ta
   [`observability-drill.md`](observability-drill.md), and no results yet.
 - Seat Map freshness: the harness exists (`loadtest/seat_map_freshness.py`), but no homelab run used it.
 - Cancelling an Event does not refund Tickets already sold (#23).
+- The Event snapshot mapping in `JdbcEvents` (zones, `rowIndex`, the fallback Seat number) is mapping logic inside
+  the persistence adapter, tested only through `EventSnapshotRelayTest` on PostgreSQL and Kafka. #111 leaves it for
+  later: it is off the hot path and rarely changes.
+- An Admission token is accepted up to 60 s past its expiry (Spring's default clock skew, #108), so a 2-minute
+  Admission lasts up to 3 minutes; narrowing it is a domain decision not yet taken.
+- Every ticket of the architecture review (#112 to #116) landed before the 2026-12-14 cut-off (#110); none is left
+  over.
