@@ -2,8 +2,10 @@ package com.example.ticket.identity.adapter.token;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import java.nio.charset.StandardCharsets;
+import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermission;
@@ -61,6 +63,8 @@ class SigningKeysTest {
 
 	@Test
 	void createsKeyFileOnceAndPersistsAcrossRestartsAndReadOnlyMounts() throws Exception {
+		// owner-only and read-only permissions need a POSIX file system (the container's)
+		assumeTrue(FileSystems.getDefault().supportedFileAttributeViews().contains("posix"));
 		Path keyFile = tempDir.resolve("nested/jwks.json");
 
 		SigningKeys first = SigningKeys.load(SigningKeys.Config.file(keyFile));
