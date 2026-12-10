@@ -30,7 +30,7 @@ missed its target says missed.
 | SQL invariants after races, hot sale and every fault | fail after I1 to I4 | pass after every run | **met** |
 | 0 stale Pending Orders after the hot sale | 128 and 114 | 0 and 0 | **met** |
 
-Data: `results/2026-12-06-phase2-races-run1`, `results/2026-12-02-phase2-races-compose`, `results/2026-12-10-phase2-races-compose`, `results/2026-12-01-baseline-race-run{1,2}`.
+Data: `results/2026-12-06-phase2-races-run1`, `results/2026-12-02-phase2-races-compose`, `results/2026-12-10-phase2-races-compose`, `results/2026-12-10-phase2-races-compose-final`, `results/2026-12-01-baseline-race-run{1,2}`.
 
 ### Performance, stepped ceilings (ADR 0002, ADR 0005)
 
@@ -168,7 +168,9 @@ are counted above.
 Compose at `57f548a`, the commit that lands #113, with the settings of the clean rerun in ADR 0003 (100 rounds,
 concurrency 20, one sales instance, Grace 1 s, provider latency 1.2 s): 0 violations in 100 of 100 rounds each, no
 5xx, SQL invariants pass, so every provider charge was voided or its Order Paid. Data:
-`results/2026-12-10-phase2-races-compose`. The homelab numbers in this report predate the review and keep the commit
+`results/2026-12-10-phase2-races-compose`. The review fixes then rewrote the SQL of `LAPSED` and `STILL_CLAIMED`
+and added the `sales.grace` startup check, so the run was repeated at `319475e`, the final code, with the same
+settings and the same result; that is the final measurement (`results/2026-12-10-phase2-races-compose-final`). The homelab numbers in this report predate the review and keep the commit
 they were measured at: `5384cd7`, a few runs at `3323b8c` or `b8be15c` (ADR 0005).
 
 ## What did not improve, and why

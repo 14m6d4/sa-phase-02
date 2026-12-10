@@ -80,7 +80,10 @@ harness woke early after WSL2 stepped the wall clock back; PR #98 fixed the harn
   sales instance, Grace 1 s, provider latency 1.2 s) on the same machine at `57f548a`, which names the Hold
   and Grace predicates of `JdbcOrders` (#113): I1 to I13 0/100 each, no 5xx, SQL invariants pass, so every
   provider charge is voided or its Order Paid; committed in `results/2026-12-10-phase2-races-compose/`. The
-  homelab numbers below predate that refactor and keep their commit.
+  code review fixes then rewrote `LAPSED`, named `STILL_CLAIMED` and added the `sales.grace` startup check,
+  so the run was repeated at `319475e`, the final code: the same result, in
+  `results/2026-12-10-phase2-races-compose-final/`. That is the final measurement. The homelab numbers below
+  predate that refactor and keep their commit.
 - **Rules that differ from the baseline.** I1 counts a violation only when a pay and a cancel both succeed,
   since a repeated pay of the same Order answers 200 by design. I11 is read as agreed on #23 (comment of
   2026-11-30): no Order becomes Paid after the Event cancel, and no Pending Order remains after one sweeper
