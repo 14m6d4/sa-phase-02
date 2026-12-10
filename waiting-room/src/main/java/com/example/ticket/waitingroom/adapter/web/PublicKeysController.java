@@ -5,20 +5,21 @@ import java.util.Map;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-import com.example.ticket.waitingroom.adapter.token.RsaAdmissionTokens;
+import com.nimbusds.jose.jwk.JWKSet;
+import com.nimbusds.jose.jwk.RSAKey;
 
 /** The admission tokens' public key, for sales. The gateway does not route it: it is read inside the network. */
 @RestController
 class PublicKeysController {
 
-	private final RsaAdmissionTokens tokens;
+	private final Map<String, Object> jwks;
 
-	PublicKeysController(RsaAdmissionTokens tokens) {
-		this.tokens = tokens;
+	PublicKeysController(RSAKey admissionKey) {
+		this.jwks = new JWKSet(admissionKey.toPublicJWK()).toJSONObject();
 	}
 
 	@GetMapping("/.well-known/jwks.json")
 	Map<String, Object> jwks() {
-		return tokens.publicKeys().toJSONObject();
+		return jwks;
 	}
 }

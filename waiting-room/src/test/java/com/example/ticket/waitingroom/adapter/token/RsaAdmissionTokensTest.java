@@ -13,9 +13,10 @@ import java.util.concurrent.CompletableFuture;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-import com.nimbusds.jose.crypto.RSASSAVerifier;
+import com.example.ticket.security.AdmissionToken;
+import com.nimbusds.jose.jwk.JWKSet;
 import com.nimbusds.jose.jwk.RSAKey;
-import com.nimbusds.jwt.SignedJWT;
+import com.nimbusds.jose.jwk.source.ImmutableJWKSet;
 
 class RsaAdmissionTokensTest {
 
@@ -46,18 +47,13 @@ class RsaAdmissionTokensTest {
 	}
 
 	@Test
-	void tokenIsBoundToTheCustomerAndTheEventAndVerifiesWithThePublicKeyOnly() throws Exception {
-		var tokens = new RsaAdmissionTokens(RsaAdmissionTokens.signingKey(""), "http://waiting-room:8080",
-				Clock.systemUTC());
-		Instant until = Instant.now().plusSeconds(120);
-		SignedJWT jwt = SignedJWT.parse(tokens.sign(7, 42, until));
-		RSAKey published = (RSAKey) tokens.publicKeys().getKeys().getFirst();
-		assertThat(published.isPrivate()).isFalse();
-		assertThat(jwt.verify(new RSASSAVerifier(published))).isTrue();
-		var claims = jwt.getJWTClaimsSet();
-		assertThat(claims.getSubject()).isEqualTo("7");
-		assertThat(claims.getLongClaim("eventId")).isEqualTo(42);
-		assertThat(claims.getStringClaim("tokenType")).isEqualTo("ADMISSION");
-		assertThat(claims.getExpirationTime().toInstant().getEpochSecond()).isEqualTo(until.getEpochSecond());
+	void tokenAdmitsItsCustomerToItsEventUnderThePublicKey() {
+		RSAKey key = RsaAdmissionTokens.signingKey("");
+		var tokens = new RsaAdmissionTokens(key, "http://waiting-room:8080", Clock.systemUTC());
+		var verifier = AdmissionToken.verifier(new ImmutableJWKSet<>(new JWKSet(key.toPublicJWK())),
+				"http://waiting-room:8080");
+		String token = tokens.sign(7, 42, Instant.now().plusSeconds(120));
+		assertThat(verifier.admits(token, 7, 42)).isTrue();
+		assertThat(verifier.admits(token, 7, 43)).isFalse();
 	}
 }

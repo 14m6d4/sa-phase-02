@@ -41,7 +41,7 @@ class DatabaseOutageTest {
 		registry.add("spring.datasource.username", POSTGRES::getUsername);
 		registry.add("spring.datasource.password", POSTGRES::getPassword);
 		registry.add("spring.security.oauth2.resourceserver.jwt.jwk-set-uri", () -> TestTokens.jwksUri);
-		registry.add("sales.admission.jwk-set-uri", () -> TestAdmissions.jwksUri);
+		registry.add("sales.admission.jwk-set-uri", () -> TestTokens.admissionJwksUri);
 		registry.add("sales.payment.url", () -> FakeProvider.url);
 	}
 

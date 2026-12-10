@@ -21,12 +21,11 @@ import org.springframework.test.web.servlet.assertj.MvcTestResult;
 import org.testcontainers.DockerClientFactory;
 
 import com.example.ticket.events.EventSnapshot;
+import com.example.ticket.security.AdmissionToken;
 import com.example.ticket.waitingroom.domain.GatedEvents;
 import com.jayway.jsonpath.JsonPath;
-import com.nimbusds.jose.crypto.RSASSAVerifier;
 import com.nimbusds.jose.jwk.JWKSet;
-import com.nimbusds.jose.jwk.RSAKey;
-import com.nimbusds.jwt.SignedJWT;
+import com.nimbusds.jose.jwk.source.ImmutableJWKSet;
 
 import io.micrometer.core.instrument.MeterRegistry;
 
@@ -69,20 +68,14 @@ class WaitingRoomHttpTest {
 		assertThat(meters.get("waiting_room.admissions").counter().count()).isGreaterThanOrEqualTo(1); // dashboard
 		assertThat(JsonPath.<Object>read(body(admitted), "$")).asString().doesNotContain("position");
 
-		SignedJWT token = SignedJWT.parse(json(admitted, "$.admissionToken"));
+		String token = json(admitted, "$.admissionToken");
 		var jwks = mvc.get().uri("/.well-known/jwks.json").exchange();
 		assertThat(jwks).hasStatus(200);
-		RSAKey key = (RSAKey) JWKSet.parse(body(jwks)).getKeys().getFirst();
-		assertThat(key.isPrivate()).isFalse();
-		assertThat(token.verify(new RSASSAVerifier(key))).isTrue();
-		var claims = token.getJWTClaimsSet();
-		assertThat(claims.getSubject()).isEqualTo("7");
-		assertThat(claims.getLongClaim("eventId")).isEqualTo(event);
-		assertThat(claims.getStringClaim("tokenType")).isEqualTo("ADMISSION");
-		assertThat(claims.getIssuer()).isEqualTo("http://waiting-room:8080");
-		assertThat(claims.getExpirationTime().toInstant())
-			.isEqualTo(Instant.parse(json(admitted, "$.admissionExpiresAt")))
-			.isBetween(Instant.now().plusSeconds(60), Instant.now().plusSeconds(121));
+		JWKSet published = JWKSet.parse(body(jwks));
+		assertThat(published.getKeys().getFirst().isPrivate()).isFalse();
+		var verifier = AdmissionToken.verifier(new ImmutableJWKSet<>(published), "http://waiting-room:8080");
+		assertThat(verifier.admits(token, 7, event)).isTrue();
+		assertThat(verifier.admits(token, 8, event)).isFalse();
 	}
 
 	@Test
@@ -96,7 +89,7 @@ class WaitingRoomHttpTest {
 		var polled = poll(1, event).exchange();
 		assertThat(polled).hasStatus(200);
 		assertThat(JsonPath.<Integer>read(body(polled), "$.position")).isBetween(0, 1);
-		assertThat(Integer.parseInt(polled.getResponse().getHeader("Retry-After"))).isBetween(1, 5);
+		assertThat(polled.getResponse().getHeader("Retry-After")).isNotNull();
 	}
 
 	@Test

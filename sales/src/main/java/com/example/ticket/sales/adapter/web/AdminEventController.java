@@ -64,9 +64,6 @@ class AdminEventController {
 	@PostMapping
 	@ResponseStatus(HttpStatus.CREATED)
 	EventResponse create(@Valid @RequestBody CreateEventRequest r) {
-		if (!r.endsAt().isAfter(r.startsAt())) {
-			throw new IllegalArgumentException("endsAt must be after startsAt");
-		}
 		return EventResponse.from(events.create(new Events.NewEvent(r.name(), r.description(), r.category(), r.venue(),
 				r.city(), r.startsAt(), r.endsAt(), r.maxSeatsPerUser() == null ? 2 : r.maxSeatsPerUser(),
 				r.holdDurationMinutes() == null ? 10 : r.holdDurationMinutes(), Boolean.TRUE.equals(r.gated()),

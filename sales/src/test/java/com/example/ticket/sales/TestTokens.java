@@ -9,6 +9,7 @@ import java.time.Instant;
 import java.util.Date;
 import java.util.concurrent.atomic.AtomicInteger;
 
+import com.example.ticket.security.AdmissionToken;
 import com.nimbusds.jose.JOSEException;
 import com.nimbusds.jose.JWSAlgorithm;
 import com.nimbusds.jose.JWSHeader;
@@ -18,34 +19,55 @@ import com.nimbusds.jose.jwk.RSAKey;
 import com.nimbusds.jose.jwk.gen.RSAKeyGenerator;
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
+import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 
-/** Stands in for identity: signs access tokens and serves their JWKS, counting fetches. */
+/**
+ * Stands in for identity and the Waiting Room: signs access tokens and Admission tokens and serves their JWKS,
+ * counting fetches of identity's.
+ */
 final class TestTokens {
 
 	/** identity's issuer, as sales expects it by default (application.properties). */
 	static final String issuer = "http://identity:8080";
 	static final AtomicInteger jwksFetches = new AtomicInteger();
 	static final String jwksUri;
+	/** The Waiting Room's issuer, as sales expects it by default (application.properties). */
+	static final String admissionIssuer = "http://waiting-room:8080";
+	static final String admissionJwksUri;
 	private static final RSAKey key = newKey();
+	private static final RSAKey admissionKey = newKey("admission-key");
 
 	static {
 		try {
 			HttpServer server = HttpServer.create(new InetSocketAddress("localhost", 0), 0);
 			server.createContext("/.well-known/jwks.json", exchange -> {
 				jwksFetches.incrementAndGet();
-				byte[] body = new JWKSet(key).toString().getBytes(StandardCharsets.UTF_8);
-				exchange.getResponseHeaders().add("Content-Type", "application/json");
-				exchange.sendResponseHeaders(200, body.length);
-				exchange.getResponseBody().write(body);
-				exchange.close();
+				serve(exchange, key);
 			});
+			server.createContext("/admission/jwks.json", exchange -> serve(exchange, admissionKey));
 			server.start();
-			jwksUri = "http://localhost:" + server.getAddress().getPort() + "/.well-known/jwks.json";
+			String base = "http://localhost:" + server.getAddress().getPort();
+			jwksUri = base + "/.well-known/jwks.json";
+			admissionJwksUri = base + "/admission/jwks.json";
 		}
 		catch (IOException e) {
 			throw new UncheckedIOException(e);
 		}
+	}
+
+	private static void serve(HttpExchange exchange, RSAKey published) throws IOException {
+		byte[] body = new JWKSet(published).toString().getBytes(StandardCharsets.UTF_8);
+		exchange.getResponseHeaders().add("Content-Type", "application/json");
+		exchange.sendResponseHeaders(200, body.length);
+		exchange.getResponseBody().write(body);
+		exchange.close();
+	}
+
+	/** An Admission token as the Waiting Room signs it, valid for 2 minutes. */
+	static String admission(long customer, long event) {
+		Instant now = Instant.now();
+		return AdmissionToken.sign(admissionKey, admissionIssuer, customer, event, now, now.plus(Duration.ofMinutes(2)));
 	}
 
 	static String valid(long customer) {
