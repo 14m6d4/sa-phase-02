@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.Date;
 
 import org.junit.jupiter.api.Test;
@@ -81,8 +82,8 @@ class AdmissionTokenTest {
 	void signedTokenCarriesItsLifetime() throws Exception {
 		Instant until = now.plus(Duration.ofMinutes(2));
 		var claims = SignedJWT.parse(AdmissionToken.sign(KEY, ISSUER, 7, 42, now, until)).getJWTClaimsSet();
-		assertThat(claims.getExpirationTime()).isEqualTo(Date.from(until.truncatedTo(java.time.temporal.ChronoUnit.SECONDS)));
-		assertThat(claims.getIssueTime()).isEqualTo(Date.from(now.truncatedTo(java.time.temporal.ChronoUnit.SECONDS)));
+		assertThat(claims.getExpirationTime()).isEqualTo(Date.from(until.truncatedTo(ChronoUnit.SECONDS)));
+		assertThat(claims.getIssueTime()).isEqualTo(Date.from(now.truncatedTo(ChronoUnit.SECONDS)));
 	}
 
 	private String valid(long customer, long event) {

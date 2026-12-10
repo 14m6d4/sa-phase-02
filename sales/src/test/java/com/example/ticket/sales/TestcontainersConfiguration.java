@@ -20,7 +20,7 @@ public class TestcontainersConfiguration {
 
 	@Bean
 	DynamicPropertyRegistrar jwks() {
-		return registry -> registry.add("spring.security.oauth2.resourceserver.jwt.jwk-set-uri", () -> TestTokens.jwksUri);
+		return registry -> registry.add("spring.security.oauth2.resourceserver.jwt.jwk-set-uri", () -> TestTokens.accessJwksUri);
 	}
 
 	@Bean

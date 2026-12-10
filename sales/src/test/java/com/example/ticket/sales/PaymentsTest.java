@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.doReturn;
 
+import java.time.Duration;
 import java.util.List;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -117,7 +118,7 @@ class PaymentsTest {
 		assertThat(provider.voidCalls()).containsExactly(order);
 		assertThat(paymentStatus(order)).isEqualTo("STARTED");
 		// past its Grace, with the provider back, the voider voids it again with the same key and records it
-		holds.lapse(order, "1 hour");
+		holds.lapse(order, Duration.ofHours(1));
 		provider.succeedVoidFor(order);
 		payments.voidOrphanCharges();
 		assertThat(provider.voidCalls()).containsExactly(order, order);
@@ -166,7 +167,7 @@ class PaymentsTest {
 	@Test
 	void failuresBeforeTheChargeCallNoProvider() {
 		long lapsed = placeFor(1);
-		holds.lapse(lapsed, "1 second");
+		holds.lapse(lapsed, Duration.ofSeconds(1));
 
 		assertThatThrownBy(() -> payments.pay(1, 999_999L)).isInstanceOf(NotFoundException.class);
 		assertThatThrownBy(() -> payments.pay(2, lapsed)).isInstanceOf(NotFoundException.class);
@@ -240,7 +241,7 @@ class PaymentsTest {
 		long order = placeFor(customer);
 		jdbc.sql("INSERT INTO payments (order_id, status) VALUES (:o, 'STARTED')").param("o", order).update();
 		provider.seedCaptured(order);
-		holds.lapse(order, "1 hour");
+		holds.lapse(order, Duration.ofHours(1));
 		return order;
 	}
 

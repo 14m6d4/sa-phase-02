@@ -2,6 +2,7 @@ package com.example.ticket.sales;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.time.Duration;
 import java.util.List;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -42,7 +43,7 @@ class SweepTest {
 	@Test
 	void pendingOrderPastGraceBecomesExpiredAndFreesItsSeats() {
 		long order = orders.place(1, event, List.of(seatA, seatB), false).id();
-		holds.lapse(order, "1 hour");
+		holds.lapse(order, Duration.ofHours(1));
 		orders.sweep();
 		assertThat(statusOf(order)).isEqualTo("EXPIRED");
 		assertThat(claimedBy(seatA)).isNull();
@@ -58,7 +59,7 @@ class SweepTest {
 	@Test
 	void pendingOrderWithinGraceStaysPending() {
 		long order = orders.place(1, event, List.of(seatA), false).id();
-		holds.lapse(order, "1 second");
+		holds.lapse(order, Duration.ofSeconds(1));
 		orders.sweep();
 		assertThat(statusOf(order)).isEqualTo("PENDING");
 		assertThat(claimedBy(seatA)).isEqualTo(order);

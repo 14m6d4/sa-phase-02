@@ -2,6 +2,10 @@ package com.example.ticket.sales;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.time.Duration;
+import java.time.Instant;
+import java.time.OffsetDateTime;
+
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -30,7 +34,7 @@ class PlaceOrderTest {
 	Holds holds;
 
 	@Value("${sales.grace}")
-	java.time.Duration grace;
+	Duration grace;
 
 	@Autowired
 	javax.sql.DataSource dataSource;
@@ -67,7 +71,7 @@ class PlaceOrderTest {
 	void claimsTheSeatsUntilTheGraceEnds() {
 		long placed = orderId(order(1, event, seatA));
 		var expiresAt = jdbc.sql("SELECT expires_at FROM orders WHERE id = :o").param("o", placed)
-			.query(java.time.OffsetDateTime.class).single().toInstant();
+			.query(OffsetDateTime.class).single().toInstant();
 		assertThat(claimedUntil(seatA)).isEqualTo(expiresAt.plus(grace));
 	}
 
@@ -114,7 +118,7 @@ class PlaceOrderTest {
 	@Test
 	void lapsedPendingOrderStillBlocksDuringGrace() {
 		long first = orderId(order(1, event, seatA));
-		holds.lapse(first, "1 second");
+		holds.lapse(first, Duration.ofSeconds(1));
 		assertThat(order(1, event, seatB)).hasStatus(409)
 			.bodyJson().extractingPath("$.orderId").isEqualTo((int) first);
 	}
@@ -122,7 +126,7 @@ class PlaceOrderTest {
 	@Test
 	void ownPendingOrderPastGraceIsExpiredByTheNextOrder() {
 		long first = orderId(order(1, event, seatA));
-		holds.lapse(first, "1 hour");
+		holds.lapse(first, Duration.ofHours(1));
 		assertThat(order(1, event, seatA, seatB)).hasStatus(201);
 		assertThat(statusOf(first)).isEqualTo("EXPIRED");
 	}
@@ -145,7 +149,7 @@ class PlaceOrderTest {
 			other.createStatement().execute("SELECT 1 FROM seats WHERE id = " + seatA + " FOR UPDATE");
 			long start = System.nanoTime();
 			assertThat(order(1, event, seatB, seatA)).hasStatus(409);
-			assertThat(java.time.Duration.ofNanos(System.nanoTime() - start)).isLessThan(java.time.Duration.ofSeconds(1));
+			assertThat(Duration.ofNanos(System.nanoTime() - start)).isLessThan(Duration.ofSeconds(1));
 			other.rollback();
 		}
 		assertThat(claimedBy(seatB)).isNull();
@@ -154,13 +158,13 @@ class PlaceOrderTest {
 	@Test
 	void lockHeldPastTheLockTimeoutIsConflict() throws Exception {
 		long first = orderId(order(1, event, seatA));
-		holds.lapse(first, "1 hour");
+		holds.lapse(first, Duration.ofHours(1));
 		try (var sweeper = dataSource.getConnection()) {
 			sweeper.setAutoCommit(false);
 			sweeper.createStatement().execute("SELECT 1 FROM orders WHERE id = " + first + " FOR UPDATE");
 			long start = System.nanoTime();
 			assertThat(order(1, event, seatB)).hasStatus(409);
-			assertThat(java.time.Duration.ofNanos(System.nanoTime() - start)).isLessThan(java.time.Duration.ofSeconds(1));
+			assertThat(Duration.ofNanos(System.nanoTime() - start)).isLessThan(Duration.ofSeconds(1));
 			sweeper.rollback();
 		}
 	}
@@ -182,7 +186,7 @@ class PlaceOrderTest {
 	@Test
 	void expiringTheLapsedOrderWritesItsOutboxRow() {
 		long first = orderId(order(1, event, seatA));
-		holds.lapse(first, "1 hour");
+		holds.lapse(first, Duration.ofHours(1));
 		long second = orderId(order(1, event, seatB));
 		assertThat(outbox()).extracting(OrderStateChanged::orderId, OrderStateChanged::status, OrderStateChanged::seatIds)
 			.containsExactly(
@@ -231,7 +235,7 @@ class PlaceOrderTest {
 	@Test
 	void lapsedOrderReadsAsExpiredDuringGraceWithoutAWrite() {
 		long placed = orderId(order(1, event, seatA));
-		holds.lapse(placed, "1 second");
+		holds.lapse(placed, Duration.ofSeconds(1));
 		assertThat(read(1, placed)).hasStatus(200).bodyJson().extractingPath("$.status").isEqualTo("EXPIRED");
 		assertThat(statusOf(placed)).isEqualTo("PENDING");
 		assertThat(claimedBy(seatA)).isEqualTo(placed);
@@ -272,13 +276,13 @@ class PlaceOrderTest {
 
 	private MockMvcTester.MockMvcRequestBuilder order(long customer, long eventId, long... seats) {
 		var ids = java.util.Arrays.stream(seats).mapToObj(Long::toString).toList();
-		return mvc.post().uri("/api/v1/orders").header("Authorization", "Bearer " + TestTokens.valid(customer))
+		return mvc.post().uri("/api/v1/orders").header("Authorization", "Bearer " + TestTokens.access(customer))
 			.contentType(MediaType.APPLICATION_JSON)
 			.content("{\"eventId\":%d,\"seatIds\":[%s]}".formatted(eventId, String.join(",", ids)));
 	}
 
 	private MockMvcTester.MockMvcRequestBuilder read(long customer, long orderId) {
-		return mvc.get().uri("/api/v1/orders/" + orderId).header("Authorization", "Bearer " + TestTokens.valid(customer));
+		return mvc.get().uri("/api/v1/orders/" + orderId).header("Authorization", "Bearer " + TestTokens.access(customer));
 	}
 
 	private long orderId(MockMvcTester.MockMvcRequestBuilder request) {
@@ -287,9 +291,9 @@ class PlaceOrderTest {
 		return Long.parseLong(com.jayway.jsonpath.JsonPath.read(new String(result.getResponse().getContentAsByteArray(), java.nio.charset.StandardCharsets.UTF_8), "$.id").toString());
 	}
 
-	private java.time.Instant claimedUntil(long seatId) {
+	private Instant claimedUntil(long seatId) {
 		return jdbc.sql("SELECT claimed_until FROM seats WHERE id = :s").param("s", seatId)
-			.query(java.time.OffsetDateTime.class).single().toInstant();
+			.query(OffsetDateTime.class).single().toInstant();
 	}
 
 	private String statusOf(long orderId) {

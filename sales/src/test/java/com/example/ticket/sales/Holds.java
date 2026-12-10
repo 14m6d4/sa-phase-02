@@ -18,12 +18,12 @@ public class Holds {
 	}
 
 	/**
-	 * Ends the Order's Hold {@code ago} (an interval such as "1 second") before now; the claims of its unsold Seats
-	 * end with its Grace, as placing the Order set them.
+	 * Ends the Order's Hold {@code ago} (whole seconds) before now; the claims of its unsold Seats end with its Grace,
+	 * as placing the Order set them.
 	 */
-	public void lapse(long orderId, String ago) {
-		jdbc.sql("UPDATE orders SET expires_at = now() - CAST(:ago AS interval) WHERE id = :o")
-			.param("ago", ago).param("o", orderId).update();
+	public void lapse(long orderId, Duration ago) {
+		jdbc.sql("UPDATE orders SET expires_at = now() - make_interval(secs => :ago) WHERE id = :o")
+			.param("ago", ago.toSeconds()).param("o", orderId).update();
 		jdbc.sql("""
 				UPDATE seats SET claimed_until = (SELECT expires_at FROM orders WHERE id = :o) + make_interval(secs => :grace)
 				WHERE order_id = :o AND claimed_until <> 'infinity'""")

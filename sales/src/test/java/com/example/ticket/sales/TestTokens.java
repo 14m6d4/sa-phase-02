@@ -24,14 +24,14 @@ import com.sun.net.httpserver.HttpServer;
 
 /**
  * Stands in for identity and the Waiting Room: signs access tokens and Admission tokens and serves their JWKS,
- * counting fetches of identity's.
+ * counting fetches of identity's. Every token but {@link #admission} is an access token signed as identity.
  */
 final class TestTokens {
 
 	/** identity's issuer, as sales expects it by default (application.properties). */
-	static final String issuer = "http://identity:8080";
-	static final AtomicInteger jwksFetches = new AtomicInteger();
-	static final String jwksUri;
+	static final String accessIssuer = "http://identity:8080";
+	static final AtomicInteger accessJwksFetches = new AtomicInteger();
+	static final String accessJwksUri;
 	/** The Waiting Room's issuer, as sales expects it by default (application.properties). */
 	static final String admissionIssuer = "http://waiting-room:8080";
 	static final String admissionJwksUri;
@@ -42,13 +42,13 @@ final class TestTokens {
 		try {
 			HttpServer server = HttpServer.create(new InetSocketAddress("localhost", 0), 0);
 			server.createContext("/.well-known/jwks.json", exchange -> {
-				jwksFetches.incrementAndGet();
+				accessJwksFetches.incrementAndGet();
 				serve(exchange, key);
 			});
 			server.createContext("/admission/jwks.json", exchange -> serve(exchange, admissionKey));
 			server.start();
 			String base = "http://localhost:" + server.getAddress().getPort();
-			jwksUri = base + "/.well-known/jwks.json";
+			accessJwksUri = base + "/.well-known/jwks.json";
 			admissionJwksUri = base + "/admission/jwks.json";
 		}
 		catch (IOException e) {
@@ -70,13 +70,14 @@ final class TestTokens {
 		return AdmissionToken.sign(admissionKey, admissionIssuer, customer, event, now, now.plus(Duration.ofMinutes(2)));
 	}
 
-	static String valid(long customer) {
+	/** A Customer's access token, as identity signs it, valid for 5 minutes. */
+	static String access(long customer) {
 		return sign(key, customer, Instant.now().plus(Duration.ofMinutes(5)));
 	}
 
 	/** An access token of an Admin, as identity signs it for a customers row with role ADMIN. */
 	static String admin(long customer) {
-		return sign(key, issuer, customer, Instant.now().plus(Duration.ofMinutes(5)), "ADMIN");
+		return sign(key, accessIssuer, customer, Instant.now().plus(Duration.ofMinutes(5)), "ADMIN");
 	}
 
 	/** Signed with identity's key, but claiming another issuer. */
@@ -101,16 +102,16 @@ final class TestTokens {
 
 	/** Signed with identity's key, but missing the {@code tokenType} claim (S7). */
 	static String withoutTokenType(long customer) {
-		return sign(key, issuer, customer, Instant.now().plus(Duration.ofMinutes(5)), "CUSTOMER", null);
+		return sign(key, accessIssuer, customer, Instant.now().plus(Duration.ofMinutes(5)), "CUSTOMER", null);
 	}
 
 	/** Signed with identity's key, but carrying a non-access {@code tokenType} claim (S7). */
 	static String withTokenType(long customer, Object tokenType) {
-		return sign(key, issuer, customer, Instant.now().plus(Duration.ofMinutes(5)), "CUSTOMER", tokenType);
+		return sign(key, accessIssuer, customer, Instant.now().plus(Duration.ofMinutes(5)), "CUSTOMER", tokenType);
 	}
 
 	private static String sign(RSAKey signer, long customer, Instant expiresAt) {
-		return sign(signer, issuer, customer, expiresAt);
+		return sign(signer, accessIssuer, customer, expiresAt);
 	}
 
 	private static String sign(RSAKey signer, String iss, long customer, Instant expiresAt) {

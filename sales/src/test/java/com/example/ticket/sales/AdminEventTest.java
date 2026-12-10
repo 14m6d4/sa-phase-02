@@ -47,11 +47,11 @@ class AdminEventTest {
 
 	@Test
 	void customerCannotUseTheAdminApi() {
-		assertThat(mvc.get().uri("/api/v1/admin/events").header("Authorization", "Bearer " + TestTokens.valid(1)))
+		assertThat(mvc.get().uri("/api/v1/admin/events").header("Authorization", "Bearer " + TestTokens.access(1)))
 			.hasStatus(403);
-		assertThat(mvc.post().uri("/api/v1/admin/events").header("Authorization", "Bearer " + TestTokens.valid(1))
+		assertThat(mvc.post().uri("/api/v1/admin/events").header("Authorization", "Bearer " + TestTokens.access(1))
 			.contentType(MediaType.APPLICATION_JSON).content(newEvent(2))).hasStatus(403);
-		assertThat(mvc.patch().uri("/api/v1/admin/events/1").header("Authorization", "Bearer " + TestTokens.valid(1))
+		assertThat(mvc.patch().uri("/api/v1/admin/events/1").header("Authorization", "Bearer " + TestTokens.access(1))
 			.contentType(MediaType.APPLICATION_JSON).content("{\"status\":\"CANCELLED\"}")).hasStatus(403);
 	}
 
@@ -427,7 +427,7 @@ class AdminEventTest {
 	}
 
 	private MockMvcTester.MockMvcRequestBuilder order(long customer, long event, long seat) {
-		return mvc.post().uri("/api/v1/orders").header("Authorization", "Bearer " + TestTokens.valid(customer))
+		return mvc.post().uri("/api/v1/orders").header("Authorization", "Bearer " + TestTokens.access(customer))
 			.contentType(MediaType.APPLICATION_JSON).content("{\"eventId\":%d,\"seatIds\":[%d]}".formatted(event, seat));
 	}
 
