@@ -1,7 +1,9 @@
 package com.example.ticket.waitingroom.adapter.token;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
+import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
@@ -25,6 +27,8 @@ class RsaAdmissionTokensTest {
 
 	@Test
 	void instancesStartingTogetherShareOneKeyFile() throws Exception {
+		// the key file is created owner-only, which needs a POSIX file system (the container's)
+		assumeTrue(FileSystems.getDefault().supportedFileAttributeViews().contains("posix"));
 		Path file = dir.resolve("keys/jwks.json");
 		var starts = new ArrayList<CompletableFuture<RSAKey>>();
 		for (int i = 0; i < 8; i++) {
