@@ -53,7 +53,7 @@ on its own `cpuset`.
 **Baseline**, homelab session 1 (#40, ADR 0005): `phase-01-baseline`, one backend instance on cpuset 0-8,
 PostgreSQL on 9-12, data in `results/`.
 
-**Phase 2**, final session (#43, ADR 0005): two sales instances, every service on its own cpuset (gateway 0,
+**Phase 2**, final session (#43, ADR 0005): two sales instances, services split over `sut`'s CPUs (gateway 0,
 identity 1, Waiting Room, Redis and payment stub 2, catalogue and Kafka 3, sales 4-8, PostgreSQL 9-12), data in
 `results/2026-12-06-*`. "None" means the first step already broke.
 
@@ -72,7 +72,8 @@ identity 1, Waiting Room, Redis and payment stub 2, catalogue and Kafka 3, sales
 - **`login` is bound by identity's one CPU** (BCrypt at 106 to 109% of a core at 10 it/s); the baseline's
   backend had nine. The split isolates BCrypt from the hot sale at the cost of login capacity.
 - **Scaling curve:** `book` 100, 150 and 150 it/s and `browse` 75, 800 and 75 it/s with 1, 2 and 4 sales
-  instances in the same five CPUs. The differences lie inside the disk-stall noise, so the curve shows no trend.
+  instances in the same five CPUs, one run each; the two-instance values are the best of the runs above, whose
+  other runs held no step. The differences lie inside the disk-stall noise, so the curve shows no trend.
 - **Kill one sales instance** (#41): 5.7% of requests failed in the fault against the 1% target, recovered 6 s
   after the kill. Most of the failures are 391 claims that got 503 while the surviving instance's database breaker
   was open for about 3 s.
