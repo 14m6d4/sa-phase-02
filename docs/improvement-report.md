@@ -47,6 +47,12 @@ Highest step held, in iterations/s; "none" means the first step broke.
 
 Data: `results/2026-12-01-baseline-{browse,book,contention,login}-*`, `results/2026-12-06-phase2-{browse,book,contention,login}-*`.
 
+A Ceiling is where the step rules first break, not how fast one request is (`GLOSSARY.md`). Phase 2's are lower
+because it fails fast through the disk's checkpoint stalls (ADR 0003, and "What did not improve" below); in the hot
+sale the same code has 2.6x the baseline's Goodput. Two rows are not like for like: every phase 2 `book` iteration
+waits about 100 ms on the payment stub, which the baseline does not call, and `login` runs BCrypt on identity's one
+CPU, where the baseline's backend had nine.
+
 ### Performance, hot sale at 300 arrivals/s (ADR 0003, ADR 0005)
 
 Phase 2 runs 3 and 4, after the gateway fix (`b8be15c`); the baseline's two runs of session 1.
