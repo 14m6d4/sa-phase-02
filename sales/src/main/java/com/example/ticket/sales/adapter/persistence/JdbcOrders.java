@@ -35,8 +35,25 @@ class JdbcOrders implements Orders {
 	private final Duration grace;
 	private final OutboxWriter outbox;
 
+	/*
+	 * The time rules of #23, each written once and on the database clock; every statement below is built from them.
+	 * Unqualified, they read the orders or seats row of the statement they sit in. Bind :grace to sales.grace.
+	 */
+
+	/** When the Grace of an Order ends, and so the claimed_until of its Seats while it is Pending. */
+	private static final String GRACE_END = "expires_at + make_interval(secs => :grace)";
+
+	/** The Hold is running: payment may start and the Customer may cancel. */
+	private static final String HOLD_RUNNING = "now() < expires_at";
+
+	/** Within Grace: a payment that started within the Hold may still make the Order Paid. */
+	private static final String WITHIN_GRACE = "now() < " + GRACE_END;
+
 	/** A Pending Order whose Hold and grace have both passed: no payment can still complete it. */
-	private static final String LAPSED = "status = 'PENDING' AND expires_at + make_interval(secs => :grace) <= now()";
+	private static final String LAPSED = "status = 'PENDING' AND " + GRACE_END + " <= now()";
+
+	/** A Seat no live Order claims: never claimed, freed, or its claim has passed. */
+	private static final String CLAIMABLE = "(order_id IS NULL OR claimed_until < now())";
 
 	private static final int BATCH = 500;
 
@@ -80,12 +97,14 @@ class JdbcOrders implements Orders {
 				SELECT :customer, id, 'PENDING', :count, now() + make_interval(mins => hold_minutes)
 				FROM events WHERE id = :event AND status = 'ON_SALE' AND now() < starts_at AND (NOT gated OR :admitted)
 				ON CONFLICT (customer_id, event_id) WHERE status = 'PENDING' DO NOTHING
-				RETURNING id, expires_at, created_at""")
+				RETURNING id, expires_at, created_at, %s AS claimed_until""".formatted(GRACE_END))
 			.param("customer", customerId)
 			.param("count", seatIds.size())
 			.param("event", eventId)
 			.param("admitted", admitted)
-			.query((rs, n) -> new Created(rs.getLong("id"), instant(rs, "expires_at"), instant(rs, "created_at")))
+			.param("grace", grace.toSeconds())
+			.query((rs, n) -> new Created(rs.getLong("id"), instant(rs, "expires_at"), instant(rs, "created_at"),
+					instant(rs, "claimed_until")))
 			.optional()
 			.orElseThrow(() -> rejectSlot(customerId, eventId, admitted));
 
@@ -106,8 +125,8 @@ class JdbcOrders implements Orders {
 		// Seat locks last, held shortest; never wait on a Seat another Order is claiming.
 		List<ClaimedSeat> locked = jdbc.sql("""
 				SELECT id, label FROM seats
-				WHERE event_id = :event AND id = ANY(:ids) AND (order_id IS NULL OR claimed_until < now())
-				ORDER BY id FOR UPDATE SKIP LOCKED""")
+				WHERE event_id = :event AND id = ANY(:ids) AND %s
+				ORDER BY id FOR UPDATE SKIP LOCKED""".formatted(CLAIMABLE))
 			.param("event", eventId)
 			.param("ids", seatIds.toArray(Long[]::new))
 			.query((rs, n) -> new ClaimedSeat(rs.getLong("id"), rs.getString("label")))
@@ -116,14 +135,13 @@ class JdbcOrders implements Orders {
 			throw rejectClaim(eventId, seatIds);
 		}
 		List<Long> lockedIds = locked.stream().map(ClaimedSeat::id).toList();
-		Instant claimedUntil = created.expiresAt().plus(grace);
 		jdbc.sql("UPDATE seats SET order_id = :order, claimed_until = :until WHERE id = ANY(:ids)")
 			.param("order", created.id())
-			.param("until", claimedUntil.atOffset(ZoneOffset.UTC))
+			.param("until", created.claimedUntil().atOffset(ZoneOffset.UTC))
 			.param("ids", lockedIds.toArray(Long[]::new))
 			.update();
 		publish(eventId, created.id(), customerId, OrderStateChanged.Status.PENDING, lockedIds,
-				created.createdAt(), claimedUntil);
+				created.createdAt(), created.claimedUntil());
 		List<Order.Item> items = locked.stream().map(seat -> Order.Item.fromSeat(seat.id(), seat.label())).toList();
 		return new Order(created.id(), customerId, eventId, event.name(), OrderStatus.PENDING, items, created.expiresAt(),
 				created.createdAt(), null);
@@ -165,7 +183,7 @@ class JdbcOrders implements Orders {
 	public Optional<Order> find(long customerId, long orderId) {
 		return jdbc.sql("""
 				SELECT o.id, o.event_id, e.name, o.expires_at, o.created_at,
-				       CASE WHEN o.status = 'PENDING' AND o.expires_at <= now() THEN 'EXPIRED' ELSE o.status END AS status,
+				       CASE WHEN o.status = 'PENDING' AND NOT (%s) THEN 'EXPIRED' ELSE o.status END AS status,
 				       coalesce(s.seat_ids, '{}') AS seat_ids,
 				       coalesce(s.seat_labels, '{}') AS seat_labels,
 				       p.updated_at AS paid_at
@@ -175,7 +193,7 @@ class JdbcOrders implements Orders {
 				    SELECT array_agg(id ORDER BY id) AS seat_ids, array_agg(label ORDER BY id) AS seat_labels
 				    FROM seats WHERE order_id = o.id
 				) s ON true
-				WHERE o.id = :order AND o.customer_id = :customer""")
+				WHERE o.id = :order AND o.customer_id = :customer""".formatted(HOLD_RUNNING))
 			.param("order", orderId)
 			.param("customer", customerId)
 			.query((rs, n) -> {
@@ -199,10 +217,10 @@ class JdbcOrders implements Orders {
 			jdbc.sql("""
 					INSERT INTO payments (order_id, status)
 					SELECT o.id, 'STARTED' FROM orders o JOIN events e ON e.id = o.event_id
-					WHERE o.id = :order AND o.customer_id = :customer AND o.status = 'PENDING' AND now() < o.expires_at
+					WHERE o.id = :order AND o.customer_id = :customer AND o.status = 'PENDING' AND %s
 					  AND e.status = 'ON_SALE' AND now() < e.starts_at
 					FOR SHARE OF o
-					ON CONFLICT DO NOTHING""")
+					ON CONFLICT DO NOTHING""".formatted(HOLD_RUNNING))
 				.param("order", orderId)
 				.param("customer", customerId)
 				.update();
@@ -232,8 +250,8 @@ class JdbcOrders implements Orders {
 			var paid = jdbc.sql("""
 					UPDATE orders o SET status = 'PAID' FROM events e
 					WHERE o.id = :order AND e.id = o.event_id AND o.status = 'PENDING'
-					  AND now() < o.expires_at + make_interval(secs => :grace) AND e.status = 'ON_SALE'
-					RETURNING o.event_id, o.customer_id, o.seat_count, now() AS at""")
+					  AND %s AND e.status = 'ON_SALE'
+					RETURNING o.event_id, o.customer_id, o.seat_count, now() AS at""".formatted(WITHIN_GRACE))
 				.param("order", orderId)
 				.param("grace", grace.toSeconds())
 				.query((rs, n) -> new Paid(rs.getLong("event_id"), rs.getLong("customer_id"), rs.getInt("seat_count"),
@@ -301,10 +319,10 @@ class JdbcOrders implements Orders {
 					UPDATE payments SET voiding_until = now() + interval '%s' WHERE order_id IN (
 					    SELECT p.order_id FROM payments p JOIN orders o ON o.id = p.order_id
 					    WHERE p.status IN ('STARTED', 'CAPTURED') AND o.status <> 'PAID'
-					      AND o.expires_at + make_interval(secs => :grace) <= now()
+					      AND NOT (%s)
 					      AND (p.voiding_until IS NULL OR p.voiding_until < now())
 					    ORDER BY p.order_id LIMIT %d FOR UPDATE OF p, o SKIP LOCKED)
-					RETURNING order_id""".formatted(ORPHAN_LEASE, ORPHAN_BATCH))
+					RETURNING order_id""".formatted(ORPHAN_LEASE, WITHIN_GRACE, ORPHAN_BATCH))
 				.param("grace", grace.toSeconds())
 				.query(Long.class)
 				.list();
@@ -329,7 +347,7 @@ class JdbcOrders implements Orders {
 				.query(Boolean.class).single()) {
 				throw new PaymentStartedException();
 			}
-			if (end(OrderStatus.CANCELLED, "id = :order AND now() < expires_at", Map.of("order", orderId)) == 0) {
+			if (end(OrderStatus.CANCELLED, "id = :order AND " + HOLD_RUNNING, Map.of("order", orderId)) == 0) {
 				throw new OrderNotPendingException();
 			}
 		});
@@ -420,7 +438,7 @@ class JdbcOrders implements Orders {
 	private record EventRow(String name, boolean withinCap) {
 	}
 
-	private record Created(long id, Instant expiresAt, Instant createdAt) {
+	private record Created(long id, Instant expiresAt, Instant createdAt, Instant claimedUntil) {
 	}
 
 	private record ClaimedSeat(long id, String label) {
