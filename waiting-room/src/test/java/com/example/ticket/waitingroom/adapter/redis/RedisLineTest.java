@@ -8,10 +8,12 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.LongStream;
 
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.springframework.data.redis.core.RedisCallback;
 import org.springframework.data.redis.connection.lettuce.LettuceConnectionFactory;
 import org.springframework.data.redis.core.StringRedisTemplate;
 
@@ -131,6 +133,20 @@ class RedisLineTest {
 	}
 
 	@Test
+	void anAdmissionLastsTheConfiguredTtlFromTheMomentItStarts() {
+		var ttl = Duration.ofSeconds(7);
+		var line = line(1, ttl);
+		line.join(event, 1, false, "10.0.0." + 1);
+		line.admit(event); // starts the pace, admits nobody yet
+		sleep(1100);
+		long before = redisTime();
+		assertThat(line.admit(event)).isEqualTo(1);
+		long after = redisTime();
+		var until = ((Place.Admitted) line.find(event, 1).orElseThrow()).until().toEpochMilli(); // Redis TIME is in ms
+		assertThat(until).isBetween(before + ttl.toMillis(), after + ttl.toMillis());
+	}
+
+	@Test
 	void anAddressTakesItsPlacesAndNoMore() {
 		var line = line(1, Duration.ofMinutes(2), 2);
 		line.join(event, 1, true, "203.0.113.9");
@@ -166,6 +182,10 @@ class RedisLineTest {
 
 	private static RedisLine line(double rate, Duration admissionTtl, int placesPerAddress) {
 		return new RedisLine(redis, rate, admissionTtl, Duration.ofMinutes(5), placesPerAddress);
+	}
+
+	private static long redisTime() {
+		return redis.execute((RedisCallback<Long>) connection -> connection.serverCommands().time(TimeUnit.MILLISECONDS));
 	}
 
 	private long ahead(RedisLine line, long customer) {
