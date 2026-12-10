@@ -126,7 +126,7 @@ Data: `results/2026-12-06-phase2-bots-run{2,3}`.
 
 | Target | Baseline | Phase 2 | Verdict |
 | --- | --- | --- | --- |
-| A regression test in CI for every testable finding | about 14 Mockito tests | 267 JUnit tests (192 on Testcontainers, 75 in-process), ArchUnit, race suite, security probes, smoke | **met** except the gaps in the traceability matrix |
+| A regression test in CI for every testable finding | about 14 Mockito tests | 268 JUnit tests (193 on Testcontainers, 75 in-process), ArchUnit, race suite, security probes, smoke | **met** except the gaps in the traceability matrix |
 | JaCoCo line coverage >= 80% on the domain layer | no coverage tool | 256 of 262 lines (97.7%): sales 100%, identity 99.0%, catalogue 100%, waiting-room 89.8% | **met** |
 
 The domain packages are small by design: Seat ownership lives in SQL statements in the adapters (ADR 0001, ADR 0003),
@@ -145,7 +145,7 @@ together through #118. None changes behaviour on a measured path.
 | In-process Event and Waiting Room tests | #116 (#110) | `NewEvent` rejects an end not after the start for every caller, not only the admin endpoint, and one without its start or end (3 cases). `WaitingRoomTest` builds the Waiting Room with stubs for the line and the Gated Events and the real signer (4 cases: `Retry-After` bounds, the Admission token and its expiry, stopping on an outage, an Event that is not gated). |
 | Race rerun | #115 (#109) | See below. |
 
-Measured with `./mvnw clean verify` on `main` before the review (`ccbe881`) and on the review's tip (`5c90962`).
+Measured with `./mvnw clean verify` on `main` before the review (`ccbe881`) and on the review's tip (`5c90962`), plus the `RedisLineTest` case added after it.
 A test is one Surefire execution; it is Docker-backed when its class starts a Testcontainers PostgreSQL, Redis or Kafka.
 
 | Measure | Before | After |
@@ -154,14 +154,14 @@ A test is one Surefire execution; it is Docker-backed when its class starts a Te
 | ... sales | 84 of 84 (100%) | 89 of 89 (100%) |
 | ... waiting-room | 40 of 49 (81.6%) | 44 of 49 (89.8%) |
 | ... identity, catalogue | 101 of 102, 22 of 22 | unchanged |
-| Docker-backed tests | 189 | 192 |
+| Docker-backed tests | 189 | 193 |
 | In-process tests | 71 | 75 |
-| All tests | 260 | 267 |
+| All tests | 260 | 268 |
 
 In-process tests grow by only 4 on purpose: the Admission token (+9), Event (+3) and Waiting Room (+4) rules moved
 off Docker, while `Payments` moved onto PostgreSQL (-12 in-process, +10 Docker-backed) because a fake of the Order
-lifecycle adapter had drifted from its SQL (#109). Docker-backed tests grow by 3 although `GatedOrderTest` lost 8
-cases. Both runs were on Windows, where two key-file tests that need POSIX file permissions error; they pass in CI and
+lifecycle adapter had drifted from its SQL (#109). Docker-backed tests grow by 4 although `GatedOrderTest` lost 8
+cases; one of them is a new `RedisLineTest` case for how long an Admission lasts. Both runs were on Windows, where two key-file tests that need POSIX file permissions error; they pass in CI and
 are counted above.
 
 **Race rerun.** The predicates sit on the measured write path, so `loadtest/races.sh` ran I1 to I13 again on Docker
