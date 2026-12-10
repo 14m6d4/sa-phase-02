@@ -13,6 +13,7 @@ import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.script.DefaultRedisScript;
 import org.springframework.stereotype.Component;
 
+import com.example.ticket.waitingroom.domain.AddressFullException;
 import com.example.ticket.waitingroom.domain.Line;
 import com.example.ticket.waitingroom.domain.Place;
 import com.example.ticket.waitingroom.domain.WaitingRoomUnavailableException;
@@ -24,6 +25,8 @@ import com.example.ticket.waitingroom.domain.WaitingRoomUnavailableException;
  * {@link #IN_ORDER}; later places are {@code IN_ORDER + n} in order of arrival, so every random place comes
  * first.</li>
  * <li>{@code admitted}, a sorted set of admitted Customers by the end of their Admission (epoch ms).</li>
+ * <li>{@code address:<ip>}, the set of Customers that took a place from that client address (#18, bot share): at
+ * most {@code waiting-room.places-per-address} of them, 0 for no limit.</li>
  * <li>{@code seq}, the arrival counter, and {@code pace}, the token bucket of the Admission rate. Once {@code pace}
  * exists Admission has started, and every new place is in order of arrival even if this instance has not yet heard
  * that the sale opened.</li>
@@ -42,13 +45,21 @@ class RedisLine implements Line {
 			local now = tonumber(t[1]) * 1000 + math.floor(tonumber(t[2]) / 1000)
 			""";
 
-	/** KEYS: line, admitted, seq, pace. ARGV: customer, random place or '' (in order), key ttl ms, IN_ORDER. */
+	/**
+	 * KEYS: line, admitted, seq, pace, address. ARGV: customer, random place or '' (in order), key ttl ms, IN_ORDER,
+	 * places per address (0: no limit). {-2, 0} when the address has no place left.
+	 */
 	private static final DefaultRedisScript<List> JOIN = new DefaultRedisScript<>(NOW + """
 			redis.call('ZREMRANGEBYSCORE', KEYS[2], '-inf', now)
 			local untilMs = redis.call('ZSCORE', KEYS[2], ARGV[1])
 			if untilMs then return {1, tonumber(untilMs)} end
 			local rank = redis.call('ZRANK', KEYS[1], ARGV[1])
 			if not rank then
+				local limit = tonumber(ARGV[5])
+				if limit > 0 and redis.call('SISMEMBER', KEYS[5], ARGV[1]) == 0 then
+					if redis.call('SCARD', KEYS[5]) >= limit then return {-2, 0} end
+					redis.call('SADD', KEYS[5], ARGV[1])
+				end
 				local place = ARGV[2]
 				if place == '' or redis.call('EXISTS', KEYS[4]) == 1 then
 					place = string.format('%.0f', tonumber(ARGV[4]) + redis.call('INCR', KEYS[3]))
@@ -97,13 +108,19 @@ class RedisLine implements Line {
 	private final String burst;
 	private final String admissionTtlMs;
 	private final String keyTtlMs;
+	private final String placesPerAddress;
 
 	RedisLine(StringRedisTemplate redis, @Value("${waiting-room.admissions-per-second}") double admissionsPerSecond,
 			@Value("${waiting-room.admission-ttl}") Duration admissionTtl,
-			@Value("${waiting-room.key-ttl}") Duration keyTtl) {
+			@Value("${waiting-room.key-ttl}") Duration keyTtl,
+			@Value("${waiting-room.places-per-address}") int placesPerAddress) {
 		if (!(admissionsPerSecond > 0)) {
 			throw new IllegalArgumentException("waiting-room.admissions-per-second must be positive");
 		}
+		if (placesPerAddress < 0) {
+			throw new IllegalArgumentException("waiting-room.places-per-address must be 0 (no limit) or positive");
+		}
+		this.placesPerAddress = Integer.toString(placesPerAddress);
 		this.redis = redis;
 		this.admissionsPerSecond = Double.toString(admissionsPerSecond);
 		// one second of Admissions at most, at least one, so a slow rate still admits
@@ -113,10 +130,14 @@ class RedisLine implements Line {
 	}
 
 	@Override
-	public Place join(long eventId, long customerId, boolean beforeSale) {
+	public Place join(long eventId, long customerId, boolean beforeSale, String address) {
 		String randomPlace = beforeSale ? Long.toString(ThreadLocalRandom.current().nextLong(IN_ORDER)) : "";
-		return place(run(JOIN, keys(eventId, "line", "admitted", "seq", "pace"), Long.toString(customerId),
-				randomPlace, keyTtlMs, Long.toString(IN_ORDER))).orElseThrow();
+		List<?> reply = run(JOIN, keys(eventId, "line", "admitted", "seq", "pace", "address:" + address),
+				Long.toString(customerId), randomPlace, keyTtlMs, Long.toString(IN_ORDER), placesPerAddress);
+		if (((Number) reply.get(0)).longValue() == -2) {
+			throw new AddressFullException();
+		}
+		return place(reply).orElseThrow();
 	}
 
 	@Override

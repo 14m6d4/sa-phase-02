@@ -13,16 +13,20 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
+import com.example.ticket.waitingroom.domain.AddressFullException;
 import com.example.ticket.waitingroom.domain.NotGatedException;
 import com.example.ticket.waitingroom.domain.NotInWaitingRoomException;
 import com.example.ticket.waitingroom.domain.Standing;
 import com.example.ticket.waitingroom.domain.WaitingRoom;
 import com.example.ticket.waitingroom.domain.WaitingRoomUnavailableException;
 import com.fasterxml.jackson.annotation.JsonInclude;
+
+import jakarta.servlet.http.HttpServletRequest;
 
 /** The Waiting Room of docs/api/openapi.yaml: join, then poll until admitted. The Customer is the token subject. */
 @RestController
@@ -35,9 +39,15 @@ class WaitingRoomController {
 		this.waitingRoom = waitingRoom;
 	}
 
+	/**
+	 * The gateway overwrites {@code X-Forwarded-For} with the peer address it saw, and only the gateway reaches this
+	 * port, so the header is the client's address; without it (no gateway in front) the peer is.
+	 */
 	@PostMapping
-	ResponseEntity<WaitingRoomResponse> join(@AuthenticationPrincipal Jwt token, @PathVariable long eventId) {
-		return answer(HttpStatus.ACCEPTED, waitingRoom.join(customer(token), eventId));
+	ResponseEntity<WaitingRoomResponse> join(@AuthenticationPrincipal Jwt token, @PathVariable long eventId,
+			@RequestHeader(name = "X-Forwarded-For", required = false) String forwardedFor, HttpServletRequest request) {
+		String address = forwardedFor == null || forwardedFor.isBlank() ? request.getRemoteAddr() : forwardedFor.strip();
+		return answer(HttpStatus.ACCEPTED, waitingRoom.join(customer(token), eventId, address));
 	}
 
 	@GetMapping
@@ -48,6 +58,11 @@ class WaitingRoomController {
 	@ExceptionHandler({ NotGatedException.class, NotInWaitingRoomException.class })
 	ProblemDetail notFound(RuntimeException e) {
 		return ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, e.getMessage());
+	}
+
+	@ExceptionHandler(AddressFullException.class)
+	ProblemDetail addressFull(AddressFullException e) {
+		return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, e.getMessage());
 	}
 
 	/** Fails closed: nobody joins or is admitted while the line cannot be read. */

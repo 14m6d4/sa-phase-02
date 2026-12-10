@@ -11,7 +11,8 @@ services:
       - "${PRIVATE_IP:?}:8080:8080"
     volumes:
       # nginx.conf without the per-IP Waiting Room join limit: every k6 buyer comes from the load VM's one
-      # address. homelab.py writes it and records the change; bots.sh measures the limit itself (#42).
+      # address. homelab.py writes it and records the change; bots.sh measures the limit itself (#42). homelab.py
+      # lifts waiting-room's places per address with it (WAITING_ROOM_PLACES_PER_ADDRESS=0).
       - ../nginx-bench.conf:/etc/nginx/nginx.conf:ro
   sales:
     cpuset: ${SALES_CPUS:-4-8}

@@ -73,9 +73,16 @@ orders first among Customers admitted together.
 
 ## Decision on pre-registration
 
-**Status: proposed.** The CI number is indicative: the sale overloads the 2-CPU runner, so sales and
-payment-stub shed load with 503 for part of it. The homelab runs (#43) give 82% and 81%, well above the 15%
-target, so the #18 trigger condition is met.
+**Status: accepted, option A** (#18), one place per client address by default
+(`WAITING_ROOM_PLACES_PER_ADDRESS`). The homelab runs (#43) give 82% and 81%, well above the 15% target, so the #18
+trigger condition is met. The CI number is indicative: the sale overloads the 2-CPU runner, so sales and
+payment-stub shed load with 503 for part of it.
+
+**Expected with A, not yet measured.** Each bot client keeps one place, so the line holds 50 bot accounts and
+about 135 early people. Every early place is served before the Seats run out (50 × 2 + 135 × 1.5 ≈ 300 of 500
+Seats), so bots get about 100 of 500 Seats: **about 20%**, still above 15%. A removes multi-accounting behind one
+address; what remains is that every bot joins early and buys the full Seat Cap. Only B, which picks who may join
+by lottery, brings bots near their 10% share of clients.
 
 | Option | Stops | Costs |
 | --- | --- | --- |

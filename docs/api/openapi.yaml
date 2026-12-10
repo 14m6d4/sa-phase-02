@@ -181,7 +181,7 @@ paths:
     post:
       tags: [Waiting Room]
       summary: Join the Waiting Room of a Gated Event
-      description: One place per Customer per Event; joining again returns the same place.
+      description: One place per Customer per Event; joining again returns the same place. A limited number of places per client address per Event.
       security: [{ BearerAuth: [] }]
       parameters: [{ $ref: '#/components/parameters/EventId' }]
       responses:
@@ -192,6 +192,7 @@ paths:
               schema: { $ref: '#/components/schemas/WaitingRoomResponse' }
         '401': { description: Not authenticated }
         '404': { description: No such Gated Event }
+        '409': { description: This client address already holds its places in this Waiting Room; joining again does not help }
         '429': { description: Rate limited; retry after Retry-After seconds }
         '503': { description: Waiting Room unavailable (fails closed); retry after Retry-After seconds }
     get:
