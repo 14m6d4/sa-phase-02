@@ -11,6 +11,9 @@ public interface Events {
 			Instant endsAt, int seatCap, int holdMinutes, boolean gated, int totalSeats) {
 
 		public NewEvent {
+			if (startsAt == null || endsAt == null) {
+				throw new IllegalArgumentException("startsAt and endsAt are required");
+			}
 			if (!endsAt.isAfter(startsAt)) {
 				throw new IllegalArgumentException("endsAt must be after startsAt");
 			}
