@@ -126,8 +126,8 @@ Data: `results/2026-12-06-phase2-bots-run{2,3}`.
 
 | Target | Baseline | Phase 2 | Verdict |
 | --- | --- | --- | --- |
-| A regression test in CI for every testable finding | about 14 Mockito tests | 264 JUnit tests (190 on Testcontainers, 74 in-process), ArchUnit, race suite, security probes, smoke | **met** except the gaps in the traceability matrix |
-| JaCoCo line coverage >= 80% on the domain layer | no coverage tool | 254 of 260 lines (97.7%): sales 100%, identity 99.0%, catalogue 100%, waiting-room 89.8% | **met** |
+| A regression test in CI for every testable finding | about 14 Mockito tests | 267 JUnit tests (192 on Testcontainers, 75 in-process), ArchUnit, race suite, security probes, smoke | **met** except the gaps in the traceability matrix |
+| JaCoCo line coverage >= 80% on the domain layer | no coverage tool | 256 of 262 lines (97.7%): sales 100%, identity 99.0%, catalogue 100%, waiting-room 89.8% | **met** |
 
 The domain packages are small by design: Seat ownership lives in SQL statements in the adapters (ADR 0001, ADR 0003),
 which the Testcontainers tests and the race suite cover; #10 sets no coverage target for adapters.
@@ -141,26 +141,26 @@ together through #118. None changes behaviour on a measured path.
 | --- | --- | --- |
 | One Admission token contract | #112 (#108) | `AdmissionToken` in `common-security` alone knows the claims of an Admission token: the Waiting Room signs and sales verifies through it, and one bounded JWKS helper (`Jwks.bounded`) serves both that verifier and the access token decoder. An in-process contract test runs the real signer against the real verifier (9 cases: a valid token, its lifetime, and wrong Customer, wrong Event, expired, forged, other issuer, other token type and malformed tokens admitting nobody). It replaces the signer copy `TestAdmissions` and 8 Docker-backed cases of `GatedOrderTest`. |
 | Named Hold and Grace predicates | #113 (#109) | `JdbcOrders` writes each time rule once (Hold running, lapsed, within Grace, Seat claimable) and builds every statement of the Order lifecycle from them; Grace is added in SQL only, no longer also in Java. #23 stays matched statement for statement. One `lapse()` test helper reads `sales.grace` instead of three copies hard-coding 30 s, and a new case checks that a claim lasts until Grace ends. |
-| `Payments` tested against the real adapter | #114 (#109) | `PaymentsTest` runs through `Payments` against the real `JdbcOrders` on PostgreSQL, with the in-memory payment provider. `FakeOrders`, which had drifted from the SQL, is gone, as are the cases the HTTP pay tests already cover: 12 in-process cases became 8 Docker-backed ones. |
-| In-process Event and Waiting Room tests | #116 (#110) | `NewEvent` rejects an end not after the start for every caller, not only the admin endpoint (2 cases). `WaitingRoomTest` builds the Waiting Room with stubs for the line and the Gated Events and the real signer (4 cases: `Retry-After` bounds, the Admission token and its expiry, stopping on an outage, an Event that is not gated). |
+| `Payments` tested against the real adapter | #114 (#109) | `PaymentsTest` runs through `Payments` against the real `JdbcOrders` on PostgreSQL, with the in-memory payment provider. `FakeOrders`, which had drifted from the SQL, is gone, as are the cases the HTTP pay tests already cover: 12 in-process cases became 10 Docker-backed ones. |
+| In-process Event and Waiting Room tests | #116 (#110) | `NewEvent` rejects an end not after the start for every caller, not only the admin endpoint, and one without its start or end (3 cases). `WaitingRoomTest` builds the Waiting Room with stubs for the line and the Gated Events and the real signer (4 cases: `Retry-After` bounds, the Admission token and its expiry, stopping on an outage, an Event that is not gated). |
 | Race rerun | #115 (#109) | See below. |
 
-Measured with `./mvnw clean verify` on `main` before the review (`ccbe881`) and on the review's tip (`f6fde62`).
+Measured with `./mvnw clean verify` on `main` before the review (`ccbe881`) and on the review's tip (`5c90962`).
 A test is one Surefire execution; it is Docker-backed when its class starts a Testcontainers PostgreSQL, Redis or Kafka.
 
 | Measure | Before | After |
 | --- | --- | --- |
-| JaCoCo line coverage, domain packages | 247 of 257 (96.1%) | 254 of 260 (97.7%) |
-| ... sales | 84 of 84 (100%) | 87 of 87 (100%) |
+| JaCoCo line coverage, domain packages | 247 of 257 (96.1%) | 256 of 262 (97.7%) |
+| ... sales | 84 of 84 (100%) | 89 of 89 (100%) |
 | ... waiting-room | 40 of 49 (81.6%) | 44 of 49 (89.8%) |
 | ... identity, catalogue | 101 of 102, 22 of 22 | unchanged |
-| Docker-backed tests | 189 | 190 |
-| In-process tests | 71 | 74 |
-| All tests | 260 | 264 |
+| Docker-backed tests | 189 | 192 |
+| In-process tests | 71 | 75 |
+| All tests | 260 | 267 |
 
-In-process tests grow by only 3 on purpose: the Admission token (+9), Event (+2) and Waiting Room (+4) rules moved
-off Docker, while `Payments` moved onto PostgreSQL (-12 in-process, +8 Docker-backed) because a fake of the Order
-lifecycle adapter had drifted from its SQL (#109). Docker-backed tests grow by 1 although `GatedOrderTest` lost 8
+In-process tests grow by only 4 on purpose: the Admission token (+9), Event (+3) and Waiting Room (+4) rules moved
+off Docker, while `Payments` moved onto PostgreSQL (-12 in-process, +10 Docker-backed) because a fake of the Order
+lifecycle adapter had drifted from its SQL (#109). Docker-backed tests grow by 3 although `GatedOrderTest` lost 8
 cases. Both runs were on Windows, where two key-file tests that need POSIX file permissions error; they pass in CI and
 are counted above.
 
