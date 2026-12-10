@@ -30,6 +30,17 @@ Before/after runs happen on the homelab (`homelab.py`, ADR 0005), the baseline v
 | `footprint.py` | at no load: seat-map bytes on the wire, SQL statements per request |
 | `report.py` | judges results (`test_report.py` checks it) |
 
+On phase 2 the measured requests of each scenario reach these services through the gateway (`gateway/nginx.conf`),
+each on its own schema of the one PostgreSQL:
+
+| Scenario | Services |
+| --- | --- |
+| `browse` | catalogue: Event list and Seat Map |
+| `book` | sales, which calls payment-stub on pay; the setup reads catalogue, unmeasured |
+| `contention` | sales |
+| `login` | identity |
+| `hot-sale` | waiting-room, catalogue (Seat Map), sales and payment-stub |
+
 The four stepped scenarios follow the method of se-phase-01 ADR 0007: the rate doubles from 50
 iterations/s, each step holds for 60 s, and a step breaks on p95 > 200 ms, > 1% failed requests,
 < 99% checks, dropped iterations or < 95% of the target rate; the midpoint between the last step that
