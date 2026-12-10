@@ -1,0 +1,156 @@
+# Improvement report
+
+Phase 2 against phase 1 (`phase-01-baseline`), target by target. The targets and their priority are the resolution
+of #10: when two conflict, the earlier one wins.
+
+1. Data integrity
+2. Performance/scalability
+3. Availability/resilience
+4. Security
+5. Fairness/anti-bot
+6. Observability
+7. Testability/maintainability
+
+Load numbers come from the homelab (ADR 0005): the baseline in session 1 (#40, 2026-12-01), phase 2 in the final
+session (#43, 2026-12-06) on the same `sut` CPU budget, with a drift check that found no drift. Each row links its
+data in `results/`; `python3 loadtest/report.py results/<run>` reprints a run. The defects behind the targets are in
+[`phase-1-findings.md`](phase-1-findings.md); [`phase-1-traceability.md`](phase-1-traceability.md) maps each one to
+its fix and tests.
+
+**Verdicts:** met, missed, or not measured (no run produced the number). A row that improved on the baseline but
+missed its target says missed.
+
+## Results
+
+### Data integrity (ADR 0003)
+
+| Target | Baseline | Phase 2 | Verdict |
+| --- | --- | --- | --- |
+| 0 violations over the race attempts | I1 to I4 violated in 100 of 100 rounds, I5 in 100 of 100 with 100 5xx | I1 to I13: 0 violations in 100 of 100 rounds each, no 5xx, on the homelab and on Compose | **met** |
+| SQL invariants after races, hot sale and every fault | fail after I1 to I4 | pass after every run | **met** |
+| 0 stale Pending Orders after the hot sale | 128 and 114 | 0 and 0 | **met** |
+
+Data: `results/2026-12-06-phase2-races-run1`, `results/2026-12-02-phase2-races-compose`, `results/2026-12-01-baseline-race-run{1,2}`.
+
+### Performance, stepped ceilings (ADR 0002, ADR 0005)
+
+Highest step held, in iterations/s; "none" means the first step broke.
+
+| Scenario | Target | Baseline | Phase 2, by run | Verdict |
+| --- | --- | --- | --- | --- |
+| `browse` | >= 5x (2,000) | 400, 400 | 800, none, none, none | **missed** |
+| `book` | >= 2x (600) | 300, 300 | 150, none, none | **missed** |
+| `contention` | >= 2x (3,200) | 1,600 | 1,200, 1,200 | **missed** |
+| `login` | >= 1x (60), same BCrypt cost | 60, 60 | none, none | **missed** |
+| `login` bulkhead: at 2x its ceiling, `browse`/`book` p95 under SLO | | | no run | **not measured** |
+| `book`, `synchronous_commit = on` | reported | 30, 30 | none | reported |
+
+Data: `results/2026-12-01-baseline-{browse,book,contention,login}-*`, `results/2026-12-06-phase2-{browse,book,contention,login}-*`.
+
+### Performance, hot sale at 300 arrivals/s (ADR 0003, ADR 0005)
+
+Phase 2 runs 3 and 4, after the gateway fix (`b8be15c`); the baseline's two runs of session 1.
+
+| Target | Baseline | Phase 2 | Verdict |
+| --- | --- | --- | --- |
+| All 5,000 Seats sold | 1,966 and 2,039 | 5,000 and 4,999 | **met** in run 3, one Seat short in run 4 |
+| 5xx and timeouts < 0.1% of requests | 0.00% | 0.03% and 0.01% | **met** |
+| Buyers without an outcome in 120 s < 1% | 77% | 51% | **missed** |
+| p95 end-to-end <= 30 s for admitted buyers | 208 s and 205 s (all buyers) | 108 s and 109 s (all buyers) | **missed** (not split by admission) |
+| Sold-out outcome <= 5 s after sell-out | never sold out | never sold out | **not measured** |
+| p95 per request after the gate <= 200 ms | | not broken out | **not measured** |
+| Goodput, paid Orders/s | 3.0 and 3.1 | 7.9 and 7.8 | reported: 2.6x |
+| End-to-end p50 | 149 s and 144 s | 16.7 s and 18.9 s | reported |
+
+Data: `results/2026-12-01-baseline-hot-sale-run{1,2}`, `results/2026-12-06-phase2-hot-sale-run{3,4}`.
+
+### Performance, secondary (ADR 0004)
+
+| Target | Baseline | Phase 2 | Verdict |
+| --- | --- | --- | --- |
+| 1,000-Seat Map <= 16 KB on the wire | 64,078 B, no compression | 5,204 B gzip | **met** |
+| `304` on revalidation with `If-None-Match` | no ETag | `304`, plus a 1 s gateway micro-cache | **met** |
+| `GET /orders/my`, `GET /tickets/my`: <= 3 SQL statements | 14 statements (`/tickets/my` fails) | endpoints not built | **not met**: not built |
+| Seat Map lag from commit p99 <= 1 s | n/a (no read side) | no freshness run | **not measured** |
+
+### Availability (#41, ADR 0005)
+
+Faults at 150 it/s, half the baseline `book` ceiling; `crash-postgres` at 15 it/s with durable commits. The baseline
+has one instance and no fault runs.
+
+| Target | Phase 2 | Verdict |
+| --- | --- | --- |
+| Kill one sales instance: <= 1% failed in the fault window | 5.7% failed | **missed** |
+| ... and p95 back under SLO within 10 s | 6 s after the kill | **met** |
+| Database unreachable 20 s: 503 within 1 s, no pile-up | 92% failed fast, failure p95 11 ms | **met** |
+| ... and recovery within 10 s of the database returning | at once | **met** |
+| 0 integrity violations in every fault | SQL invariants pass after each | **met** |
+| Redis paused (Waiting Room) | 0% failed, recovered at once | met |
+| Payment stub paused | 91% of payments failed fast (p95 14 ms), recovered in 2 s | met |
+| PostgreSQL crash, durable commits | 89% failed, 5xx end about 10 s after restart, p95 never under 200 ms by the rule | **missed** |
+
+Data: `results/2026-12-06-phase2-fault-*` (`crash-postgres-durable-run1` is void).
+
+### Security (ADR 0006)
+
+| Target | Baseline | Phase 2 | Verdict |
+| --- | --- | --- | --- |
+| S1 forged ADMIN token rejected | 201 | 401 | **met** |
+| S2 refresh reuse and logout revoke | 200 | 401 | **met** |
+| S3 >= 99% of 1,000 brute-force logins get 429 | 0% | 99.0%, register burst 19/20 | **met** |
+| S7 token without `tokenType` rejected | 200 | 401 | **met** |
+| S4 bounded page size | `size=100000` -> 200 | 400 outside 1..100 on every list built | **met** for the lists built |
+| S5, S6, S8 | fail | checked on every PR (#77) | **met** |
+| S9 Hibernate exception leaked | leaked | no JPA left (ADR 0001) | **met** |
+
+Data: [`security-attack-results.md`](security-attack-results.md), [`security-qa-analysis.md`](security-qa-analysis.md).
+
+### Fairness (#42, [`fairness-bot-share.md`](fairness-bot-share.md))
+
+| Target | Baseline | Phase 2 | Verdict |
+| --- | --- | --- | --- |
+| 10% bot clients get <= 15% of the Seats | no Waiting Room | 82% and 81% | **missed** |
+| ... with places limited per client address (#104) | | expected about 20%; homelab run pending | pending |
+| 0 Seat Cap overruns | | 0 | **met** |
+
+Data: `results/2026-12-06-phase2-bots-run{2,3}`.
+
+### Observability
+
+| Target | Baseline | Phase 2 | Verdict |
+| --- | --- | --- | --- |
+| Health and readiness, metrics, correlation ids | none (A2) | readiness probes, Prometheus metrics and traces from the gateway through every service; Grafana "Hot sale" dashboard | **met** (waiting-room has no test for it) |
+| Someone not told the fault names the failing tier within 2 minutes | | [`observability-drill.md`](observability-drill.md): not run yet | **not measured** |
+
+### Testability
+
+| Target | Baseline | Phase 2 | Verdict |
+| --- | --- | --- | --- |
+| A regression test in CI for every testable finding | about 14 Mockito tests | 224 JUnit tests on Testcontainers, ArchUnit, race suite, security probes, smoke | **met** except the gaps in the traceability matrix |
+| JaCoCo line coverage >= 80% on the domain layer | no coverage tool | 245 of 255 lines (96.1%): sales 100%, identity 99.0%, catalogue 100%, waiting-room 80.9% | **met** |
+
+The domain packages are small by design: Seat ownership lives in SQL statements in the adapters (ADR 0001, ADR 0003),
+which the Testcontainers tests and the race suite cover; #10 sets no coverage target for adapters.
+
+## What did not improve, and why
+
+| Missed | Cause | Next step |
+| --- | --- | --- |
+| `browse`, `book`, `contention` ceilings | Measured: PostgreSQL's timed checkpoint stalls the write-cache-less HDD RAID1 for seconds. Phase 2 fails fast (500 ms connection wait, 200 ms `lock_timeout`, database breaker), so a stall becomes a burst of 503s that breaks the step it lands in; the baseline queues through it. The ceiling follows when the checkpoint fell. | Spread checkpoints (`checkpoint_completion_target`, `max_wal_size`) on both versions, or measure on a disk with a write cache |
+| `browse` broke at 50 it/s with idle services | Suspected, not verified: nginx workers block on the micro-cache and access log writes during a stall | Access log off or buffered; micro-cache on tmpfs |
+| `book` latency | Payment stub answers after 100 ms; the baseline calls no provider | Inherent to the comparison; reported |
+| `login` | Measured: identity has one CPU, BCrypt uses all of it at 10 it/s; the baseline's backend had nine | Give identity more CPUs: the cost is CPUs taken from sales, the bulkhead it buys is the trade |
+| Durable `book` | Suspected, not verified: a phase 2 booking commits more often, each commit waits for a flush on a 16 to 25 fsync/s disk | Count commits per booking; batch where the rules allow |
+| Kill one sales instance | Measured: the surviving instance's database breaker opened for about 3 s; 391 claims got 503 | Tune the breaker's threshold to the doubled load |
+| PostgreSQL crash | p95 was 377 ms before the crash with durable commits, so the 200 ms recovery rule cannot be met; Orders failed in the crash leave a minute of 409s | Same disk cause as durable `book` |
+| Hot sale buyers without outcome, end-to-end p95 | The Waiting Room admits 50 buyers/s by design, below what sales sustains in a stall; a buyer late in line waits longer than 120 s | Admission rate set from a ceiling measured on a disk without stalls |
+| Bot share | Measured: the Waiting Room is fair per account, not per client; every bot account joins before the sale and buys the full Seat Cap | Places per client address (#104); pre-registration with a lottery (option B) to reach 15% |
+
+## Not done
+
+- `GET /orders/my`, `GET /tickets/my`, `GET /tickets/{id}`, `GET /admin/orders` and seat-zone creation are in
+  [`openapi.yaml`](api/openapi.yaml) but not built, so the `<= 3 SQL` target and S4 on those lists are open.
+- The observability drill (name the failing tier from the dashboards in 2 minutes) has a script,
+  [`observability-drill.md`](observability-drill.md), and no results yet.
+- Seat Map freshness: the harness exists (`loadtest/seat_map_freshness.py`), but no homelab run used it.
+- Cancelling an Event does not refund Tickets already sold (#23).
