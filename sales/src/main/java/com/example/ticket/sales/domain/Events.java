@@ -9,6 +9,12 @@ public interface Events {
 	/** The browse metadata and inventory of a new Event. */
 	record NewEvent(String name, String description, String category, String venue, String city, Instant startsAt,
 			Instant endsAt, int seatCap, int holdMinutes, boolean gated, int totalSeats) {
+
+		public NewEvent {
+			if (!endsAt.isAfter(startsAt)) {
+				throw new IllegalArgumentException("endsAt must be after startsAt");
+			}
+		}
 	}
 
 	/** Bounded filter and page parameters for the Admin Event list (S4). */
