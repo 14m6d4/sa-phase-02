@@ -15,6 +15,8 @@ quality attributes, with before/after measurements.
 - **Missed:** the stepped ceilings of `browse`, `book`, `contention` and `login` are below their targets, mostly
   because phase 2 fails fast through the homelab disk's checkpoint stalls; the bot share is 81% against 15%. The
   report says why for each.
+- **Testability:** 267 tests, 192 on Testcontainers and 75 in-process; 97.7% line coverage of the domain packages
+  (256 of 262 lines).
 
 ## Architecture
 
