@@ -57,7 +57,7 @@ on its own `cpuset`.
 **Baseline**, homelab session 1 (#40, ADR 0005): `phase-01-baseline`, one backend instance on cpuset 0-8,
 PostgreSQL on 9-12, data in `results/`.
 
-**Phase 2**, final session (#43, ADR 0005): two sales instances, services split over `sut`'s CPUs (gateway 0,
+**Phase 2**, final session (#43, ADR 0005; measured at `5384cd7`, a few runs at `3323b8c` or `b8be15c`): two sales instances, services split over `sut`'s CPUs (gateway 0,
 identity 1, Waiting Room, Redis and payment stub 2, catalogue and Kafka 3, sales 4-8, PostgreSQL 9-12), data in
 `results/2026-12-06-*`. "None" means the first step already broke.
 

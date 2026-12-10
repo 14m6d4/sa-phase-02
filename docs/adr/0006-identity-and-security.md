@@ -30,7 +30,7 @@ Phase 1 (`phase-01-baseline`) had seven audit security defects (`S1`–`S7` in [
 
 Automated black-box probes (`S1`, `S2`, `S3`, `S7`) live in [`loadtest/security_attacks.py`](../../loadtest/security_attacks.py) / [`deploy/security-tests.sh`](../../deploy/security-tests.sh), with before/after numbers recorded in [`docs/security-attack-results.md`](../security-attack-results.md); CI's `security` job ([`.github/workflows/ci.yml`](../../.github/workflows/ci.yml)) runs `deploy/security-tests.sh` with `SKIP_BASELINE=1` on `main` pushes and `workflow_dispatch`. Automated `S4`, `S5`, `S6`, `S8`, and `A3` hardening checks landed in PR `#77` (`1ebff69`) and run on every PR in `preflight` and `verify` (see [`docs/security-qa-analysis.md`](../security-qa-analysis.md)).
 
-**Homelab `login`** (final session `#43`, ADR 0005): no ceiling in either run, the first step of 10 it/s
+**Homelab `login`** (final session `#43`, ADR 0005; measured at `5384cd7`): no ceiling in either run, the first step of 10 it/s
 already broke at p95 634 and 255 ms, against the baseline's 60 it/s. BCrypt keeps identity's one CPU at 106 to 109%
 of a core; the baseline's backend had nine. The `2x login` bulkhead run was **not measured**: the final session
 did not run it, and there is no phase 2 ceiling to double.

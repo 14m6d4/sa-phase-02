@@ -133,7 +133,7 @@ with the first public response at or above each update's revision.
 
 ## Results
 
-Environment-independent functional and wire-efficiency targets verified locally and in Compose (`deploy/catalogue-replay.sh` and `gateway/test.sh`); the `browse` ceiling comes from the final homelab session (`#43`, ADR 0005):
+Environment-independent functional and wire-efficiency targets verified locally and in Compose (`deploy/catalogue-replay.sh` and `gateway/test.sh`); the `browse` ceiling comes from the final homelab session (`#43`, ADR 0005; measured at `5384cd7`, the third and fourth runs at `b8be15c`):
 
 | Metric / Check | Target (`#10`) | Phase 2 measured / status | Verification evidence |
 | --- | --- | --- | --- |

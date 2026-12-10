@@ -1,0 +1,15 @@
+=== race scripts ===
+race  violations/rounds  5xx  setup checks  SQL invariants
+I1    0/100              0    100.00%       SQL invariants: ok
+I2    0/100              0    n/a           SQL invariants: ok
+I3    0/100              0    n/a           SQL invariants: ok
+I4    0/100              0    n/a           SQL invariants: ok
+I5    0/100              0    100.00%       SQL invariants: ok
+I6    0/100              0    100.00%       SQL invariants: ok
+I7    0/100              0    100.00%       SQL invariants: ok
+I8    0/100              0    n/a           SQL invariants: ok
+I9    0/100              0    n/a           SQL invariants: ok
+I10   0/100              0    100.00%       SQL invariants: ok
+I11   0/100              0    100.00%       SQL invariants: ok
+I12   0/100              0    100.00%       SQL invariants: ok
+I13   0/100              0    100.00%       SQL invariants: ok

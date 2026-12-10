@@ -76,6 +76,11 @@ harness woke early after WSL2 stepped the wall clock back; PR #98 fixed the harn
 | I5 | 100/100 in both runs, 100 5xx, SQL invariants pass | 0/100, no 5xx, SQL invariants pass |
 | I6 to I13 | not run (the baseline harness runs I1 to I5 only) | 0/100 each, no 5xx, SQL invariants pass |
 
+- **Rerun after the Order lifecycle refactor (#115, #109).** The same settings (100 rounds, 20 clients, one
+  sales instance, Grace 1 s, provider latency 1.2 s) on the same machine at `57f548a`, which names the Hold
+  and Grace predicates of `JdbcOrders` (#113): I1 to I13 0/100 each, no 5xx, SQL invariants pass, so every
+  provider charge is voided or its Order Paid; committed in `results/2026-12-10-phase2-races-compose/`. The
+  homelab numbers below predate that refactor and keep their commit.
 - **Rules that differ from the baseline.** I1 counts a violation only when a pay and a cancel both succeed,
   since a repeated pay of the same Order answers 200 by design. I11 is read as agreed on #23 (comment of
   2026-11-30): no Order becomes Paid after the Event cancel, and no Pending Order remains after one sweeper
@@ -88,7 +93,8 @@ harness woke early after WSL2 stepped the wall clock back; PR #98 fixed the harn
 - **Known limitation.** Cancelling an Event does not refund Tickets already sold; that needs a refund flow
   through the provider, which is outside phase 2 (#23).
 
-**Homelab, final session (#43, ADR 0005)**, data in `results/2026-12-06-*`:
+**Homelab, final session (#43, ADR 0005)**, data in `results/2026-12-06-*`, measured at `5384cd7`
+(`3323b8c` and `b8be15c` for a few runs, see ADR 0005):
 
 - **Races:** I1 to I13, 0 violations in 100 of 100 rounds each, no 5xx, SQL invariants pass
   (`results/2026-12-06-phase2-races-run1`). The baseline violated I1 to I5.
