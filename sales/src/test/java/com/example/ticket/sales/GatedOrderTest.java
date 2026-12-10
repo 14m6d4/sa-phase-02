@@ -70,7 +70,7 @@ class GatedOrderTest {
 	}
 
 	private MockMvcTester.MockMvcRequestBuilder order(long customer, long eventId, String admission, long seatId) {
-		var request = mvc.post().uri("/api/v1/orders").header("Authorization", "Bearer " + TestTokens.valid(customer))
+		var request = mvc.post().uri("/api/v1/orders").header("Authorization", "Bearer " + TestTokens.access(customer))
 			.contentType(MediaType.APPLICATION_JSON)
 			.content("{\"eventId\":%d,\"seatIds\":[%d]}".formatted(eventId, seatId));
 		return admission == null ? request : request.header("X-Admission-Token", admission);

@@ -77,7 +77,7 @@ class OutboxTraceTest {
 		long seat = jdbc.sql("INSERT INTO seats (event_id, label) VALUES (:e, 'T1') RETURNING id").param("e", event)
 			.query(Long.class).single();
 
-		assertThat(mvc.post().uri("/api/v1/orders").header("Authorization", "Bearer " + TestTokens.valid(1))
+		assertThat(mvc.post().uri("/api/v1/orders").header("Authorization", "Bearer " + TestTokens.access(1))
 			.header("traceparent", "00-" + TRACE + "-" + GATEWAY_SPAN + "-01")
 			.contentType(MediaType.APPLICATION_JSON)
 			.content("{\"eventId\":%d,\"seatIds\":[%d]}".formatted(event, seat))).hasStatus(201);

@@ -26,12 +26,12 @@ class AuthenticationTest {
 	@Test
 	void rejectsForgedAndExpiredTokensWithoutCallingIdentity() {
 		// a valid token loads the JWKS once; rejections must not fetch it again
-		assertThat(order().header("Authorization", "Bearer " + TestTokens.valid(1))).hasStatus(400);
-		int fetches = TestTokens.jwksFetches.get();
+		assertThat(order().header("Authorization", "Bearer " + TestTokens.access(1))).hasStatus(400);
+		int fetches = TestTokens.accessJwksFetches.get();
 
 		assertThat(order().header("Authorization", "Bearer " + TestTokens.forged(1))).hasStatus(401);
 		assertThat(order().header("Authorization", "Bearer " + TestTokens.expired(1))).hasStatus(401);
-		assertThat(TestTokens.jwksFetches.get()).isEqualTo(fetches);
+		assertThat(TestTokens.accessJwksFetches.get()).isEqualTo(fetches);
 	}
 
 	@Test
@@ -48,14 +48,14 @@ class AuthenticationTest {
 
 	@Test
 	void tokensWithAnUnknownKeyIdDoNotRefetchTheJwksOnEveryRequest() {
-		assertThat(order().header("Authorization", "Bearer " + TestTokens.valid(1))).hasStatus(400);
-		int fetches = TestTokens.jwksFetches.get();
+		assertThat(order().header("Authorization", "Bearer " + TestTokens.access(1))).hasStatus(400);
+		int fetches = TestTokens.accessJwksFetches.get();
 
 		for (int i = 0; i < 5; i++) {
 			assertThat(order().header("Authorization", "Bearer " + TestTokens.unknownKey(1))).hasStatus(401);
 		}
 		// AccessTokenSecurity: an unknown key id refetches at most twice per 30 s, not on every request
-		assertThat(TestTokens.jwksFetches.get()).isLessThanOrEqualTo(fetches + 2);
+		assertThat(TestTokens.accessJwksFetches.get()).isLessThanOrEqualTo(fetches + 2);
 	}
 
 	private MockMvcTester.MockMvcRequestBuilder order() {

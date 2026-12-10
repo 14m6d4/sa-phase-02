@@ -22,7 +22,17 @@ class NewEventTest {
 		assertThatThrownBy(() -> newEvent(START.minusSeconds(1))).isInstanceOf(IllegalArgumentException.class);
 	}
 
+	@Test
+	void rejectsAnEventWithoutItsTimes() {
+		assertThatThrownBy(() -> newEvent(null, START)).isInstanceOf(IllegalArgumentException.class);
+		assertThatThrownBy(() -> newEvent(START, null)).isInstanceOf(IllegalArgumentException.class);
+	}
+
 	private static Events.NewEvent newEvent(Instant endsAt) {
-		return new Events.NewEvent("Gala", null, null, "Hall", null, START, endsAt, 2, 10, false, 3);
+		return newEvent(START, endsAt);
+	}
+
+	private static Events.NewEvent newEvent(Instant startsAt, Instant endsAt) {
+		return new Events.NewEvent("Gala", null, null, "Hall", null, startsAt, endsAt, 2, 10, false, 3);
 	}
 }

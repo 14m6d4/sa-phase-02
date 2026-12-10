@@ -50,10 +50,16 @@ class JdbcOrders implements Orders {
 	private static final String WITHIN_GRACE = "now() < " + GRACE_END;
 
 	/** A Pending Order whose Hold and grace have both passed: no payment can still complete it. */
-	private static final String LAPSED = "status = 'PENDING' AND " + GRACE_END + " <= now()";
+	private static final String LAPSED = "status = 'PENDING' AND NOT (" + WITHIN_GRACE + ")";
 
 	/** A Seat no live Order claims: never claimed, freed, or its claim has passed. */
 	private static final String CLAIMABLE = "(order_id IS NULL OR claimed_until < now())";
+
+	/**
+	 * The Seat's claim is still running, so its Order may sell it. Not the complement of {@link #CLAIMABLE}: at
+	 * claimed_until = now() a Seat is neither claimable nor still claimed.
+	 */
+	private static final String STILL_CLAIMED = "claimed_until > now()";
 
 	private static final int BATCH = 500;
 
@@ -67,6 +73,9 @@ class JdbcOrders implements Orders {
 			OutboxWriter outbox) {
 		this.jdbc = jdbc;
 		this.transactions = transactions;
+		if (grace.toNanosPart() != 0) {
+			throw new IllegalArgumentException("sales.grace must be whole seconds: the statements bind it in seconds");
+		}
 		this.grace = grace;
 		this.outbox = outbox;
 	}
@@ -264,7 +273,7 @@ class JdbcOrders implements Orders {
 			}
 			List<Long> sold = jdbc.sql("""
 					UPDATE seats SET claimed_until = 'infinity'
-					WHERE order_id = :order AND claimed_until > now() RETURNING id""")
+					WHERE order_id = :order AND %s RETURNING id""".formatted(STILL_CLAIMED))
 				.param("order", orderId)
 				.query(Long.class)
 				.list();

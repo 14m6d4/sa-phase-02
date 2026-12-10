@@ -28,7 +28,7 @@ class ManagementPortTest {
 	void metricsAreScrapedOnTheManagementPortOnly() {
 		var http = RestClient.builder().defaultStatusHandler(HttpStatusCode::isError, (req, res) -> { }).build();
 		http.post().uri("http://localhost:" + apiPort + "/api/v1/orders")
-			.header("Authorization", "Bearer " + TestTokens.valid(1))
+			.header("Authorization", "Bearer " + TestTokens.access(1))
 			.header("Content-Type", "application/json").body("{\"eventId\":-1,\"seatIds\":[-1]}")
 			.retrieve().toBodilessEntity();
 
