@@ -13,7 +13,8 @@ void; the one beside this file counts. In its `meta.json` the harness SHAs are t
 edited: `a6227d4` is now `f2d8074`, `cb28f91` is `230ebf3`, `d722b3a` is `664014b`, each with the same tree.
 
 `2026-12-02-phase2-races-compose/` is not a homelab run: phase 2 races I1 to I13 on Docker Compose on a developer
-machine (#95), cited by ADR 0003.
+machine (#95). `2026-12-10-phase2-races-compose/` reruns them the same way at `57f548a`, after the Order lifecycle
+refactor (#115); ADR 0003 cites both.
 
 `2026-12-06-*` is the final session (#43), harness and phase 2 at `5384cd7` (`3323b8c` and `b8be15c` for the later
 runs; ADR 0005 says which: `b8be15c` fixes the gateway's open-file limit, so the runs before it ran a gateway that
