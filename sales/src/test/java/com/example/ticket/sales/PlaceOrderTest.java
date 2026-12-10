@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
@@ -24,6 +25,12 @@ class PlaceOrderTest {
 
 	@Autowired
 	JdbcClient jdbc;
+
+	@Autowired
+	Holds holds;
+
+	@Value("${sales.grace}")
+	java.time.Duration grace;
 
 	@Autowired
 	javax.sql.DataSource dataSource;
@@ -54,6 +61,14 @@ class PlaceOrderTest {
 		body.extractingPath("$.items[*].seatNumber").asArray().containsExactly(1, 2);
 		body.extractingPath("$.items[*].unitPrice").asArray().containsExactly(0.0, 0.0);
 		assertThat(claimedBy(seatA)).isNotNull().isEqualTo(claimedBy(seatB));
+	}
+
+	@Test
+	void claimsTheSeatsUntilTheGraceEnds() {
+		long placed = orderId(order(1, event, seatA));
+		var expiresAt = jdbc.sql("SELECT expires_at FROM orders WHERE id = :o").param("o", placed)
+			.query(java.time.OffsetDateTime.class).single().toInstant();
+		assertThat(claimedUntil(seatA)).isEqualTo(expiresAt.plus(grace));
 	}
 
 	@Test
@@ -99,7 +114,7 @@ class PlaceOrderTest {
 	@Test
 	void lapsedPendingOrderStillBlocksDuringGrace() {
 		long first = orderId(order(1, event, seatA));
-		lapse(first, "1 second");
+		holds.lapse(first, "1 second");
 		assertThat(order(1, event, seatB)).hasStatus(409)
 			.bodyJson().extractingPath("$.orderId").isEqualTo((int) first);
 	}
@@ -107,7 +122,7 @@ class PlaceOrderTest {
 	@Test
 	void ownPendingOrderPastGraceIsExpiredByTheNextOrder() {
 		long first = orderId(order(1, event, seatA));
-		lapse(first, "1 hour");
+		holds.lapse(first, "1 hour");
 		assertThat(order(1, event, seatA, seatB)).hasStatus(201);
 		assertThat(statusOf(first)).isEqualTo("EXPIRED");
 	}
@@ -139,7 +154,7 @@ class PlaceOrderTest {
 	@Test
 	void lockHeldPastTheLockTimeoutIsConflict() throws Exception {
 		long first = orderId(order(1, event, seatA));
-		lapse(first, "1 hour");
+		holds.lapse(first, "1 hour");
 		try (var sweeper = dataSource.getConnection()) {
 			sweeper.setAutoCommit(false);
 			sweeper.createStatement().execute("SELECT 1 FROM orders WHERE id = " + first + " FOR UPDATE");
@@ -167,7 +182,7 @@ class PlaceOrderTest {
 	@Test
 	void expiringTheLapsedOrderWritesItsOutboxRow() {
 		long first = orderId(order(1, event, seatA));
-		lapse(first, "1 hour");
+		holds.lapse(first, "1 hour");
 		long second = orderId(order(1, event, seatB));
 		assertThat(outbox()).extracting(OrderStateChanged::orderId, OrderStateChanged::status, OrderStateChanged::seatIds)
 			.containsExactly(
@@ -216,7 +231,7 @@ class PlaceOrderTest {
 	@Test
 	void lapsedOrderReadsAsExpiredDuringGraceWithoutAWrite() {
 		long placed = orderId(order(1, event, seatA));
-		lapse(placed, "1 second");
+		holds.lapse(placed, "1 second");
 		assertThat(read(1, placed)).hasStatus(200).bodyJson().extractingPath("$.status").isEqualTo("EXPIRED");
 		assertThat(statusOf(placed)).isEqualTo("PENDING");
 		assertThat(claimedBy(seatA)).isEqualTo(placed);
@@ -270,15 +285,6 @@ class PlaceOrderTest {
 		var result = request.exchange();
 		assertThat(result).hasStatus(201);
 		return Long.parseLong(com.jayway.jsonpath.JsonPath.read(new String(result.getResponse().getContentAsByteArray(), java.nio.charset.StandardCharsets.UTF_8), "$.id").toString());
-	}
-
-	/** Moves the Order's Hold into the past by the given interval, as the clock would. */
-	private void lapse(long orderId, String ago) {
-		jdbc.sql("UPDATE orders SET expires_at = now() - CAST(:ago AS interval) WHERE id = :o")
-			.param("ago", ago).param("o", orderId).update();
-		jdbc.sql("""
-				UPDATE seats SET claimed_until = (SELECT expires_at FROM orders WHERE id = :o) + interval '30 seconds'
-				WHERE order_id = :o""").param("o", orderId).update();
 	}
 
 	private java.time.Instant claimedUntil(long seatId) {

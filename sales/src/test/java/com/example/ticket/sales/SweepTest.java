@@ -25,6 +25,9 @@ class SweepTest {
 	@Autowired
 	JdbcClient jdbc;
 
+	@Autowired
+	Holds holds;
+
 	long event;
 	long seatA;
 	long seatB;
@@ -39,7 +42,7 @@ class SweepTest {
 	@Test
 	void pendingOrderPastGraceBecomesExpiredAndFreesItsSeats() {
 		long order = orders.place(1, event, List.of(seatA, seatB), false).id();
-		lapse(order, "1 hour");
+		holds.lapse(order, "1 hour");
 		orders.sweep();
 		assertThat(statusOf(order)).isEqualTo("EXPIRED");
 		assertThat(claimedBy(seatA)).isNull();
@@ -55,19 +58,10 @@ class SweepTest {
 	@Test
 	void pendingOrderWithinGraceStaysPending() {
 		long order = orders.place(1, event, List.of(seatA), false).id();
-		lapse(order, "1 second");
+		holds.lapse(order, "1 second");
 		orders.sweep();
 		assertThat(statusOf(order)).isEqualTo("PENDING");
 		assertThat(claimedBy(seatA)).isEqualTo(order);
-	}
-
-	/** Moves the Order's Hold into the past by the given interval, as the clock would. */
-	private void lapse(long orderId, String ago) {
-		jdbc.sql("UPDATE orders SET expires_at = now() - CAST(:ago AS interval) WHERE id = :o")
-			.param("ago", ago).param("o", orderId).update();
-		jdbc.sql("""
-				UPDATE seats SET claimed_until = (SELECT expires_at FROM orders WHERE id = :o) + interval '30 seconds'
-				WHERE order_id = :o""").param("o", orderId).update();
 	}
 
 	private String statusOf(long orderId) {
