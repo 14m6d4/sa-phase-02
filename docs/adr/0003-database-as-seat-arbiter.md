@@ -63,8 +63,6 @@ database clock decides time. The exact statements are the resolution of #23, ref
 
 ## Results
 
-<!-- ponytail: the homelab half waits for the final session (#43); add it here. -->
-
 **Races on Docker Compose (#30, PR #92, #95).** `loadtest/races.sh` runs I1 to I13 against phase 2, 100 rounds
 each with 20 concurrent clients, one sales instance, Grace 1 s and provider latency 1.2 s (`loadtest/races.yml`,
 so that rounds hit the Grace boundary). Run of 2026-12-02 on a developer machine (WSL2 Docker, 8 vCPU) from a
@@ -90,6 +88,11 @@ harness woke early after WSL2 stepped the wall clock back; PR #98 fixed the harn
 - **Known limitation.** Cancelling an Event does not refund Tickets already sold; that needs a refund flow
   through the provider, which is outside phase 2 (#23).
 
-**Pending (#43).** Violations over I1 to I13 on the homelab, the `contention` ceiling against the baseline's
-1,600 it/s, and the hot-sale integrity checks (all 5,000 Seats sold, 0 stale Pending Orders; the baseline sold
-1,966 and 2,039 and left 128 and 114). Owner: 14m6d4.
+**Homelab, final session (#43, ADR 0005)**, data in `results/2026-12-06-*`:
+
+- **Races:** I1 to I13, 0 violations in 100 of 100 rounds each, no 5xx, SQL invariants pass
+  (`results/2026-12-06-phase2-races-run1`). The baseline violated I1 to I5.
+- **`contention`:** 1,200 it/s in both runs, one step below the baseline's 1,600. At 1,600 it/s 1.3% and 1.5%
+  of claims got a 5xx: the connection pool queued 29 requests at the step's start.
+- **Hot sale at 300 arrivals/s** (runs 3 and 4): 5,000 and 4,999 of 5,000 Seats paid, 0 stale Pending Orders,
+  SQL invariants pass. The baseline sold 1,966 and 2,039 and left 128 and 114 stale Pending Orders.
