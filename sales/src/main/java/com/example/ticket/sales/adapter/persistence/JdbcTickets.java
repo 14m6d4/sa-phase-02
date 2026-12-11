@@ -39,7 +39,7 @@ class JdbcTickets implements Tickets {
 	/** Two statements: the count, then the page. */
 	@Override
 	public Page<Ticket> mine(long customerId, Long eventId, TicketStatus status, PageRequest page) {
-		String where = FROM + """
+		String where = FROM + "\n" + """
 				 AND (CAST(:event AS bigint) IS NULL OR o.event_id = :event)
 				 AND (CAST(:status AS text) IS NULL OR t.status = :status)""";
 		String statusName = status == null ? null : status.name();
