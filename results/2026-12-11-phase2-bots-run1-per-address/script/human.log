@@ -1,0 +1,27 @@
+
+
+  █ TOTAL RESULTS 
+
+    CUSTOM
+    human_gave_up..................: 6      0.018266/s
+    human_paid.....................: 285    0.867655/s
+    human_sold_out.................: 159    0.48406/s
+
+    HTTP
+    http_req_duration..............: avg=45.47ms min=212.29µs med=4.82ms   max=3.58s p(90)=92.31ms p(95)=178.31ms
+      { expected_response:true }...: avg=35.24ms min=212.29µs med=946.82µs max=3.58s p(90)=30.99ms p(95)=122.98ms
+    http_req_failed................: 32.96% 15852 out of 48088
+    http_reqs......................: 48088  146.399277/s
+
+    EXECUTION
+    iteration_duration.............: avg=3m3s    min=2m22s    med=2m35s    max=3m58s p(90)=3m58s   p(95)=3m58s   
+    iterations.....................: 450    1.369982/s
+    vus............................: 159    min=0              max=450
+    vus_max........................: 450    min=450            max=450
+
+    NETWORK
+    data_received..................: 817 MB 2.5 MB/s
+    data_sent......................: 28 MB  86 kB/s
+
+
+
