@@ -68,7 +68,7 @@ version's requests, and every other path and payload is the same on both.
 
 So v2 reports one `POST /orders` series where v1 reports a hold and an order series; race I2 on v2
 sends the concurrent orders for one Seat, and I5 releases by cancelling the Order. `seed.sql`,
-`sql/invariants.sql`, `sql/hot-sale.sql`, `footprint.py` and the notebook read the baseline schema; `seed_v2.py`,
+`sql/invariants.sql`, `sql/hot-sale.sql` and the notebook read the baseline schema; `footprint.py` takes `--api v2`; `seed_v2.py`,
 `sql/invariants-v2.sql` and `sql/hot-sale-v2.sql` are their phase 2 counterparts.
 
 ## Kaggle run
