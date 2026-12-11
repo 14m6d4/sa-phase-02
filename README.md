@@ -35,6 +35,13 @@ Microservices split by the quality attribute that drives each one (ADR 0002), be
 One PostgreSQL with a schema per service. Diagrams: [`docs/architecture.md`](docs/architecture.md). Decisions:
 [`docs/adr/`](docs/adr/). How it was measured: ADR 0005.
 
+## API
+
+[`docs/api/openapi.yaml`](docs/api/openapi.yaml) is the public API through the gateway (OpenAPI 3.0): every path,
+payload and status code, and what changed from the baseline. It is written by hand and the code follows it. To browse
+it, open it on GitHub or paste it into https://editor.swagger.io. Operations marked "Not implemented in phase 2" are
+listed in [`docs/phase-1-traceability.md`](docs/phase-1-traceability.md) section 7.
+
 ## Run
 
 Needs JDK 25 and Docker.
