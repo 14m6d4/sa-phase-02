@@ -1,0 +1,14 @@
+{
+  "seats": 500,
+  "sold": 500,
+  "bot_seats": 98,
+  "human_seats": 402,
+  "bot_share": 0.196,
+  "bot_client_share": 0.1,
+  "humans_who_bought": 285,
+  "humans": 450,
+  "bot_accounts_that_bought": 49,
+  "bot_accounts": 500,
+  "target_bot_share": 0.15,
+  "verdict": "missed"
+}

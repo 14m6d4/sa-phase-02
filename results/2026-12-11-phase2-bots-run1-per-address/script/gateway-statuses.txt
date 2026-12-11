@@ -1,0 +1,15 @@
+   27959 GET /api/v1/events/{id}/seats 200
+   13737 GET /api/v1/events/{id}/waiting-room 200
+       1 PATCH /api/v1/admin/events/{id} 200
+       1 POST /api/v1/admin/events 201
+     951 POST /api/v1/auth/login 200
+     500 POST /api/v1/events/{id}/waiting-room 202
+    7796 POST /api/v1/events/{id}/waiting-room 409
+  317236 POST /api/v1/events/{id}/waiting-room 429
+     341 POST /api/v1/orders 201
+   15515 POST /api/v1/orders 409
+     224 POST /api/v1/orders 503
+     334 POST /api/v1/orders/{id}/pay 200
+       7 POST /api/v1/orders/{id}/pay 409
+     196 POST /api/v1/orders/{id}/pay 503
+  317245 non-access log lines (gateway-errors.log)

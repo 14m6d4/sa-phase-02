@@ -1,0 +1,59 @@
+sale open
+{
+  "seats": 500,
+  "sold": 500,
+  "bot_seats": 98,
+  "human_seats": 402,
+  "bot_share": 0.196,
+  "bot_client_share": 0.1,
+  "humans_who_bought": 285,
+  "humans": 450,
+  "bot_accounts_that_bought": 49,
+  "bot_accounts": 500,
+  "target_bot_share": 0.15,
+  "verdict": "missed"
+}
+    human_gave_up..................: 6      0.018266/s
+    human_paid.....................: 285    0.867655/s
+    human_sold_out.................: 159    0.48406/s
+    bot_gave_up....................: 1      0.003101/s
+    bot_not_admitted...............: 450    1.395567/s
+    bot_paid.......................: 49     0.151962/s
+    bot_refused_joins..............: 325032 1008.009013/s
+   27959 GET /api/v1/events/{id}/seats 200
+   13737 GET /api/v1/events/{id}/waiting-room 200
+       1 PATCH /api/v1/admin/events/{id} 200
+       1 POST /api/v1/admin/events 201
+     951 POST /api/v1/auth/login 200
+     500 POST /api/v1/events/{id}/waiting-room 202
+    7796 POST /api/v1/events/{id}/waiting-room 409
+  317236 POST /api/v1/events/{id}/waiting-room 429
+     341 POST /api/v1/orders 201
+   15515 POST /api/v1/orders 409
+     224 POST /api/v1/orders 503
+     334 POST /api/v1/orders/{id}/pay 200
+       7 POST /api/v1/orders/{id}/pay 409
+     196 POST /api/v1/orders/{id}/pay 503
+  317245 non-access log lines (gateway-errors.log)
+settling 150s before the invariants
+SET
+SELECT 0
+SELECT 1
+SELECT 12
+                     name                      | violations 
+-----------------------------------------------+------------
+ events checked                                |          1
+ seat sold twice                               |          0
+ paid order without a ticket per seat          |          0
+ ticket seat not owned by its order            |          0
+ seat kept by an unpaid order                  |          0
+ several pending orders of one customer        |          0
+ seat cap exceeded                             |          0
+ pending order past grace                      |          0
+ charge of an unpaid order not voided          |          0
+ provider charge of an unpaid order not voided |          0
+ paid order not captured by the provider       |          0
+ pending order in a cancelled event            |          0
+(12 rows)
+
+DO

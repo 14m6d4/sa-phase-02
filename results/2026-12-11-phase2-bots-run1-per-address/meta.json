@@ -1,0 +1,85 @@
+{
+  "version": "phase2",
+  "scenario": "bots",
+  "run": 1,
+  "tracing": "off",
+  "synchronousCommit": "off",
+  "script": "loadtest/bots.sh",
+  "scriptEnv": {},
+  "salesInstances": 2,
+  "bench": {
+    "waitingRoomJoinLimit": "as in nginx.conf",
+    "accessTokenTtl": "60m",
+    "waitingRoomAdmissionsPerSecond": "50",
+    "waitingRoomPlacesPerAddress": "1",
+    "paymentStubLatency": "100ms"
+  },
+  "startedAt": "2026-12-11T10:18:38+00:00",
+  "service": {
+    "ref": "HEAD",
+    "sha": "6ddb34f0032eed4df705be7cf6f3adf46606cf65"
+  },
+  "harness": "6ddb34f0032eed4df705be7cf6f3adf46606cf65",
+  "instrumented": false,
+  "cpusets": {
+    "cadvisor": "13",
+    "catalogue": "3",
+    "gateway": "0",
+    "identity": "1",
+    "kafka": "3",
+    "payment-stub": "2",
+    "postgres": "9-12",
+    "postgres-exporter": "13",
+    "redis": "2",
+    "sales-1": "4-8",
+    "sales-2": "4-8",
+    "waiting-room": "2"
+  },
+  "images": {
+    "cadvisor": "sha256:de1f4a4d7753c17e3434de26a9473fc95743267c9010e572bbdeb90df11c050e",
+    "catalogue": "sha256:2e8a8d7a4b3858378d33a882eb57a4abe3553c4989e676bf42aeaf287bf1f26f",
+    "gateway": "sha256:f59ee6964190654d6ebda9c7a86b4c03817cdc1b4f85f68f7242be0e57eb9d5e",
+    "identity": "sha256:cca5b731ce40d36e9d8d363d5e4ac54c58b6aba5ec1b4e1485ffac46c5dc1dc7",
+    "kafka": "sha256:2805184e4ad28dac8f911174609d66b853b04d62005397097ab1ad88bc7da2df",
+    "payment-stub": "sha256:703e1b13318aab582d01f58cd1de82e6063ee78a49a91dfe2db69e2a3736e445",
+    "postgres": "sha256:71351f08f4be0e8675d0c8c35c7613b37a8e247e1a346e87ae06592cfa6e2b63",
+    "postgres-exporter": "sha256:519a5596d17c97cbdbe55bdabd93a0bde051be384540fe696ebb26650688f869",
+    "redis": "sha256:bb8953020f6597e47d5d699a9910a25d77a69608dbd58e0f722940598ed85fc0",
+    "sales-1": "sha256:f41d9ccab239016331c9f82f468c7b1bdba91b880cfa8c9d9aa306dc6442f85e",
+    "sales-2": "sha256:f41d9ccab239016331c9f82f468c7b1bdba91b880cfa8c9d9aa306dc6442f85e",
+    "waiting-room": "sha256:9f42e52cf9c719544d02c8a41951cc968e1bf2e49ee56baa5abc053a37794906"
+  },
+  "sut": {
+    "cpu": "Intel Core Processor (Broadwell, IBRS)",
+    "cpus": 14,
+    "memoryMb": 19997,
+    "kernel": "6.8.0-138-generic",
+    "docker": "29.10.1",
+    "postgres": "PostgreSQL 18.7 (Debian 18.7-1.pgdg13+5) on x86_64-pc-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+  },
+  "host": {
+    "server": "HPE ProLiant DL380 Gen9",
+    "cpu": "2x Xeon E5-2660 v4; sut pinned to CPUs 0-13 (node 0), load to 14-27 (node 1), their QEMU threads on 28-55",
+    "memory": "2x 32 GB DDR4-2133 LRDIMM, one DIMM per socket",
+    "disk": "2x 1 TB HDD (7200 and 5900 rpm), mdadm RAID1, drive write caches off, shared with OpenStack; VM disk qcow2, cache=none",
+    "power": "HPE Power Regulator: Static High Performance (Dynamic ran idle cores at 1.2 GHz)",
+    "state": "booted 2026-12-06 06:20:57; governor performance; system.slice 42-55, user.slice 42-55; turbo off=0"
+  },
+  "pgTestFsync": {
+    "open_datasync": 14.891,
+    "fdatasync": 13.668,
+    "fsync": 2.496,
+    "open_sync": 12.965
+  },
+  "liveSynchronousCommit": "off",
+  "k6": {
+    "image": "grafana/k6:2.3.0@sha256:2dd4756ec6e14e62778916e1eb850108e4b499304c02df56760fa0bdb0fba0b8",
+    "cpus": "0-11",
+    "memoryLimit": "12GiB"
+  },
+  "clockRatio": 1.01,
+  "outcome": {
+    "exitCode": 0
+  },
+  "finishedAt": "2026-12-11T10:27:09+00:00"
+}
