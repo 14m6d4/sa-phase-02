@@ -77,7 +77,7 @@ Data: `results/2026-12-01-baseline-hot-sale-run{1,2}`, `results/2026-12-06-phase
 | --- | --- | --- | --- |
 | 1,000-Seat Map <= 16 KB on the wire | 64,078 B, no compression | 5,204 B gzip | **met** |
 | `304` on revalidation with `If-None-Match` | no ETag | `304`, plus a 1 s gateway micro-cache | **met** |
-| `GET /orders/my`, `GET /tickets/my`: <= 3 SQL statements | 14 statements (`/tickets/my` fails) | 2.0 each on a page of 10 ([`footprint.json`](../results/2026-12-11-phase2-footprint/footprint.json)) | **met** |
+| `GET /orders/my`, `GET /tickets/my`: <= 3 SQL statements | 14 statements, 13 touching data (`/tickets/my` fails, 400) ([`footprint.json`](../results/2026-12-11-baseline-footprint/footprint.json)) | 2.0 each, all touching data, on a page of 10 ([`footprint.json`](../results/2026-12-11-phase2-footprint/footprint.json)) | **met** |
 | Seat Map lag from commit p99 <= 1 s | n/a (no read side) | no freshness run | **not measured** |
 
 ### Availability (#41, ADR 0005)

@@ -17,8 +17,10 @@ machine (#95). `2026-12-10-phase2-races-compose/` reruns them the same way at `5
 refactor (#115). `2026-12-10-phase2-races-compose-final/` repeats that at `319475e`, the final code after the review
 fixes, and is the final measurement; ADR 0003 cites all three.
 
-`2026-12-11-phase2-footprint/` is not a homelab run either: `footprint.py --api v2 --requests 50` on Docker Compose
-on a developer machine, after `seed_v2.py` (#122).
+`2026-12-11-baseline-footprint/` and `2026-12-11-phase2-footprint/` are not homelab runs either: the same
+`footprint.py` (`--api v1` after `seed.sql` on `phase-01-baseline`, `--api v2` after `seed_v2.py`), 50 requests per
+endpoint on Docker Compose on a developer machine (#122). The baseline runs no SQL of its own, so nothing is left
+out of its count; phase 2's background queries are listed in its file.
 
 `2026-12-06-*` is the final session (#43), harness and phase 2 at `5384cd7` (`3323b8c` and `b8be15c` for the later
 runs; ADR 0005 says which: `b8be15c` fixes the gateway's open-file limit, so the runs before it ran a gateway that
