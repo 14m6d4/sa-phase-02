@@ -24,6 +24,8 @@ import com.example.ticket.sales.domain.OrderNotPendingException;
 import com.example.ticket.sales.domain.OrderRejectedException;
 import com.example.ticket.sales.domain.OrderStatus;
 import com.example.ticket.sales.domain.Orders;
+import com.example.ticket.sales.domain.Page;
+import com.example.ticket.sales.domain.PageRequest;
 import com.example.ticket.sales.domain.PaymentStartedException;
 import com.example.ticket.sales.domain.PendingOrderExistsException;
 
@@ -60,6 +62,24 @@ class JdbcOrders implements Orders {
 	 * claimed_until = now() a Seat is neither claimable nor still claimed.
 	 */
 	private static final String STILL_CLAIMED = "claimed_until > now()";
+
+	/** The Order's status as of now: a Pending Order whose Hold has lapsed reads as Expired. */
+	private static final String STATUS_NOW = "CASE WHEN o.status = 'PENDING' AND NOT (" + HOLD_RUNNING
+			+ ") THEN 'EXPIRED' ELSE o.status END";
+
+	/** Orders as the Customer reads them, one row each with its Seats; %s is the WHERE condition. */
+	private static final String ORDER_ROWS = """
+			SELECT o.id, o.event_id, e.name, o.expires_at, o.created_at, %s AS status,
+			       coalesce(s.seat_ids, '{}') AS seat_ids,
+			       coalesce(s.seat_labels, '{}') AS seat_labels,
+			       p.updated_at AS paid_at
+			FROM orders o JOIN events e ON e.id = o.event_id
+			LEFT JOIN payments p ON p.order_id = o.id AND o.status = 'PAID'
+			LEFT JOIN LATERAL (
+			    SELECT array_agg(id ORDER BY id) AS seat_ids, array_agg(label ORDER BY id) AS seat_labels
+			    FROM seats WHERE order_id = o.id
+			) s ON true
+			WHERE %%s""".formatted(STATUS_NOW);
 
 	private static final int BATCH = 500;
 
@@ -190,34 +210,45 @@ class JdbcOrders implements Orders {
 
 	@Override
 	public Optional<Order> find(long customerId, long orderId) {
-		return jdbc.sql("""
-				SELECT o.id, o.event_id, e.name, o.expires_at, o.created_at,
-				       CASE WHEN o.status = 'PENDING' AND NOT (%s) THEN 'EXPIRED' ELSE o.status END AS status,
-				       coalesce(s.seat_ids, '{}') AS seat_ids,
-				       coalesce(s.seat_labels, '{}') AS seat_labels,
-				       p.updated_at AS paid_at
-				FROM orders o JOIN events e ON e.id = o.event_id
-				LEFT JOIN payments p ON p.order_id = o.id AND o.status = 'PAID'
-				LEFT JOIN LATERAL (
-				    SELECT array_agg(id ORDER BY id) AS seat_ids, array_agg(label ORDER BY id) AS seat_labels
-				    FROM seats WHERE order_id = o.id
-				) s ON true
-				WHERE o.id = :order AND o.customer_id = :customer""".formatted(HOLD_RUNNING))
+		return jdbc.sql(ORDER_ROWS.formatted("o.id = :order AND o.customer_id = :customer"))
 			.param("order", orderId)
 			.param("customer", customerId)
-			.query((rs, n) -> {
-				Long[] seatIds = (Long[]) rs.getArray("seat_ids").getArray();
-				String[] seatLabels = (String[]) rs.getArray("seat_labels").getArray();
-				List<Order.Item> items = new ArrayList<>(seatIds.length);
-				for (int i = 0; i < seatIds.length; i++) {
-					items.add(Order.Item.fromSeat(seatIds[i], seatLabels[i]));
-				}
-				return new Order(rs.getLong("id"), customerId, rs.getLong("event_id"), rs.getString("name"),
-						OrderStatus.valueOf(rs.getString("status")), items,
-						instant(rs, "expires_at"), instant(rs, "created_at"),
-						rs.getObject("paid_at", OffsetDateTime.class) == null ? null : instant(rs, "paid_at"));
-			})
+			.query((rs, n) -> order(rs, customerId))
 			.optional();
+	}
+
+	/** Two statements: the count, then the page. */
+	@Override
+	public Page<Order> mine(long customerId, OrderStatus status, PageRequest page) {
+		String where = "o.customer_id = :customer AND (CAST(:status AS text) IS NULL OR " + STATUS_NOW + " = :status)";
+		String statusName = status == null ? null : status.name();
+		long total = jdbc.sql("SELECT count(*) FROM orders o WHERE " + where)
+			.param("customer", customerId)
+			.param("status", statusName)
+			.query(Long.class)
+			.single();
+		List<Order> content = jdbc.sql(ORDER_ROWS.formatted(where)
+				+ " ORDER BY o.created_at DESC, o.id DESC LIMIT :limit OFFSET :offset")
+			.param("customer", customerId)
+			.param("status", statusName)
+			.param("limit", page.size())
+			.param("offset", page.offset())
+			.query((rs, n) -> order(rs, customerId))
+			.list();
+		return new Page<>(content, total, page);
+	}
+
+	private static Order order(ResultSet rs, long customerId) throws SQLException {
+		Long[] seatIds = (Long[]) rs.getArray("seat_ids").getArray();
+		String[] seatLabels = (String[]) rs.getArray("seat_labels").getArray();
+		List<Order.Item> items = new ArrayList<>(seatIds.length);
+		for (int i = 0; i < seatIds.length; i++) {
+			items.add(Order.Item.fromSeat(seatIds[i], seatLabels[i]));
+		}
+		return new Order(rs.getLong("id"), customerId, rs.getLong("event_id"), rs.getString("name"),
+				OrderStatus.valueOf(rs.getString("status")), items,
+				instant(rs, "expires_at"), instant(rs, "created_at"),
+				rs.getObject("paid_at", OffsetDateTime.class) == null ? null : instant(rs, "paid_at"));
 	}
 
 	@Override
