@@ -55,7 +55,7 @@ class PlaceOrderTest {
 		var body = assertThat(order(1, event, seatA, seatB)).hasStatus(201).bodyJson();
 		body.extractingPath("$.status").isEqualTo("PENDING");
 		body.extractingPath("$.eventName").isEqualTo("Test");
-		body.extractingPath("$.orderCode").asString().startsWith("TKR-");
+		body.extractingPath("$.orderCode").asString().matches("TKR-\\d{8}-[0-9A-F]{6,}");
 		body.extractingPath("$.totalAmount").isEqualTo(0.0);
 		body.extractingPath("$.createdAt").isNotNull();
 		body.extractingPath("$.items[*].id").asArray().containsExactly((int) seatA, (int) seatB);
