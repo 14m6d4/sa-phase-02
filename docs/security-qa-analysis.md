@@ -94,8 +94,9 @@ verified against Testcontainers PostgreSQL 18 in
    burst creation and join floods without hitting Java or PostgreSQL, and overwriting
    `X-Forwarded-For` with `$remote_addr` prevents header spoofing. However, as measured in `#42`
    ([`fairness-bot-share.md`](fairness-bot-share.md)), a per-IP join rate limit slows a bot IP
-   rather than capping total Waiting Room places per IP, so multi-account bot resistance requires
-   either a per-IP place cap or pre-registration depending on the final homelab measurement.
+   rather than capping total Waiting Room places per IP, so the Waiting Room now also limits places
+   per client address (one by default, #18); measured, bots still get 19.6% against 15% (#104), and
+   pre-registration is out of phase 2's time.
 5. **Generic `409` body vs. `A3` / OpenAPI status contract on registration.**
    Because `A3` and [`openapi.yaml`](api/openapi.yaml) require `409` on case-variant duplicate
    registration (while new accounts receive `201` with tokens), the status code itself still

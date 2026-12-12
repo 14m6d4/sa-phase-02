@@ -1,6 +1,6 @@
 # Homelab results
 
-One directory per run, named `<date>-<version>-<scenario>[-durable]-run<n>` (ADR 0005). Read a run with
+One directory per run, named `<date>-<version>-<scenario>[-durable]-run<n>[-<label>]` (ADR 0005; `homelab.py --label`). Read a run with
 `python3 loadtest/report.py results/<run>`; `meta.json` holds its harness SHA and the facts of the machine.
 
 `2026-12-01-baseline-*` is session 1 (#40): the baseline measured with harness `5e16937`, all fifteen runs valid.
@@ -21,6 +21,10 @@ fixes, and is the final measurement; ADR 0003 cites all three.
 `footprint.py` (`--api v1` after `seed.sql` on `phase-01-baseline`, `--api v2` after `seed_v2.py`), 50 requests per
 endpoint on Docker Compose on a developer machine (#122). The baseline runs no SQL of its own, so nothing is left
 out of its count; phase 2's background queries are listed in its file.
+
+`2026-12-11-phase2-bots-run1-per-address/` is the homelab `bots` run of #104 at `6ddb34f`, with one Waiting Room
+place per client address (`bench.waitingRoomPlacesPerAddress` 1 in `meta.json`); the sale is the size of the
+`2026-12-06` `bots` runs.
 
 `2026-12-06-*` is the final session (#43), harness and phase 2 at `5384cd7` (`3323b8c` and `b8be15c` for the later
 runs; ADR 0005 says which: `b8be15c` fixes the gateway's open-file limit, so the runs before it ran a gateway that

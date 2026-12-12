@@ -15,7 +15,8 @@ quality attributes, with before/after measurements.
 - **Missed:** the Ceilings of `browse`, `book`, `contention` and `login` are below their targets, and all but `browse`
   run 1 (800 against 400) below the baseline's, mostly because the homelab disk's checkpoint stalls break the step
   they land in, where the baseline queues through them. A lower Ceiling does not by itself mean slower requests: the
-  hot sale above has 2.6x the Goodput. The bot share is 81% against 15%. The report says why for each.
+  hot sale above has 2.6x the Goodput. The bot share is 19.6% against 15% with one Waiting Room place per
+  client address (#104), down from 82% and 81% without it. The report says why for each.
 - **Testability:** 268 tests, 193 on Testcontainers and 75 in-process; 97.7% line coverage of the domain packages
   (256 of 262 lines).
 

@@ -208,3 +208,6 @@ With tracing on (spans sent to Jaeger on `load`), `book` held 200 it/s.
     65 of 450 people bought; no Seat Cap overrun.
   - Run 3 (after the fix): no 500. Sold out; bots got 406 of 500 Seats, **81%**; 63 of 450 people bought; no
     Seat Cap overrun. The bot share does not depend on the gateway's limit.
+  - The run with one place per client address (#104, `6ddb34f`, 2026-12-11, after the session): sold out; bots
+    got 98 of 500 Seats, **19.6%**; 285 of 450 people bought; no Seat Cap overrun. Data:
+    `results/2026-12-11-phase2-bots-run1-per-address`.
