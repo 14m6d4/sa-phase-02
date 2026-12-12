@@ -39,8 +39,11 @@ Homelab, full-size sale (#43, ADR 0005): 450 people, 50 bot clients × 10 accoun
 | --- | --- | --- | --- | --- | --- |
 | `results/2026-12-06-phase2-bots-run2` (gateway ran out of files, fixed in `b8be15c`) | 500 / 500 (sold out) | 410 | **82%** | 65 of 450 | 0 violations |
 | `results/2026-12-06-phase2-bots-run3` | 500 / 500 (sold out) | 406 | **81%** | 63 of 450 | 0 violations |
+| `results/2026-12-11-phase2-bots-run1-per-address` (one place per client address, #104) | 500 / 500 (sold out) | 98 | **19.6%** | 285 of 450 | 0 violations |
 
-`results/2026-12-06-phase2-bots-run1` is void: k6 stopped in setup on a 503 and nothing was sold.
+`results/2026-12-06-phase2-bots-run1` is void: k6 stopped in setup on a 503 and nothing was sold. The run with
+one place per client address (`6ddb34f`) refused 7,796 joins of the other 450 bot accounts with 409; 49 of the 50
+bot accounts that got a place bought 2 Seats each, and one gave up.
 
 - **The 77% run is the representative one.** The early line holds the 200 bot accounts and about 54 early
   people, in random order, so about 79% of the first places are bots. Seats run out after about 110
@@ -78,7 +81,7 @@ orders first among Customers admitted together.
 trigger condition is met. The CI number is indicative: the sale overloads the 2-CPU runner, so sales and
 payment-stub shed load with 503 for part of it.
 
-**Expected with A, not yet measured.** Each bot client keeps one place, so the line holds 50 bot accounts and
+**Expected with A, then measured at 19.6% (#104).** Each bot client keeps one place, so the line holds 50 bot accounts and
 about 135 early people. Every early place is served before the Seats run out (50 × 2 + 135 × 1.5 ≈ 300 of 500
 Seats), so bots get about 100 of 500 Seats: **about 20%**, still above 15%. A removes multi-accounting behind one
 address; what remains is that every bot joins early and buys the full Seat Cap. Only B, which picks who may join
@@ -95,3 +98,6 @@ mechanism the measurement shows (many accounts behind one IP), and it stays insi
 design of #18. Re-measure with `bots.sh` on the homelab. If bots still exceed 15%, for instance once
 bots spread accounts over many IPs, adopt pre-registration (B) as #18 foresees. C is not recommended:
 it trades people's access for little bot resistance.
+
+**Re-measured with A (#104):** bots got 19.6%, still above 15%, so the condition for B is met. B is out of phase
+2's time (#18).

@@ -12,7 +12,7 @@ of #10: when two conflict, the earlier one wins.
 7. Testability/maintainability
 
 Load numbers come from the homelab (ADR 0005): the baseline in session 1 (#40, 2026-12-01), phase 2 in the final
-session (#43, 2026-12-06) on the same `sut` CPU budget, with a drift check that found no drift. Each row links its
+session (#43, 2026-12-06) and one later `bots` run (#104, 2026-12-11) on the same `sut` CPU budget, with a drift check that found no drift. Each row links its
 data in `results/`; `python3 loadtest/report.py results/<run>` reprints a run. The defects behind the targets are in
 [`phase-1-findings.md`](phase-1-findings.md); [`phase-1-traceability.md`](phase-1-traceability.md) maps each one to
 its fix and tests.
@@ -117,10 +117,10 @@ Data: [`security-attack-results.md`](security-attack-results.md), [`security-qa-
 | Target | Baseline | Phase 2 | Verdict |
 | --- | --- | --- | --- |
 | 10% bot clients get <= 15% of the Seats | no Waiting Room | 82% and 81% | **missed** |
-| ... with places limited per client address (#104) | | expected about 20%; homelab run pending | pending |
+| ... with one place per client address (#104) | | 19.6% (98 of 500 Seats; 285 of 450 people bought) | **missed** |
 | 0 Seat Cap overruns | | 0 | **met** |
 
-Data: `results/2026-12-06-phase2-bots-run{2,3}`.
+Data: `results/2026-12-06-phase2-bots-run{2,3}`, `results/2026-12-11-phase2-bots-run1-per-address`.
 
 ### Observability
 
@@ -177,8 +177,9 @@ concurrency 20, one sales instance, Grace 1 s, provider latency 1.2 s): 0 violat
 5xx, SQL invariants pass, so every provider charge was voided or its Order Paid. Data:
 `results/2026-12-10-phase2-races-compose`. The review fixes then rewrote the SQL of `LAPSED` and `STILL_CLAIMED`
 and added the `sales.grace` startup check, so the run was repeated at `319475e`, the final code, with the same
-settings and the same result; that is the final measurement (`results/2026-12-10-phase2-races-compose-final`). The homelab numbers in this report predate the review and keep the commit
-they were measured at: `5384cd7`, a few runs at `3323b8c` or `b8be15c` (ADR 0005).
+settings and the same result; that is the final measurement (`results/2026-12-10-phase2-races-compose-final`). The homelab numbers in this report keep the commit they were measured
+at: `5384cd7`, a few runs at `3323b8c` or `b8be15c` (ADR 0005), all before the review, and the bot run with one place
+per client address at `6ddb34f`, after it (#104).
 
 ## What did not improve, and why
 
@@ -192,7 +193,7 @@ they were measured at: `5384cd7`, a few runs at `3323b8c` or `b8be15c` (ADR 0005
 | Kill one sales instance | Measured: the surviving instance's database breaker opened for about 3 s; 391 claims got 503 | Tune the breaker's threshold to the doubled load |
 | PostgreSQL crash | p95 was 377 ms before the crash with durable commits, so the 200 ms recovery rule cannot be met; Orders failed in the crash leave a minute of 409s | Same disk cause as durable `book` |
 | Hot sale buyers without outcome, end-to-end p95 | The Waiting Room admits 50 buyers/s by design, below what sales sustains in a stall; a buyer late in line waits longer than 120 s | Admission rate set from a Ceiling measured on a disk without stalls |
-| Bot share | Measured: the Waiting Room is fair per account, not per client; every bot account joins before the sale and buys the full Seat Cap | Places per client address (#104); pre-registration with a lottery (option B) to reach 15% |
+| Bot share | Measured: with one place per Customer the Waiting Room was fair per account, not per client (82% and 81%). One place per client address (#104) took bots to 19.6%: each bot client's one account joins before the sale, and 49 of the 50 bought the full Seat Cap | Pre-registration with a lottery (option B) to reach 15% |
 
 ## Not done
 
