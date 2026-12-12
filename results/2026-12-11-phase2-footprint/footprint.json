@@ -1,0 +1,42 @@
+{
+  "api": "v2",
+  "seat_map": {
+    "status": 200,
+    "seats": 1000,
+    "wire_bytes": 5183,
+    "json_bytes": 61845,
+    "content_encoding": "gzip",
+    "etag": "W/\"f4ec9084800319e13b24e5a12bb2cbf50f572491b8b2d21503da7eae958cd03d\"",
+    "cache_control": null
+  },
+  "background_queries_excluded": [
+    "BEGIN",
+    "SELECT event_id FROM outbox WHERE published_at IS NULL GROUP BY event_id ORDER B",
+    "UPDATE payments SET voiding_until = now() + interval '2 minutes' WHERE order_id ",
+    "WITH ended AS ( UPDATE orders SET status = $1 WHERE status = 'PENDING' AND id IN",
+    "WITH ended AS ( UPDATE orders SET status = $1 WHERE status = 'PENDING' AND id IN"
+  ],
+  "sql_per_request": {
+    "/events/1/seats": {
+      "statuses": [
+        200
+      ],
+      "statements": 0.12,
+      "data_statements": 0.04
+    },
+    "/orders/my": {
+      "statuses": [
+        200
+      ],
+      "statements": 2.0,
+      "data_statements": 2.0
+    },
+    "/tickets/my": {
+      "statuses": [
+        200
+      ],
+      "statements": 2.0,
+      "data_statements": 2.0
+    }
+  }
+}

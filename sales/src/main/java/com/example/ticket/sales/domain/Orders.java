@@ -31,6 +31,9 @@ public interface Orders {
 	 */
 	Optional<Order> find(long customerId, long orderId);
 
+	/** The Customer's Orders, newest first, each as of now like {@link #find}, optionally of one status as of now. */
+	Page<Order> mine(long customerId, OrderStatus status, PageRequest page);
+
 	/**
 	 * Commits the Order's payment row unless it exists, while the Order is Pending within its Hold and its Event
 	 * is On Sale and not started.

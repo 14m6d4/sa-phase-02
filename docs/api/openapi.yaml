@@ -281,7 +281,6 @@ paths:
     get:
       tags: [Orders]
       summary: The Customer's Orders, newest first
-      description: Not implemented in phase 2; see docs/phase-1-traceability.md section 7.
       security: [{ BearerAuth: [] }]
       parameters:
         - { name: status, in: query, schema: { $ref: '#/components/schemas/OrderStatus' } }
@@ -325,7 +324,6 @@ paths:
     get:
       tags: [Tickets]
       summary: The Customer's Tickets
-      description: Not implemented in phase 2; see docs/phase-1-traceability.md section 7.
       security: [{ BearerAuth: [] }]
       parameters:
         - { name: eventId, in: query, schema: { type: integer, format: int64 } }
@@ -344,7 +342,6 @@ paths:
     get:
       tags: [Tickets]
       summary: One Ticket
-      description: Not implemented in phase 2; see docs/phase-1-traceability.md section 7.
       security: [{ BearerAuth: [] }]
       parameters:
         - { name: ticketId, in: path, required: true, schema: { type: integer, format: int64 } }

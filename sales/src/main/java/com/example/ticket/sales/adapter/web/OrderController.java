@@ -15,6 +15,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -22,6 +23,7 @@ import com.example.ticket.sales.domain.NotFoundException;
 import com.example.ticket.sales.domain.Order;
 import com.example.ticket.sales.domain.OrderStatus;
 import com.example.ticket.sales.domain.Orders;
+import com.example.ticket.sales.domain.PageRequest;
 import com.example.ticket.sales.domain.Payments;
 import com.example.ticket.sales.domain.PlaceOrder;
 
@@ -51,6 +53,13 @@ class OrderController {
 		return OrderResponse.from(placeOrder.place(customerId, request.eventId(), request.seatIds(), admissionToken));
 	}
 
+	@GetMapping("/my")
+	PageResponse<OrderSummary> mine(@AuthenticationPrincipal Jwt token, @RequestParam(required = false) OrderStatus status,
+			@RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "10") int size) {
+		return PageResponse.from(orders.mine(Long.parseLong(token.getSubject()), status, new PageRequest(page, size)),
+				OrderSummary::from);
+	}
+
 	@GetMapping("/{orderId}")
 	OrderResponse read(@AuthenticationPrincipal Jwt token, @PathVariable long orderId) {
 		return orders.find(Long.parseLong(token.getSubject()), orderId).map(OrderResponse::from)
@@ -76,13 +85,23 @@ class OrderController {
 			double totalAmount, Instant expiresAt, Instant createdAt, Instant paidAt, List<Item> items) {
 
 		static OrderResponse from(Order o) {
-			return new OrderResponse(o.id(), orderCode(o), o.eventId(), o.eventName(), o.status(), o.totalAmount(),
+			return new OrderResponse(o.id(), orderCodeOf(o.id(), o.createdAt()), o.eventId(), o.eventName(), o.status(), o.totalAmount(),
 					o.expiresAt(), o.createdAt(), o.paidAt(), o.items().stream().map(Item::from).toList());
 		}
 
-		/** The baseline's TKR-yyyyMMdd-XXXXXX shape, derived from the id so it needs no column. */
-		private static String orderCode(Order o) {
-			return "TKR-%s-%06X".formatted(DateTimeFormatter.BASIC_ISO_DATE.withZone(ZoneOffset.UTC).format(o.createdAt()), o.id());
+	}
+
+	/** The baseline's TKR-yyyyMMdd-XXXXXX shape, derived from the id so it needs no column. */
+	static String orderCodeOf(long orderId, Instant createdAt) {
+		return "TKR-%s-%06X".formatted(DateTimeFormatter.BASIC_ISO_DATE.withZone(ZoneOffset.UTC).format(createdAt), orderId);
+	}
+
+	record OrderSummary(long id, String orderCode, long eventId, String eventName, OrderStatus status,
+			double totalAmount, Instant expiresAt, Instant paidAt, Instant createdAt) {
+
+		static OrderSummary from(Order o) {
+			return new OrderSummary(o.id(), orderCodeOf(o.id(), o.createdAt()), o.eventId(), o.eventName(), o.status(),
+					o.totalAmount(), o.expiresAt(), o.paidAt(), o.createdAt());
 		}
 	}
 

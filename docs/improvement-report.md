@@ -77,7 +77,7 @@ Data: `results/2026-12-01-baseline-hot-sale-run{1,2}`, `results/2026-12-06-phase
 | --- | --- | --- | --- |
 | 1,000-Seat Map <= 16 KB on the wire | 64,078 B, no compression | 5,204 B gzip | **met** |
 | `304` on revalidation with `If-None-Match` | no ETag | `304`, plus a 1 s gateway micro-cache | **met** |
-| `GET /orders/my`, `GET /tickets/my`: <= 3 SQL statements | 14 statements (`/tickets/my` fails) | endpoints not built | **not met**: not built |
+| `GET /orders/my`, `GET /tickets/my`: <= 3 SQL statements | 14 statements, 13 touching data (`/tickets/my` fails, 400) ([`footprint.json`](../results/2026-12-11-baseline-footprint/footprint.json)) | 2.0 each, all touching data, on a page of 10 ([`footprint.json`](../results/2026-12-11-phase2-footprint/footprint.json)) | **met** |
 | Seat Map lag from commit p99 <= 1 s | n/a (no read side) | no freshness run | **not measured** |
 
 ### Availability (#41, ADR 0005)
@@ -196,8 +196,8 @@ they were measured at: `5384cd7`, a few runs at `3323b8c` or `b8be15c` (ADR 0005
 
 ## Not done
 
-- `GET /orders/my`, `GET /tickets/my`, `GET /tickets/{id}`, `GET /admin/orders` and seat-zone creation are in
-  [`openapi.yaml`](api/openapi.yaml) but not built, so the `<= 3 SQL` target and S4 on those lists are open.
+- `GET /admin/orders` and seat-zone creation are in [`openapi.yaml`](api/openapi.yaml) but not built, so S4 on the
+  Admin Order list is open.
 - The observability drill (name the failing tier from the dashboards in 2 minutes) has a script,
   [`observability-drill.md`](observability-drill.md), and no results yet.
 - Seat Map freshness: the harness exists (`loadtest/seat_map_freshness.py`), but no homelab run used it.

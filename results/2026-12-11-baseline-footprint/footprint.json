@@ -1,0 +1,36 @@
+{
+  "api": "v1",
+  "seat_map": {
+    "status": 200,
+    "seats": 1000,
+    "wire_bytes": 64078,
+    "json_bytes": 64078,
+    "content_encoding": "identity",
+    "etag": null,
+    "cache_control": "no-cache, no-store, max-age=0, must-revalidate"
+  },
+  "background_queries_excluded": [],
+  "sql_per_request": {
+    "/events/404/seats": {
+      "statuses": [
+        200
+      ],
+      "statements": 3.0,
+      "data_statements": 2.0
+    },
+    "/orders/my": {
+      "statuses": [
+        200
+      ],
+      "statements": 14.0,
+      "data_statements": 13.0
+    },
+    "/tickets/my": {
+      "statuses": [
+        400
+      ],
+      "statements": 0.0,
+      "data_statements": 0.0
+    }
+  }
+}

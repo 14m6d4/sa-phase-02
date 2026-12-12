@@ -53,6 +53,8 @@ gets=$(for i in $(seq 6); do code "$gw/api/v1/events/1$i"; done | sort -u)
 check "GET is retried on another instance" '[ "$gets" = 200 ]'
 posts=$(for _ in $(seq 6); do code -X POST "$gw/api/v1/orders"; done | sort -u | tr '\n' ' ')
 check "non-GET never retried" '[[ "$posts" == *503* ]]'
+tickets=$(for _ in $(seq 6); do code "$gw/api/v1/tickets/my"; done | sort -u | tr '\n' ' ')
+check "tickets are routed to sales" '[[ "$tickets" == *200* ]]'
 
 reg=$(for _ in $(seq 20); do code -X POST "$gw/api/v1/auth/register"; done | sort -u | tr '\n' ' ')
 check "limit_req returns 429 on register" '[[ "$reg" == *429* ]]'
