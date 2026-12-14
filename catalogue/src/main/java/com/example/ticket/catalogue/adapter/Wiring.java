@@ -43,8 +43,11 @@ class Wiring {
 	SalesTopicProvisioner salesTopicProvisioner(KafkaAdmin kafkaAdmin,
 			@Value("${catalogue.kafka.topic:ticket.sales.events.v1}") String topic,
 			@Value("${catalogue.kafka.provision-topic:true}") boolean provisionTopic,
-			@Value("${spring.kafka.listener.auto-startup:true}") boolean listenerAutoStartup) {
-		return new SalesTopicProvisioner(kafkaAdmin, topic, provisionTopic && listenerAutoStartup);
+			@Value("${spring.kafka.listener.auto-startup:true}") boolean listenerAutoStartup,
+			@Value("${catalogue.kafka.replication-factor:1}") short replicationFactor,
+			@Value("${catalogue.kafka.min-insync-replicas:}") String minInsyncReplicas) {
+		return new SalesTopicProvisioner(kafkaAdmin, topic, provisionTopic && listenerAutoStartup, replicationFactor,
+				minInsyncReplicas);
 	}
 
 	/** Retries every second forever: unresolved input stalls its partition instead of being skipped. */
