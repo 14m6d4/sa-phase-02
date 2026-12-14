@@ -1,5 +1,7 @@
 # Event Ticketing
 
+English | [Tiếng Việt](GLOSSARY.vi.md)
+
 Backend for selling seats to events: admins publish events, customers buy seats, with a hot on-sale (many customers contending for the same seats at once) as the central case.
 
 ## Language

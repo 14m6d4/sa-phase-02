@@ -1,5 +1,7 @@
 # Evaluation method: same harness and rules for baseline and phase 2 on the homelab
 
+English | [Tiếng Việt](0005-evaluation-method.vi.md)
+
 Every before/after number comes from the same k6 harness (`loadtest/`) run against both the
 baseline (tag `phase-01-baseline`) and phase 2, on the same hardware, under the same rules.
 Changing a rule invalidates every baseline measured under the old one.

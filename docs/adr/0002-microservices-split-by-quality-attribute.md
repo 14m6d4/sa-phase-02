@@ -1,5 +1,7 @@
 # Microservices split by quality-attribute driver, integrity boundary inside sales
 
+English | [Tiếng Việt](0002-microservices-split-by-quality-attribute.vi.md)
+
 Phase 2 is a rewrite on the structure of `se-phase-01`; the baseline stays at tag
 `phase-01-baseline`. The system is split into services by the quality attribute that drives
 each one, and every write that contends for a Seat stays inside one service and one database:
