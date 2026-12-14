@@ -77,11 +77,15 @@ echo "$gated_order"
 docker compose exec -T "$(pg_primary)" psql -U postgres -d ticket -q -v ON_ERROR_STOP=1 -v events='Smoke%' \
   <loadtest/sql/invariants-v2.sql >/dev/null || { echo "an invariant of sql/invariants-v2.sql is violated" >&2; exit 1; }
 
-docker compose pause redis >/dev/null
-trap 'docker compose unpause redis >/dev/null 2>&1 || true' EXIT
+# the Redis primary: redis, or under docker-compose.ha.yml whichever node Sentinel promoted
+for redis in $(docker compose config --services | grep -xE 'redis|redis-replica'); do
+  [ "$(docker compose exec -T "$redis" redis-cli role </dev/null | head -1)" = master ] && break
+done
+docker compose pause "$redis" >/dev/null
+trap 'docker compose unpause "$redis" >/dev/null 2>&1 || true' EXIT
 status=$(code -X POST "$room" -H "Authorization: Bearer $token")
 [ "$status" = 503 ] || { echo "join with Redis down: HTTP $status, want 503" >&2; exit 1; }
 status=$(code "$gateway/api/v1/events")
 [ "$status" = 200 ] || { echo "browse with Redis down: HTTP $status, want 200" >&2; exit 1; }
-docker compose unpause redis >/dev/null
+docker compose unpause "$redis" >/dev/null
 echo "gated Order placed through the Waiting Room; it fails closed without Redis, browse unaffected"
