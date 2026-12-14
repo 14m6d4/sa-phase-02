@@ -13,8 +13,13 @@
 # The replicas and brokers 2 and 3 spread over CPUs 1-3 by default: started on one CPU, the brokers' JVM health
 # checks outlast their timeout. The gateway stays a single instance. Patroni's REST API (8008) and the Sentinels are not published.
 
+# A node that is down has no DNS name, and on Docker Desktop a failed lookup takes 8 s (2 attempts of 4 s): a
+# failover would wait on it in Patroni, pgjdbc, Lettuce and the Kafka clients. Give up after 1 s.
+x-fast-dns: &fast-dns ["timeout:1", "attempts:1"]
+
 x-patroni: &patroni
   build: deploy/patroni
+  dns_opt: *fast-dns
   image: ticket-patroni:4.1.5
   command: ["/etc/patroni/patroni.yml"]
   volumes:
@@ -70,6 +75,7 @@ x-kafka-env: &kafka-env
 
 x-sentinel: &sentinel
   image: redis:7-alpine
+  dns_opt: *fast-dns
   # Sentinel rewrites its configuration: start from a copy of the read-only template.
   command: ["sh", "-c", "cp /etc/redis/sentinel.conf /tmp/sentinel.conf && echo \"sentinel announce-ip $$(hostname)\" >> /tmp/sentinel.conf && exec redis-server /tmp/sentinel.conf --sentinel"]
   volumes:
@@ -97,12 +103,14 @@ x-ha-depends-on: &ha-depends-on
 
 services:
   sales:
+    dns_opt: *fast-dns
     environment:
       SPRING_DATASOURCE_URL: *datasource-url
       SPRING_KAFKA_BOOTSTRAP_SERVERS: *kafka-bootstrap
     depends_on: *ha-depends-on
 
   identity:
+    dns_opt: *fast-dns
     environment:
       SPRING_DATASOURCE_URL: *datasource-url
       SPRING_DATA_REDIS_SENTINEL_MASTER: ticket
@@ -112,6 +120,7 @@ services:
         condition: service_healthy
 
   waiting-room:
+    dns_opt: *fast-dns
     environment:
       SPRING_KAFKA_BOOTSTRAP_SERVERS: *kafka-bootstrap
       SPRING_DATA_REDIS_SENTINEL_MASTER: ticket
@@ -124,6 +133,7 @@ services:
         condition: service_healthy
 
   catalogue:
+    dns_opt: *fast-dns
     environment:
       SPRING_DATASOURCE_URL: *datasource-url
       SPRING_KAFKA_BOOTSTRAP_SERVERS: *kafka-bootstrap
