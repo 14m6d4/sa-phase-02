@@ -1,5 +1,7 @@
 # Improvement report
 
+English | [Tiếng Việt](improvement-report.vi.md)
+
 Phase 2 against phase 1 (`phase-01-baseline`), target by target. The targets and their priority are the resolution
 of #10: when two conflict, the earlier one wins.
 

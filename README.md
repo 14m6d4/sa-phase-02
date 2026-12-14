@@ -2,6 +2,8 @@
 
 # Event ticketing, phase 2
 
+English | [Tiếng Việt](README.vi.md)
+
 [![CI](https://github.com/14m6d4/sa-phase-02/actions/workflows/ci.yml/badge.svg)](https://github.com/14m6d4/sa-phase-02/actions/workflows/ci.yml)
 ![Java 25](https://img.shields.io/badge/Java-25-007396?logo=openjdk&logoColor=white)
 ![Spring Boot 4.1](https://img.shields.io/badge/Spring%20Boot-4.1-6DB33F?logo=springboot&logoColor=white)

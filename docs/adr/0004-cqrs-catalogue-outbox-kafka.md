@@ -1,5 +1,7 @@
 # CQRS catalogue fed by a transactional outbox through Kafka
 
+English | [Tiếng Việt](0004-cqrs-catalogue-outbox-kafka.vi.md)
+
 Browse traffic (event list, search, Seat Map) is served by **catalogue**, a read-only service
 whose Materialized Views are built from events published by sales. Sales writes one outbox row
 per Order state change in the same transaction as the change, carrying a version. A

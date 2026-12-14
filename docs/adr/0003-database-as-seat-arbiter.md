@@ -1,5 +1,7 @@
 # PostgreSQL as the arbiter of Seat ownership, no Redis locks or sagas
 
+English | [Tiếng Việt](0003-database-as-seat-arbiter.vi.md)
+
 PostgreSQL alone decides who owns a Seat. Every integrity rule sits in a constraint, a partial
 unique index or a conditional `UPDATE ... WHERE` written by hand (ADR 0001), and only the
 database clock decides time. The exact statements are the resolution of #23, refined by #28 where noted; this ADR records why.

@@ -1,5 +1,7 @@
 # Spring MVC on virtual threads with JdbcClient, no JPA
 
+English | [Tiếng Việt](0001-mvc-virtual-threads-jdbcclient.vi.md)
+
 Every service is Spring Boot 4.1 on Java 25: blocking Spring MVC with virtual threads enabled
 (`spring.threads.virtual.enabled=true`). Data access uses Spring's `JdbcClient` with Flyway.
 We do not use JPA/Hibernate, WebFlux or R2DBC. Our integrity rules are plain SQL: conditional

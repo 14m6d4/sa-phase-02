@@ -1,5 +1,7 @@
 # RS256 identity tokens, stateful refresh families and layered rate limiting
 
+English | [Tiếng Việt](0006-identity-and-security.vi.md)
+
 Phase 1 (`phase-01-baseline`) had seven security defects from the audit (S1 to S7 in
 [`phase-1-findings.md`](../phase-1-findings.md)) and two more from the verification (S8 and S9 in
 [`phase-1-verification.md`](../phase-1-verification.md)). A committed HS256 secret let anyone forge an `ADMIN`

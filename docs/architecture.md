@@ -1,5 +1,7 @@
 # Phase 2 architecture
 
+English | [Tiếng Việt](architecture.vi.md)
+
 This document captures the Phase 2 runtime topology, hot-sale write path, and CQRS read projection as implemented on `main` (see [ADR 0002](adr/0002-microservices-split-by-quality-attribute.md), [ADR 0003](adr/0003-database-as-seat-arbiter.md), [ADR 0004](adr/0004-cqrs-catalogue-outbox-kafka.md), [ADR 0006](adr/0006-identity-and-security.md), and [GLOSSARY.md](../GLOSSARY.md)).
 
 ## 1. Component and deployment view

@@ -1,5 +1,7 @@
 # Opt-in high-availability overlay for PostgreSQL, Redis and Kafka
 
+English | [Tiếng Việt](0007-infrastructure-high-availability.vi.md)
+
 The default topology (`docker-compose.yml`, ADR 0002) runs one PostgreSQL, one Redis, one Kafka broker (KRaft,
 replication factor 1) and one Nginx gateway. Each is a single point of failure: the services degrade in a
 controlled way when one goes (sales fails fast with 503 without PostgreSQL, login and Gated Events fail closed
