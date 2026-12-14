@@ -11,11 +11,33 @@ of #10: when two conflict, the earlier one wins.
 6. Observability
 7. Testability/maintainability
 
+#10 put data integrity first, ahead of performance, where #1 had started, so speed is never bought with a wrong
+Seat owner: a cached Seat Map may be stale, but the database always decides who owns a Seat. The same rule is why
+phase 2 fails fast instead of waiting on a busy database, which costs it Ceiling below (ADR 0003). Deployability
+has no target.
+
 Load numbers come from the homelab (ADR 0005): the baseline in session 1 (#40, 2026-12-01), phase 2 in the final
 session (#43, 2026-12-06) and one later `bots` run (#104, 2026-12-11) on the same `sut` CPU budget, with a drift check that found no drift. Each row links its
 data in `results/`; `python3 loadtest/report.py results/<run>` reprints a run. The defects behind the targets are in
 [`phase-1-findings.md`](phase-1-findings.md); [`phase-1-traceability.md`](phase-1-traceability.md) maps each one to
 its fix and tests.
+
+## Summary
+
+| Quality attribute | Verdict | In one line |
+| --- | --- | --- |
+| 1. Data integrity | met | Races I1 to I13: 0 violations in 100 of 100 rounds each; the baseline violated I1 to I5 every round |
+| 2. Performance | mixed | Hot sale: 2.6x the baseline's Goodput and all 5,000 Seats paid in run 3; Seat Map 64,078 B to 5,204 B; every stepped Ceiling below its target |
+| 3. Availability | mostly met | A paused database, Redis or payment stub: fail fast, then recover; killing one sales instance failed 5.7% against 1%, and the PostgreSQL crash missed its recovery rule |
+| 4. Security | met | S1 to S9 flip to pass (S4 on the lists built) |
+| 5. Fairness | missed | Bots get 19.6% of the Seats against 15%, with one Waiting Room place per client address; 0 Seat Cap overruns |
+| 6. Observability | met, drill not run | Readiness probes, metrics and traces through every service; the 2-minute drill has no result |
+| 7. Testability | met | 268 tests; 97.7% line coverage of the domain packages |
+
+Rates are in it/s, iterations per second: one iteration is one pass through a scenario's script. The SLO
+(service-level objective) is set by the step rules of ADR 0005, among them p95 at most 200 ms, at most 1%
+unexpected failures and no dropped iteration. A Ceiling and Goodput are defined in [`GLOSSARY.md`](../GLOSSARY.md). The sections below give
+each number and its run.
 
 **Verdicts:** met, missed, or not measured (no run produced the number). A row that improved on the baseline but
 missed its target says missed.
@@ -34,7 +56,7 @@ Data: `results/2026-12-06-phase2-races-run1`, `results/2026-12-02-phase2-races-c
 
 ### Performance, stepped Ceilings (ADR 0002, ADR 0005)
 
-Highest step held, in iterations/s; "none" means the first step broke.
+Highest step held, in it/s; "none" means the first step broke.
 
 | Scenario | Target | Baseline | Phase 2, by run | Verdict |
 | --- | --- | --- | --- | --- |
@@ -68,6 +90,9 @@ Phase 2 runs 3 and 4, after the gateway fix (`b8be15c`); the baseline's two runs
 | p95 per request after the gate <= 200 ms | | not broken out | **not measured** |
 | Goodput, paid Orders/s | 3.0 and 3.1 | 7.9 and 7.8 | reported: 2.6x |
 | End-to-end p50 | 149 s and 144 s | 16.7 s and 18.9 s | reported |
+
+Run 3 paid for all 5,000 Seats and still counts as "never sold out": the last Seats were paid near the end of the
+run, so no buyer saw the sell-out before the run stopped, and there is no sell-out time (ADR 0005).
 
 Data: `results/2026-12-01-baseline-hot-sale-run{1,2}`, `results/2026-12-06-phase2-hot-sale-run{3,4}`.
 
@@ -117,7 +142,7 @@ Data: [`security-attack-results.md`](security-attack-results.md), [`security-qa-
 | Target | Baseline | Phase 2 | Verdict |
 | --- | --- | --- | --- |
 | 10% bot clients get <= 15% of the Seats | no Waiting Room | 82% and 81% | **missed** |
-| ... with one place per client address (#104) | | 19.6% (98 of 500 Seats; 285 of 450 people bought) | **missed** |
+| ... with one place per client address (decided in #18, measured in #104) | | 19.6% (98 of 500 Seats; 285 of 450 people bought) | **missed** |
 | 0 Seat Cap overruns | | 0 | **met** |
 
 Data: `results/2026-12-06-phase2-bots-run{2,3}`, `results/2026-12-11-phase2-bots-run1-per-address`.
@@ -133,7 +158,7 @@ Data: `results/2026-12-06-phase2-bots-run{2,3}`, `results/2026-12-11-phase2-bots
 
 | Target | Baseline | Phase 2 | Verdict |
 | --- | --- | --- | --- |
-| A regression test in CI for every testable finding | about 14 Mockito tests | 268 JUnit tests (193 on Testcontainers, 75 in-process), ArchUnit, race suite, security probes, smoke | **met** except the gaps in the traceability matrix |
+| A regression test in CI for every testable finding | 15 `@Test` methods, Mockito or a bare `contextLoads` | 268 JUnit tests (193 on Testcontainers, 75 in-process), ArchUnit, race suite, security probes, smoke | **met** except the gaps in the traceability matrix |
 | JaCoCo line coverage >= 80% on the domain layer | no coverage tool | 256 of 262 lines (97.7%): sales 100%, identity 99.0%, catalogue 100%, waiting-room 89.8% | **met** |
 
 The domain packages are small by design: Seat ownership lives in SQL statements in the adapters (ADR 0001, ADR 0003),
@@ -193,7 +218,7 @@ per client address at `6ddb34f`, after it (#104).
 | Kill one sales instance | Measured: the surviving instance's database breaker opened for about 3 s; 391 claims got 503 | Tune the breaker's threshold to the doubled load |
 | PostgreSQL crash | p95 was 377 ms before the crash with durable commits, so the 200 ms recovery rule cannot be met; Orders failed in the crash leave a minute of 409s | Same disk cause as durable `book` |
 | Hot sale buyers without outcome, end-to-end p95 | The Waiting Room admits 50 buyers/s by design, below what sales sustains in a stall; a buyer late in line waits longer than 120 s | Admission rate set from a Ceiling measured on a disk without stalls |
-| Bot share | Measured: with one place per Customer the Waiting Room was fair per account, not per client (82% and 81%). One place per client address (#104) took bots to 19.6%: each bot client's one account joins before the sale, and 49 of the 50 bought the full Seat Cap | Pre-registration with a lottery (option B) to reach 15% |
+| Bot share | Measured: with one place per Customer the Waiting Room was fair per account, not per client (82% and 81%). One place per client address (decided in #18, measured in #104) took bots to 19.6%: each bot client's one account joins before the sale, and 49 of the 50 bought the full Seat Cap | Pre-registration with a lottery (option B) to reach 15% |
 
 ## Not done
 
