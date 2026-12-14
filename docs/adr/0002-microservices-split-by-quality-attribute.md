@@ -24,7 +24,8 @@ on its own `cpuset`.
 
 - **Modular monolith**: rejected. Login (BCrypt), browse and the hot-sale write path need
   different scaling and isolation. In one process a login storm takes CPU from `book`; login was
-  phase 1's first bottleneck (20 logins/s), and the login bulkhead target needs a separate
+  phase 1's first bottleneck (20 logins/s on Kaggle in `docs/phase-1-verification.md`; 60 it/s on the
+  homelab, ADR 0005), and the login bulkhead target needs a separate
   process and cpuset.
 - **Space-based architecture** (in-memory data grid owns the Seats): rejected. Seat ownership
   would move out of PostgreSQL, and integrity outranks performance in our priority order.

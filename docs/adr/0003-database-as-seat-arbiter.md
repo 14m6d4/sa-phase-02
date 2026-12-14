@@ -3,6 +3,8 @@
 PostgreSQL alone decides who owns a Seat. Every integrity rule sits in a constraint, a partial
 unique index or a conditional `UPDATE ... WHERE` written by hand (ADR 0001), and only the
 database clock decides time. The exact statements are the resolution of #23, refined by #28 where noted; this ADR records why.
+The statements live in
+[`JdbcOrders.java`](../../sales/src/main/java/com/example/ticket/sales/adapter/persistence/JdbcOrders.java).
 
 - **Seat claim on the Seat row.** `seats.order_id` and `claimed_until` (`expires_at + grace`
   while Pending, `'infinity'` once Paid), with `CHECK ((order_id IS NULL) = (claimed_until IS NULL))`.
