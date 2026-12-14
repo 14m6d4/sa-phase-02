@@ -42,6 +42,9 @@ on its own `cpuset`.
   distributed lock. The Seat Map seen by Customers is eventually consistent (ADR 0004).
 - Stateless instances scale horizontally behind Nginx; the evaluation reports a scaling curve
   of 1, 2 and 4 instances within the same `sut` CPU budget as the baseline (ADR 0005).
+- The default topology has one PostgreSQL, one Redis, one Kafka broker and one gateway: each is a single point of
+  failure, and the services only degrade in a controlled way when one goes. ADR 0007 adds an opt-in overlay that
+  replicates PostgreSQL, Redis and Kafka; the measured numbers stay those of the default topology.
 - A new endpoint is reachable only once its route is added to `gateway/nginx.conf`, and a new
   service needs its own schema, role and cpuset variable.
 - payment-stub is a test stand-in for the payment provider, not part of the product: it is

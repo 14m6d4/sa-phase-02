@@ -1,0 +1,41 @@
+{
+  "fault": "kill-pg-primary",
+  "fault_seconds": 31.429,
+  "requests_in_fault": 721,
+  "failed_in_fault": 530,
+  "failed_share_in_fault": 0.7351,
+  "failure_ms_p95": 508.131118,
+  "failure_ms_max": 700.415463,
+  "statuses_in_fault": {
+    "200": 94,
+    "201": 97,
+    "503": 530
+  },
+  "p95_ms_before": 245.18121,
+  "recovery_from": "start",
+  "recovery_s": 41,
+  "targets": {
+    "recovery_s": 30
+  },
+  "invariants": {
+    "events checked": 1,
+    "seat sold twice": 0,
+    "paid order without a ticket per seat": 0,
+    "ticket seat not owned by its order": 0,
+    "seat kept by an unpaid order": 0,
+    "several pending orders of one customer": 0,
+    "seat cap exceeded": 0,
+    "pending order past grace": 0,
+    "charge of an unpaid order not voided": 0,
+    "provider charge of an unpaid order not voided": 0,
+    "paid order not captured by the provider": 0,
+    "pending order in a cancelled event": 0
+  },
+  "lost_paid_orders": [],
+  "checks": {
+    "writes back within target": false,
+    "invariants hold": true,
+    "no paid order lost": true
+  },
+  "verdict": "missed"
+}

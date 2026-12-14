@@ -44,8 +44,11 @@ class Wiring {
 	SalesTopicProvisioner salesTopicProvisioner(KafkaAdmin kafkaAdmin,
 			@Value("${waiting-room.kafka.topic:ticket.sales.events.v1}") String topic,
 			@Value("${waiting-room.kafka.provision-topic:true}") boolean provisionTopic,
-			@Value("${spring.kafka.listener.auto-startup:true}") boolean listenerAutoStartup) {
-		return new SalesTopicProvisioner(kafkaAdmin, topic, provisionTopic && listenerAutoStartup);
+			@Value("${spring.kafka.listener.auto-startup:true}") boolean listenerAutoStartup,
+			@Value("${waiting-room.kafka.replication-factor:1}") short replicationFactor,
+			@Value("${waiting-room.kafka.min-insync-replicas:}") String minInsyncReplicas) {
+		return new SalesTopicProvisioner(kafkaAdmin, topic, provisionTopic && listenerAutoStartup, replicationFactor,
+				minInsyncReplicas);
 	}
 
 	/** The Admission tokens' signing key; its public half is this service's JWKS. */

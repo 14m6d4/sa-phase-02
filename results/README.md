@@ -26,6 +26,12 @@ out of its count; phase 2's background queries are listed in its file.
 place per client address (`bench.waitingRoomPlacesPerAddress` 1 in `meta.json`); the sale is the size of the
 `2026-12-06` `bots` runs.
 
+`2026-12-15-ha-compose-*` are not homelab runs: `faults.sh` with the high-availability overlay (ADR 0007) on Docker
+Compose on a developer machine. `kill-pg-primary-run1` ran before the fast DNS failures and `kill-redis-primary-run1`
+before the fixed Redis addresses; ADR 0007 reports both and counts the `run2`s. Their `meta.json` commits predate a
+rebase onto docs-only changes, with the same code: `e237a0a` is now `31050a9`, `9ddfb3f` is `7353d1d`, `3443f70` is
+`da9d3ea`, `4f83531` is `be2a39b`, `82f3c04` is `c0c9cf5`.
+
 `2026-12-06-*` is the final session (#43), harness and phase 2 at `5384cd7` (`3323b8c` and `b8be15c` for the later
 runs; ADR 0005 says which: `b8be15c` fixes the gateway's open-file limit, so the runs before it ran a gateway that
 could fail under many connections). `baseline-book-run1` is the drift check; `drift-check.json` compares it with session 1. The phase 2

@@ -58,6 +58,7 @@ class SecurityHardeningS5Test(unittest.TestCase):
     def test_compose_and_ci_contain_no_unparameterized_secrets_and_bind_postgres_explicitly(self) -> None:
         compose_files = (
             REPO_ROOT / "docker-compose.yml",
+            REPO_ROOT / "docker-compose.ha.yml",
             REPO_ROOT / "deploy/observability/compose.yml",
             REPO_ROOT / "deploy/observability/exporters.yml",
         )
@@ -105,6 +106,14 @@ class SecurityHardeningS5Test(unittest.TestCase):
         ci = (REPO_ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
         self.assertNotIn(BASELINE_JWT_SECRET, ci)
         self.assertNotRegex(ci, r"(?im)^\s*(?:POSTGRES_PASSWORD|SPRING_DATASOURCE_PASSWORD|JWT_SECRET):")
+
+    def test_ha_overlay_guards_patroni_rest_api_and_isolates_etcd(self) -> None:
+        overlay = (REPO_ROOT / "docker-compose.ha.yml").read_text(encoding="utf-8")
+        self.assertRegex(overlay, r"PATRONI_RESTAPI_PASSWORD: \$\{PATRONI_RESTAPI_PASSWORD(:-[^}]*)?\}",
+                         "Patroni's REST API must require a password from the environment")
+        self.assertRegex(overlay, r"(?m)^  etcd:\n    internal: true$", "etcd must sit on an internal network")
+        self.assertRegex(overlay, r"(?m)^x-etcd: &etcd\n  image: .*\n  networks: \[etcd\]$",
+                         "etcd must join only its own network")
 
     def test_postgres_init_script_reads_passwords_from_environment(self) -> None:
         init_sql = (REPO_ROOT / "deploy/postgres/init.sql").read_text(encoding="utf-8")

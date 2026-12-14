@@ -22,6 +22,7 @@ another team, rebuilt as microservices to improve its quality attributes, with b
 - [Phase 1 to phase 2](#phase-1-to-phase-2)
 - [Results](#results)
 - [Architecture](#architecture)
+- [High availability](#high-availability)
 - [Patterns applied](#patterns-applied)
 - [Order lifecycle](#order-lifecycle)
 - [Assignment requirements](#assignment-requirements)
@@ -78,6 +79,7 @@ number below comes from [`docs/improvement-report.md`](docs/improvement-report.m
 | 1. Data integrity | 0 violations over the race attempts | I1 to I5 violated in 100 of 100 rounds | I1 to I13: 0 violations in 100 of 100 rounds each | **met** | Every Seat claim is a conditional SQL statement in one database | [report](docs/improvement-report.md#data-integrity-adr-0003) |
 | 2. Performance | Ceilings: `browse` 5x, `book` and `contention` 2x, `login` 1x; hot sale: all 5,000 Seats sold | Ceilings 400, 300, 1,600, 60 it/s; hot sale: 1,966 and 2,039 Seats, Goodput 3.0 and 3.1 | Ceilings 800 (one of four runs), 150, 1,200, none; hot sale: 5,000 and 4,999 Seats, Goodput 7.9 and 7.8 | **missed** | Fail fast turns disk stalls into 503s (below) | [stepped](docs/improvement-report.md#performance-stepped-ceilings-adr-0002-adr-0005), [hot sale](docs/improvement-report.md#performance-hot-sale-at-300-arrivalss-adr-0003-adr-0005) |
 | 3. Availability | Kill one instance: <= 1% failed; database down: 503 within 1 s, recovery within 10 s | One instance, no fault runs | Kill: 5.7% failed, back in 6 s; database paused: 92% failed fast (p95 11 ms), recovered at once | **missed** | The surviving instance's database breaker opened for about 3 s | [report](docs/improvement-report.md#availability-41-adr-0005) |
+| 3a. Infrastructure HA (opt-in, [ADR 0007](docs/adr/0007-infrastructure-high-availability.md)) | Not in #10; measured on a developer machine, not the homelab; goals: writes back within 30 s of a PostgreSQL primary kill, <= 1% failed when a Kafka node goes, login back within 15 s of a Redis primary kill | One PostgreSQL, no replica | PostgreSQL: writes back in 38 s, 0 Paid Orders lost, 0 violations; Kafka: 0 of 1,121 failed; Redis: login back in 9 s | Kafka and Redis within goal; PostgreSQL 38 s against 30 s | Patroni's 20 s `ttl` sets a 21 s promotion floor; sales then needs about 13 s to reconnect | [report](docs/improvement-report.md#infrastructure-high-availability-adr-0007) |
 | 4. Security | S1 to S9 pass | All fail | All pass (S4 on the lists built) | **met** | RS256 tokens, refresh families, rate limits | [report](docs/improvement-report.md#security-adr-0006) |
 | 5. Fairness | Bots get <= 15% of the Seats | No Waiting Room | 19.6% with one place per client address (82% and 81% without) | **missed** | Each bot client still joins early and buys the full Seat Cap | [report](docs/improvement-report.md#fairness-42-fairness-bot-sharemd) |
 | 6. Observability | Health, metrics, correlation ids; failing tier named in 2 minutes | None (A2) | Readiness probes, Prometheus metrics, traces through every service | **met**; drill **not measured** | The 2-minute drill was not run | [report](docs/improvement-report.md#observability) |
@@ -140,6 +142,8 @@ Design decisions:
   ([ADR 0005](docs/adr/0005-evaluation-method.md)).
 - identity signs RS256 tokens that every service verifies locally; refresh tokens live in families that detect
   reuse; login is rate limited per account and per IP ([ADR 0006](docs/adr/0006-identity-and-security.md)).
+- An opt-in overlay replicates PostgreSQL, Redis and Kafka; the default topology keeps one of each
+  ([ADR 0007](docs/adr/0007-infrastructure-high-availability.md)).
 - One PostgreSQL holds one schema per service, and each service logs in as its own role. Each service is
   hexagonal: `ArchitectureTest` (ArchUnit) keeps Spring out of the domain packages.
 
@@ -155,6 +159,30 @@ Design decisions:
 | Rate limiting | None | Login per account and per IP (Redis); register and Waiting Room join per IP (Nginx); paced Admission |
 | Observability | No health endpoint, metrics or correlation ids | Readiness probes, Prometheus metrics, traces from the gateway through every service, a Grafana dashboard |
 | Tests | 15 Mockito or `contextLoads` tests | 268 JUnit tests (193 on Testcontainers) and ArchUnit; security probes and a smoke test in CI; race suite I1 to I13 |
+
+## High availability
+
+The default topology runs one PostgreSQL, one Redis, one Kafka broker and one gateway; every number above is
+measured on it. The opt-in overlay [`docker-compose.ha.yml`](docker-compose.ha.yml) replicates the three stateful
+tiers ([ADR 0007](docs/adr/0007-infrastructure-high-availability.md)):
+
+- **PostgreSQL**: Patroni 4.1.5 with 3 etcd nodes, 1 primary and 2 replicas, one synchronous standby (not strict).
+  Services connect with a pgjdbc multi-host URL (`targetServerType=primary`), no proxy.
+- **Redis**: 1 primary and 1 replica under 3 Sentinels, on fixed IP addresses.
+- **Kafka**: 3 KRaft nodes, replication factor 3, `min.insync.replicas` 2.
+- **Gateway**: stateless; two instances need a VIP outside the stack, so this is documented only.
+
+```sh
+export COMPOSE_FILE=docker-compose.yml:docker-compose.ha.yml COMPOSE_PATH_SEPARATOR=:
+docker compose up -d --build --wait --scale sales=2
+bash deploy/smoke.sh
+bash loadtest/faults.sh kill-pg-primary   # also kill-kafka-broker, kill-redis-primary
+```
+
+A killed PostgreSQL primary lost no acknowledged write (0 Paid Orders lost, 0 invariant violations) and writes came
+back after 38 s: about 21 s for Patroni's promotion, then about 13 s for sales to reconnect. A killed Kafka node
+failed no request; a killed Redis primary was replaced by Sentinel in 8.9 s. Details in the
+[report](docs/improvement-report.md#infrastructure-high-availability-adr-0007).
 
 ## Patterns applied
 
@@ -223,8 +251,8 @@ The lecturer's binding answers, recorded in #1:
 | --- | --- |
 | Language and runtime | Java 25, virtual threads |
 | Framework | Spring Boot 4.1 (Web MVC, Security, Actuator), Resilience4j |
-| Persistence | PostgreSQL 18, `JdbcClient`, Flyway, HikariCP 7.1 |
-| Messaging and state | Kafka 4.2 (KRaft, one node), Redis 7 |
+| Persistence | PostgreSQL 18, `JdbcClient`, Flyway, HikariCP 7.1; Patroni 4.1 and etcd in the HA overlay |
+| Messaging and state | Kafka 4.2 (KRaft, one node; three in the HA overlay), Redis 7 (Sentinel in the HA overlay) |
 | Gateway | Nginx 1.29 |
 | Observability | OpenTelemetry, Jaeger, Prometheus, Grafana |
 | Testing | JUnit, Testcontainers, ArchUnit, JaCoCo |
@@ -326,6 +354,8 @@ From the report's [What did not improve](docs/improvement-report.md#what-did-not
 | Observability drill not run | Low | No result for naming the failing tier in 2 minutes | Run [`docs/observability-drill.md`](docs/observability-drill.md) |
 | `GET /admin/orders` and seat-zone creation not built | Low | In the spec only; S4 on the Admin Order list is open | Build both in sales |
 | Admission token clock skew | Low | A token is accepted up to 60 s past expiry, so a 2-minute Admission lasts up to 3 minutes | Decide the domain rule, then narrow the skew |
+| Single physical host | Medium | Every node of the HA overlay runs on one Docker host and disk: it covers the loss of a container, not of the machine | Put the replicas on separate machines |
+| Gateway VIP outside the stack | Medium | One Nginx in both topologies; it is a single point of failure | Two gateway instances behind a VIP (keepalived or a cloud load balancer) |
 | Tickets of a cancelled Event stay valid, no refunds | Out of scope | Cancelling an Event does not refund Tickets already sold (#23) | A refund flow through the payment provider |
 
 ## Documentation
@@ -335,7 +365,7 @@ From the report's [What did not improve](docs/improvement-report.md#what-did-not
 | [`GLOSSARY.md`](GLOSSARY.md) | Domain terms: Event, Seat, Order, Hold, Grace, Waiting Room, Ceiling, Goodput and the rest |
 | [`docs/improvement-report.md`](docs/improvement-report.md) | Phase 2 against phase 1, target by target, with every number and its run |
 | [`docs/architecture.md`](docs/architecture.md) | Deployment view, hot-sale sequence and read-side data flow |
-| [`docs/adr/`](docs/adr/) | Architecture decisions 0001 to 0006 and why they were made |
+| [`docs/adr/`](docs/adr/) | Architecture decisions 0001 to 0007 and why they were made |
 | [`docs/api/openapi.yaml`](docs/api/openapi.yaml) | The public API through the gateway |
 | [`docs/phase-1-findings.md`](docs/phase-1-findings.md) | The 29 defects of the baseline, by group |
 | [`docs/phase-1-verification.md`](docs/phase-1-verification.md) | The Kaggle runs that confirmed them |

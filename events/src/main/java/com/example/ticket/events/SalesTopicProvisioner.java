@@ -1,6 +1,7 @@
 package com.example.ticket.events;
 
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ExecutionException;
@@ -23,15 +24,15 @@ import org.springframework.kafka.core.KafkaAdmin;
 
 /**
  * Ensures the sales outbox topic exists with infinite retention and 16 MiB records before a consumer listener starts,
- * preserving existing topics and partitions while raising {@code max.message.bytes}.
+ * preserving existing topics and partitions while raising {@code max.message.bytes}. The replication factor and
+ * {@code min.insync.replicas} apply when the topic is created: 1 and the broker's default unless configured (the
+ * high-availability overlay sets 3 and 2).
  */
 public class SalesTopicProvisioner implements SmartInitializingSingleton {
 
 	private static final Logger log = LoggerFactory.getLogger(SalesTopicProvisioner.class);
 
 	private static final int PARTITIONS = 6;
-
-	private static final short REPLICATION_FACTOR = 1;
 
 	private static final String MAX_MESSAGE_BYTES = "16777216";
 
@@ -47,10 +48,22 @@ public class SalesTopicProvisioner implements SmartInitializingSingleton {
 
 	private final boolean enabled;
 
+	private final short replicationFactor;
+
+	private final String minInsyncReplicas;
+
 	public SalesTopicProvisioner(KafkaAdmin kafkaAdmin, String topic, boolean enabled) {
+		this(kafkaAdmin, topic, enabled, (short) 1, "");
+	}
+
+	/** {@code minInsyncReplicas} blank: the broker's default. */
+	public SalesTopicProvisioner(KafkaAdmin kafkaAdmin, String topic, boolean enabled, short replicationFactor,
+			String minInsyncReplicas) {
 		this.kafkaAdmin = kafkaAdmin;
 		this.topic = topic;
 		this.enabled = enabled;
+		this.replicationFactor = replicationFactor;
+		this.minInsyncReplicas = minInsyncReplicas;
 	}
 
 	@Override
@@ -95,11 +108,15 @@ public class SalesTopicProvisioner implements SmartInitializingSingleton {
 	}
 
 	private void ensureTopic(Admin admin) throws ExecutionException, InterruptedException, TimeoutException {
-		var definition = new NewTopic(topic, PARTITIONS, REPLICATION_FACTOR).configs(Map.of(
+		var configs = new HashMap<>(Map.of(
 				"cleanup.policy", "delete",
 				"retention.ms", "-1",
 				"retention.bytes", "-1",
 				"max.message.bytes", MAX_MESSAGE_BYTES));
+		if (minInsyncReplicas != null && !minInsyncReplicas.isBlank()) {
+			configs.put("min.insync.replicas", minInsyncReplicas);
+		}
+		var definition = new NewTopic(topic, PARTITIONS, replicationFactor).configs(configs);
 		try {
 			admin.createTopics(List.of(definition)).all().get(ADMIN_TIMEOUT_SECONDS, TimeUnit.SECONDS);
 		}

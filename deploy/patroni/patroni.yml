@@ -1,0 +1,39 @@
+# One Patroni node; PATRONI_NAME, the connect addresses and the passwords come from docker-compose.ha.yml.
+scope: ticket
+restapi:
+  listen: 0.0.0.0:8008
+etcd3:
+  hosts: etcd1:2379,etcd2:2379,etcd3:2379
+bootstrap:
+  dcs:
+    # A dead primary's leader key expires after ttl (20 s is Patroni's minimum: it raises anything lower);
+    # loop_wait + 2 * retry_timeout <= ttl.
+    ttl: 20
+    loop_wait: 2
+    retry_timeout: 4
+    # A crashed primary is not given time to restart in place: fail over at once.
+    primary_start_timeout: 0
+    maximum_lag_on_failover: 1048576
+    # A commit waits for one synchronous standby, and only that standby may be promoted: no acknowledged
+    # commit is lost. Not strict: with no standby left, the primary keeps taking writes alone.
+    synchronous_mode: true
+    synchronous_node_count: 1
+    postgresql:
+      use_pg_rewind: true
+      parameters:
+        synchronous_commit: "on"
+        shared_preload_libraries: pg_stat_statements
+        wal_log_hints: "on"
+  initdb:
+    - encoding: UTF8
+    - data-checksums
+  # the database and the per-service roles and schemas, as the official image does in the default topology
+  post_bootstrap: /etc/patroni/post_bootstrap.sh
+postgresql:
+  listen: 0.0.0.0:5432
+  data_dir: /var/lib/postgresql/patroni
+  bin_dir: /usr/lib/postgresql/18/bin
+  pg_hba:
+    - local all all trust
+    - host replication replicator all scram-sha-256
+    - host all all all scram-sha-256

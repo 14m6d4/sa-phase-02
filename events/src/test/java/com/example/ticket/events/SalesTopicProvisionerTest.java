@@ -2,6 +2,7 @@ package com.example.ticket.events;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.Duration;
 import java.util.List;
@@ -11,8 +12,10 @@ import java.util.concurrent.TimeUnit;
 
 import org.apache.kafka.clients.admin.Admin;
 import org.apache.kafka.clients.admin.AdminClientConfig;
+import org.apache.kafka.clients.admin.ConfigEntry;
 import org.apache.kafka.clients.admin.NewTopic;
 import org.apache.kafka.common.config.ConfigResource;
+import org.apache.kafka.common.errors.InvalidReplicationFactorException;
 import org.junit.jupiter.api.Test;
 import org.springframework.kafka.core.KafkaAdmin;
 import org.testcontainers.kafka.KafkaContainer;
@@ -47,7 +50,26 @@ class SalesTopicProvisionerTest {
 			assertThat(config.get("retention.ms").value()).isEqualTo("-1");
 			assertThat(config.get("retention.bytes").value()).isEqualTo("-1");
 			assertThat(config.get("max.message.bytes").value()).isEqualTo("16777216");
+			assertThat(config.get("min.insync.replicas").source())
+				.isNotEqualTo(ConfigEntry.ConfigSource.DYNAMIC_TOPIC_CONFIG);
 		}
+	}
+
+	@Test
+	void createsTheTopicWithTheConfiguredReplicationFactorAndMinInsyncReplicas() throws Exception {
+		String topic = "provision-replicated-" + UUID.randomUUID();
+		new SalesTopicProvisioner(kafkaAdmin(), topic, true, (short) 1, "1").afterSingletonsInstantiated();
+		try (Admin admin = admin()) {
+			var resource = new ConfigResource(ConfigResource.Type.TOPIC, topic);
+			var config = admin.describeConfigs(List.of(resource)).all().get(10, TimeUnit.SECONDS).get(resource);
+			assertThat(config.get("min.insync.replicas").source())
+				.isEqualTo(ConfigEntry.ConfigSource.DYNAMIC_TOPIC_CONFIG);
+		}
+
+		// one broker: a factor of 3 reaches the broker, which refuses it
+		assertThatThrownBy(() -> new SalesTopicProvisioner(kafkaAdmin(), "provision-rf3-" + UUID.randomUUID(), true,
+				(short) 3, "2").afterSingletonsInstantiated())
+			.hasCauseInstanceOf(InvalidReplicationFactorException.class);
 	}
 
 	@Test
