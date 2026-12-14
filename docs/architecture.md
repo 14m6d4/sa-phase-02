@@ -229,3 +229,43 @@ gzip on (application/json), GET retry`"]
 ```
 
 On `GET /api/v1/events/{eventId}/seats`, `JdbcCatalogue` runs `2` read-only SQL queries (`SELECT_EVENT_ZONES` and `SELECT_SEATS`) inside `REPEATABLE READ`, evaluating expired Holds against PostgreSQL `statement_timestamp()` without writing to any table (adding `SELECT_REVISION` only when `catalogue.freshness.enabled=true`).
+
+## 4. High-availability overlay (`docker-compose.ha.yml`)
+
+Opt-in, decided in [ADR 0007](adr/0007-infrastructure-high-availability.md): `COMPOSE_FILE=docker-compose.yml:docker-compose.ha.yml`
+(with `COMPOSE_PATH_SEPARATOR=:`). The default topology above, CI and the homelab runs do not use it.
+
+```mermaid
+flowchart LR
+  Apps["sales, identity, catalogue, waiting-room"]
+  subgraph PG["PostgreSQL under Patroni"]
+    PG1[("pg1 (postgres)")]
+    PG2[("pg2")]
+    PG3[("pg3")]
+  end
+  Etcd["etcd1, etcd2, etcd3 (leader key, ttl 20 s)"]
+  subgraph RD["Redis under Sentinel"]
+    R1[("redis 10.89.5.10")]
+    R2[("redis-replica 10.89.5.11")]
+    S["sentinel1, sentinel2, sentinel3 (quorum 2)"]
+  end
+  subgraph KF["Kafka KRaft, RF 3, min ISR 2"]
+    K1[["kafka"]]
+    K2[["kafka2"]]
+    K3[["kafka3"]]
+  end
+  Apps -->|"pgjdbc multi-host, targetServerType=primary"| PG
+  PG1 & PG2 & PG3 -.-> Etcd
+  Apps -->|"identity, waiting-room via Sentinel"| S
+  S -.-> R1 & R2
+  Apps -->|"bootstrap kafka, kafka2, kafka3"| KF
+```
+
+| Tier | Nodes | Failover |
+| --- | --- | --- |
+| PostgreSQL | Patroni 4.1.5: 1 primary, 2 replicas, 3 etcd; `synchronous_node_count` 1, not strict | Patroni promotes the synchronous standby once the leader key expires (`ttl` 20 s); pgjdbc finds the new primary, no proxy |
+| Redis | 1 primary, 1 replica, 3 Sentinels, on fixed IP addresses | Sentinel promotes the replica (`down-after-milliseconds` 3000); Lettuce follows |
+| Kafka | 3 KRaft nodes, each broker and controller | Replication factor 3, `min.insync.replicas` 2: one node may go |
+| Gateway | 1 Nginx, stateless | Not covered: two instances need a VIP outside the stack |
+
+Every node still runs on one Docker host, so the overlay covers the loss of a container, not of the machine.
