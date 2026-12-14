@@ -12,6 +12,8 @@
 # Which node leads changes with every failover: scripts find the PostgreSQL primary with deploy/pg-primary.sh.
 # The replicas and brokers 2 and 3 spread over CPUs 1-3 by default: started on one CPU, the brokers' JVM health
 # checks outlast their timeout. The gateway stays a single instance. Patroni's REST API (8008) and the Sentinels are not published.
+# Patroni's REST API asks for PATRONI_RESTAPI_USERNAME/PASSWORD on unsafe methods; etcd is on an internal network
+# with the Patroni nodes only.
 
 # A node that is down has no DNS name, and on Docker Desktop a failed lookup takes 8 s (2 attempts of 4 s): a
 # failover would wait on it in Patroni, pgjdbc, Lettuce and the Kafka clients. Give up after 1 s.
@@ -43,13 +45,18 @@ x-patroni-env: &patroni-env
   PATRONI_SUPERUSER_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
   PATRONI_REPLICATION_USERNAME: replicator
   PATRONI_REPLICATION_PASSWORD: ${PATRONI_REPLICATION_PASSWORD:-replicator}
+  # unsafe REST calls (switchover, restart, reinitialize, config) need these; GET and the health checks do not
+  PATRONI_RESTAPI_USERNAME: patroni
+  PATRONI_RESTAPI_PASSWORD: ${PATRONI_RESTAPI_PASSWORD:-patroni}
   # read by deploy/postgres/init.sql at bootstrap
   SALES_DB_PASSWORD: ${SALES_DB_PASSWORD:-sales}
   IDENTITY_DB_PASSWORD: ${IDENTITY_DB_PASSWORD:-identity}
   CATALOGUE_DB_PASSWORD: ${CATALOGUE_DB_PASSWORD:-catalogue}
 
+# etcd has no authentication: only the Patroni nodes share its network, which reaches nothing else.
 x-etcd: &etcd
   image: quay.io/coreos/etcd:v3.6.17
+  networks: [etcd]
   healthcheck:
     test: ["CMD", "etcdctl", "endpoint", "health"]
     interval: 3s
@@ -151,6 +158,7 @@ services:
     networks:
       default:
         aliases: [pg1]
+      etcd: {}
 
   pg2:
     <<: *patroni
@@ -160,6 +168,7 @@ services:
       PATRONI_NAME: pg2
       PATRONI_RESTAPI_CONNECT_ADDRESS: pg2:8008
       PATRONI_POSTGRESQL_CONNECT_ADDRESS: pg2:5432
+    networks: [default, etcd]
     volumes:
       - ./deploy/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
       - pg2-data:/var/lib/postgresql
@@ -172,6 +181,7 @@ services:
       PATRONI_NAME: pg3
       PATRONI_RESTAPI_CONNECT_ADDRESS: pg3:8008
       PATRONI_POSTGRESQL_CONNECT_ADDRESS: pg3:5432
+    networks: [default, etcd]
     volumes:
       - ./deploy/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
       - pg3-data:/var/lib/postgresql
@@ -277,6 +287,8 @@ networks:
     ipam:
       config:
         - subnet: 10.89.5.0/24
+  etcd:
+    internal: true
 
 volumes:
   pg2-data:

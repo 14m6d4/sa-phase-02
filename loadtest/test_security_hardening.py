@@ -107,6 +107,14 @@ class SecurityHardeningS5Test(unittest.TestCase):
         self.assertNotIn(BASELINE_JWT_SECRET, ci)
         self.assertNotRegex(ci, r"(?im)^\s*(?:POSTGRES_PASSWORD|SPRING_DATASOURCE_PASSWORD|JWT_SECRET):")
 
+    def test_ha_overlay_guards_patroni_rest_api_and_isolates_etcd(self) -> None:
+        overlay = (REPO_ROOT / "docker-compose.ha.yml").read_text(encoding="utf-8")
+        self.assertRegex(overlay, r"PATRONI_RESTAPI_PASSWORD: \$\{PATRONI_RESTAPI_PASSWORD(:-[^}]*)?\}",
+                         "Patroni's REST API must require a password from the environment")
+        self.assertRegex(overlay, r"(?m)^  etcd:\n    internal: true$", "etcd must sit on an internal network")
+        self.assertRegex(overlay, r"(?m)^x-etcd: &etcd\n  image: .*\n  networks: \[etcd\]$",
+                         "etcd must join only its own network")
+
     def test_postgres_init_script_reads_passwords_from_environment(self) -> None:
         init_sql = (REPO_ROOT / "deploy/postgres/init.sql").read_text(encoding="utf-8")
         for psql_var, env_var in (
