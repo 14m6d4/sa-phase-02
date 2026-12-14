@@ -145,8 +145,9 @@ case "$fault" in
 		echo "primary $victim -> ${primary:-none} after $(waited) s" | tee "$out/failover.txt"
 		sleep "$(awk "BEGIN { d = $start + $FAULT - $(now); print d > 0 ? d : 0 }")" ;;
 	kill-kafka-broker)
-		leader=$(docker compose exec -T kafka /opt/kafka/bin/kafka-metadata-quorum.sh --bootstrap-server kafka:9092,kafka2:9092,kafka3:9092 \
-			describe --status | awk '/^LeaderId:/ { print $2 }')
+		# through sh, so Git Bash on Windows does not rewrite the absolute path
+		leader=$(docker compose exec -T kafka sh -c 'exec /opt/kafka/bin/kafka-metadata-quorum.sh --bootstrap-server kafka:9092,kafka2:9092,kafka3:9092 describe --status' \
+			| awk '/^LeaderId:/ { print $2 }')
 		victim=kafka; [ "$leader" = 1 ] || victim=kafka$leader
 		echo "killing $victim, the active controller"
 		docker compose kill -s KILL "$victim" >/dev/null
