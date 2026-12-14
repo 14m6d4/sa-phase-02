@@ -58,6 +58,7 @@ class SecurityHardeningS5Test(unittest.TestCase):
     def test_compose_and_ci_contain_no_unparameterized_secrets_and_bind_postgres_explicitly(self) -> None:
         compose_files = (
             REPO_ROOT / "docker-compose.yml",
+            REPO_ROOT / "docker-compose.ha.yml",
             REPO_ROOT / "deploy/observability/compose.yml",
             REPO_ROOT / "deploy/observability/exporters.yml",
         )

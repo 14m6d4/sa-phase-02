@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Registers a Customer and places one Order through the gateway on a running stack (docker compose up -d --build --wait).
 set -euo pipefail
-psql() { docker compose exec -T postgres psql -U sales -d ticket -qtA -v ON_ERROR_STOP=1 "$@"; }
+. "$(dirname "$0")/pg-primary.sh"
+psql() { docker compose exec -T "$(pg_primary)" psql -U sales -d ticket -qtA -v ON_ERROR_STOP=1 "$@"; }
 
 # sales migrates its schema on start-up; wait for it before seeding
 for _ in $(seq 60); do psql -c 'SELECT 1 FROM sales.seats LIMIT 0' >/dev/null 2>&1 && break; sleep 2; done
@@ -39,7 +40,7 @@ status=$(curl -sS -o /dev/null -w '%{http_code}' -X POST "$gateway/api/v1/orders
 
 # A Gated Event (#38): an Order needs the Waiting Room's admission token, and the Waiting Room fails closed
 # without Redis while browse keeps working.
-pg() { docker compose exec -T postgres psql -U postgres -d ticket -qtA -v ON_ERROR_STOP=1 "$@"; }
+pg() { docker compose exec -T "$(pg_primary)" psql -U postgres -d ticket -qtA -v ON_ERROR_STOP=1 "$@"; }
 code() { curl -sS -o /dev/null -w '%{http_code}' "$@"; }
 admin_email="smoke-admin-$RANDOM$RANDOM@example.com"
 curl -fsS -X POST "$gateway/api/v1/auth/register" -H 'Content-Type: application/json' \
@@ -73,7 +74,7 @@ echo "$gated_order"
 [[ "$gated_order" == *'"status":"PENDING"'* ]] || { echo "admitted order is not PENDING" >&2; exit 1; }
 
 # phase 2 data-integrity invariants (#41) over the smoke's Events, against the real schema
-docker compose exec -T postgres psql -U postgres -d ticket -q -v ON_ERROR_STOP=1 -v events='Smoke%' \
+docker compose exec -T "$(pg_primary)" psql -U postgres -d ticket -q -v ON_ERROR_STOP=1 -v events='Smoke%' \
   <loadtest/sql/invariants-v2.sql >/dev/null || { echo "an invariant of sql/invariants-v2.sql is violated" >&2; exit 1; }
 
 docker compose pause redis >/dev/null

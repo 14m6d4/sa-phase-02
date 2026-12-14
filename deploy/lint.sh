@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Repository guardrails that CI runs before the build; run from anywhere.
-# 1. Every published port in docker-compose.yml and deploy/**/*.yml binds an explicit host IP
+# 1. Every published port in docker-compose.yml, docker-compose.ha.yml and deploy/**/*.yml binds an explicit host IP
 #    (a literal or ${VAR...}), so nothing listens on every interface by accident. Only the
 #    gateway's public port is exempt.
 # 2. Every ponytail comment names its ticket (#<number>) somewhere in the comment; in Markdown, only
@@ -26,7 +26,7 @@ awk '
     }
   }
   END { exit bad }
-' docker-compose.yml $(git ls-files 'deploy/*.yml') || fail=1
+' docker-compose.yml docker-compose.ha.yml $(git ls-files 'deploy/*.yml') || fail=1
 
 # A comment block is the ponytail line plus the comment lines right after it.
 ponytail_status=0

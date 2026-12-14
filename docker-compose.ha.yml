@@ -1,0 +1,254 @@
+# Opt-in high availability over docker-compose.yml: PostgreSQL under Patroni (3 nodes, 3 etcd), Redis under
+# Sentinel (primary, replica, 3 Sentinels) and Kafka on 3 KRaft nodes. The default topology, CI and the measured
+# runs use docker-compose.yml alone.
+#
+#   export COMPOSE_FILE=docker-compose.yml:docker-compose.ha.yml COMPOSE_PATH_SEPARATOR=:
+#   docker compose up -d --build --wait --scale sales=2
+#   bash deploy/smoke.sh; bash loadtest/faults.sh kill-pg-primary
+#
+# (or pass -f docker-compose.yml -f docker-compose.ha.yml to each command; COMPOSE_FILE lets deploy/smoke.sh and
+# loadtest/faults.sh see the whole topology.) Each base service stays node 1 under its own name, so the base file's
+# depends_on still holds: postgres is Patroni node pg1, redis the first Redis primary, kafka KRaft node 1.
+# Which node leads changes with every failover: scripts find the PostgreSQL primary with deploy/pg-primary.sh.
+# The gateway stays a single instance. Patroni's REST API (8008) and the Sentinels are not published.
+
+x-patroni: &patroni
+  build: deploy/patroni
+  image: ticket-patroni:4.1.5
+  command: ["/etc/patroni/patroni.yml"]
+  volumes:
+    - ./deploy/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+  healthcheck:
+    # ready once the bootstrap created the database and the service schemas (deploy/patroni/post_bootstrap.sh)
+    test: ["CMD-SHELL", "psql -U postgres -d ticket -tAc \"SELECT 1 FROM pg_namespace WHERE nspname = 'catalogue'\" | grep -q 1"]
+    interval: 3s
+    timeout: 3s
+    retries: 40
+  depends_on:
+    etcd1:
+      condition: service_healthy
+    etcd2:
+      condition: service_healthy
+    etcd3:
+      condition: service_healthy
+
+x-patroni-env: &patroni-env
+  PATRONI_SUPERUSER_USERNAME: postgres
+  PATRONI_SUPERUSER_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+  PATRONI_REPLICATION_USERNAME: replicator
+  PATRONI_REPLICATION_PASSWORD: ${PATRONI_REPLICATION_PASSWORD:-replicator}
+  # read by deploy/postgres/init.sql at bootstrap
+  SALES_DB_PASSWORD: ${SALES_DB_PASSWORD:-sales}
+  IDENTITY_DB_PASSWORD: ${IDENTITY_DB_PASSWORD:-identity}
+  CATALOGUE_DB_PASSWORD: ${CATALOGUE_DB_PASSWORD:-catalogue}
+
+x-etcd: &etcd
+  image: quay.io/coreos/etcd:v3.6.17
+  healthcheck:
+    test: ["CMD", "etcdctl", "endpoint", "health"]
+    interval: 3s
+    timeout: 3s
+    retries: 20
+
+x-etcd-env: &etcd-env
+  ETCD_DATA_DIR: /var/lib/etcd
+  ETCD_LISTEN_CLIENT_URLS: http://0.0.0.0:2379
+  ETCD_LISTEN_PEER_URLS: http://0.0.0.0:2380
+  ETCD_INITIAL_CLUSTER: etcd1=http://etcd1:2380,etcd2=http://etcd2:2380,etcd3=http://etcd3:2380
+  ETCD_INITIAL_CLUSTER_STATE: new
+  ETCD_INITIAL_CLUSTER_TOKEN: ticket
+
+# Every node, the controllers' quorum and the replication of the sales outbox topic: a write needs 2 of 3 replicas.
+x-kafka-env: &kafka-env
+  KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093,2@kafka2:9093,3@kafka3:9093
+  KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 3
+  KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 3
+  KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 2
+  KAFKA_DEFAULT_REPLICATION_FACTOR: 3
+  KAFKA_MIN_INSYNC_REPLICAS: 2
+
+x-sentinel: &sentinel
+  image: redis:7-alpine
+  # Sentinel rewrites its configuration: start from a copy of the read-only template.
+  command: ["sh", "-c", "cp /etc/redis/sentinel.conf /tmp/sentinel.conf && echo \"sentinel announce-ip $$(hostname)\" >> /tmp/sentinel.conf && exec redis-server /tmp/sentinel.conf --sentinel"]
+  volumes:
+    - ./deploy/redis/sentinel.conf:/etc/redis/sentinel.conf:ro
+  healthcheck:
+    test: ["CMD", "redis-cli", "-p", "26379", "ping"]
+    interval: 3s
+    timeout: 3s
+    retries: 20
+  depends_on:
+    redis:
+      condition: service_healthy
+    redis-replica:
+      condition: service_healthy
+
+# Every client of PostgreSQL connects to whichever node is primary (pgjdbc multi-host), without a proxy.
+x-datasource-url: &datasource-url jdbc:postgresql://pg1:5432,pg2:5432,pg3:5432/ticket?targetServerType=primary&hostRecheckSeconds=2
+x-kafka-bootstrap: &kafka-bootstrap kafka:9092,kafka2:9092,kafka3:9092
+
+x-ha-depends-on: &ha-depends-on
+  kafka2:
+    condition: service_healthy
+  kafka3:
+    condition: service_healthy
+
+services:
+  sales:
+    environment:
+      SPRING_DATASOURCE_URL: *datasource-url
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: *kafka-bootstrap
+    depends_on: *ha-depends-on
+
+  identity:
+    environment:
+      SPRING_DATASOURCE_URL: *datasource-url
+      SPRING_DATA_REDIS_SENTINEL_MASTER: ticket
+      SPRING_DATA_REDIS_SENTINEL_NODES: sentinel1:26379,sentinel2:26379,sentinel3:26379
+    depends_on:
+      sentinel1:
+        condition: service_healthy
+
+  waiting-room:
+    environment:
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: *kafka-bootstrap
+      SPRING_DATA_REDIS_SENTINEL_MASTER: ticket
+      SPRING_DATA_REDIS_SENTINEL_NODES: sentinel1:26379,sentinel2:26379,sentinel3:26379
+      WAITING_ROOM_KAFKA_REPLICATION_FACTOR: 3
+      WAITING_ROOM_KAFKA_MIN_INSYNC_REPLICAS: 2
+    depends_on:
+      <<: *ha-depends-on
+      sentinel1:
+        condition: service_healthy
+
+  catalogue:
+    environment:
+      SPRING_DATASOURCE_URL: *datasource-url
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: *kafka-bootstrap
+      CATALOGUE_KAFKA_REPLICATION_FACTOR: 3
+      CATALOGUE_KAFKA_MIN_INSYNC_REPLICAS: 2
+    depends_on: *ha-depends-on
+
+  postgres:
+    <<: *patroni
+    environment:
+      <<: *patroni-env
+      PATRONI_NAME: pg1
+      PATRONI_RESTAPI_CONNECT_ADDRESS: pg1:8008
+      PATRONI_POSTGRESQL_CONNECT_ADDRESS: pg1:5432
+    networks:
+      default:
+        aliases: [pg1]
+
+  pg2:
+    <<: *patroni
+    cpuset: ${PG2_CPUS:-3}
+    environment:
+      <<: *patroni-env
+      PATRONI_NAME: pg2
+      PATRONI_RESTAPI_CONNECT_ADDRESS: pg2:8008
+      PATRONI_POSTGRESQL_CONNECT_ADDRESS: pg2:5432
+    volumes:
+      - ./deploy/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+      - pg2-data:/var/lib/postgresql
+
+  pg3:
+    <<: *patroni
+    cpuset: ${PG3_CPUS:-3}
+    environment:
+      <<: *patroni-env
+      PATRONI_NAME: pg3
+      PATRONI_RESTAPI_CONNECT_ADDRESS: pg3:8008
+      PATRONI_POSTGRESQL_CONNECT_ADDRESS: pg3:5432
+    volumes:
+      - ./deploy/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+      - pg3-data:/var/lib/postgresql
+
+  etcd1:
+    <<: *etcd
+    cpuset: ${ETCD1_CPUS:-0}
+    environment:
+      <<: *etcd-env
+      ETCD_NAME: etcd1
+      ETCD_ADVERTISE_CLIENT_URLS: http://etcd1:2379
+      ETCD_INITIAL_ADVERTISE_PEER_URLS: http://etcd1:2380
+
+  etcd2:
+    <<: *etcd
+    cpuset: ${ETCD2_CPUS:-0}
+    environment:
+      <<: *etcd-env
+      ETCD_NAME: etcd2
+      ETCD_ADVERTISE_CLIENT_URLS: http://etcd2:2379
+      ETCD_INITIAL_ADVERTISE_PEER_URLS: http://etcd2:2380
+
+  etcd3:
+    <<: *etcd
+    cpuset: ${ETCD3_CPUS:-0}
+    environment:
+      <<: *etcd-env
+      ETCD_NAME: etcd3
+      ETCD_ADVERTISE_CLIENT_URLS: http://etcd3:2379
+      ETCD_INITIAL_ADVERTISE_PEER_URLS: http://etcd3:2380
+
+  redis:
+    command: ["redis-server", "--replica-announce-ip", "redis"]
+
+  redis-replica:
+    extends:
+      file: docker-compose.yml
+      service: redis
+    cpuset: ${REDIS_REPLICA_CPUS:-0}
+    command: ["redis-server", "--replicaof", "redis", "6379", "--replica-announce-ip", "redis-replica"]
+    depends_on:
+      redis:
+        condition: service_healthy
+
+  sentinel1:
+    <<: *sentinel
+    hostname: sentinel1
+    cpuset: ${SENTINEL1_CPUS:-0}
+
+  sentinel2:
+    <<: *sentinel
+    hostname: sentinel2
+    cpuset: ${SENTINEL2_CPUS:-0}
+
+  sentinel3:
+    <<: *sentinel
+    hostname: sentinel3
+    cpuset: ${SENTINEL3_CPUS:-0}
+
+  kafka:
+    environment: *kafka-env
+
+  kafka2:
+    extends:
+      file: docker-compose.yml
+      service: kafka
+    cpuset: ${KAFKA2_CPUS:-3}
+    environment:
+      <<: *kafka-env
+      KAFKA_NODE_ID: 2
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka2:9092
+    volumes:
+      - kafka2-data:/var/lib/kafka/data
+
+  kafka3:
+    extends:
+      file: docker-compose.yml
+      service: kafka
+    cpuset: ${KAFKA3_CPUS:-3}
+    environment:
+      <<: *kafka-env
+      KAFKA_NODE_ID: 3
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka3:9092
+    volumes:
+      - kafka3-data:/var/lib/kafka/data
+
+volumes:
+  pg2-data:
+  pg3-data:
+  kafka2-data:
+  kafka3-data:
