@@ -1,0 +1,23 @@
+{
+  "fault": "kill-kafka-broker",
+  "fault_seconds": 28.081,
+  "requests_in_fault": 1121,
+  "failed_in_fault": 0,
+  "failed_share_in_fault": 0.0,
+  "failure_ms_p95": null,
+  "failure_ms_max": null,
+  "statuses_in_fault": {
+    "200": 561,
+    "201": 560
+  },
+  "p95_ms_before": 137.21362,
+  "recovery_from": "start",
+  "recovery_s": 1,
+  "targets": {
+    "failed_share_in_fault": 0.01
+  },
+  "checks": {
+    "failed share within target": true
+  },
+  "verdict": "met"
+}
