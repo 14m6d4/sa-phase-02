@@ -1,5 +1,7 @@
 # Phase 1 findings
 
+All 29 findings were later confirmed in [`phase-1-verification.md`](phase-1-verification.md); the Status column is kept as recorded before phase 2.
+
 Defects and weak spots in the phase 1 system (tag `phase-01-baseline`), recorded before phase 2 work starts so the phase 2 report can show the impact of each improvement against a concrete "before".
 
 Every finding was checked against the code, migrations and config at `phase-01-baseline`, not against the phase 1 README. **Status** says how far each one is established:

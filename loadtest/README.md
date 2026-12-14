@@ -308,7 +308,8 @@ provider charge is voided or its Order is Paid, and every Paid Order was capture
 The script starts the stack with `races.yml`: sales' grace of 1 s is shorter than the provider's 1.2 s
 latency, so a pay started just before `expires_at` completes on either side of `expires_at + grace`. That
 breaks #23's rule of a grace well above the payment timeout on purpose, to exercise the conditional updates
-at the boundary; no measured run uses it, and the script puts the plain configuration back when it exits. A whole run takes about 30 minutes.
+at the boundary; no measured run uses it, and the script puts the plain configuration back when it exits. A whole run takes about 27 minutes (the homelab run
+`results/2026-12-06-phase2-races-run1`, start to finish).
 
 ```sh
 docker compose build
@@ -324,7 +325,7 @@ On the homelab, `homelab.py script races` runs it on `sut` (Homelab run, above).
 stack, since it drives the stack with `docker compose` (the `races.yml` overlay, killing sales for I9, psql, the
 stub's `GET /charges`) and runs k6 there too: races measure correctness, so k6 sharing `sut` does not skew them, but
 keep them out of the timed runs. On exit it brings the plain stack back up; run the races last, or before a fresh
-`up` for measured runs. The 13 races take about 25 minutes. With `COMPOSE_FILE` set, `races.yml` goes over the files
+`up` for measured runs. With `COMPOSE_FILE` set, `races.yml` goes over the files
 it names instead of `docker-compose.yml`.
 
 ## Fault injection (#41)
@@ -398,8 +399,7 @@ k6 run -e API=v2 -e RATE=20 -e DURATION=10s -e RESULTS_DIR=/loadtest/results/log
 Inside the container the paths are under `/loadtest`: pass `TOKENS_FILE=/loadtest/results/...` and
 `RESULTS_DIR=/loadtest/results/...`. For a baseline stack, add `-p loadtest -f ../baseline/docker-compose.yml`
 to the `docker compose ps`. On Git Bash for Windows, prefix `MSYS_NO_PATHCONV=1` and mount
-`"$(pwd -W)/loadtest"`. On phase 2, `book.js`, `browse.js`, `contention.js` and `hot-sale.js` need
-`GET /events` (#36) and pay (#28) first.
+`"$(pwd -W)/loadtest"`.
 
 ## Reading the results
 
