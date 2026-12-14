@@ -123,6 +123,24 @@ has one instance and no fault runs.
 
 Data: `results/2026-12-06-phase2-fault-*` (`crash-postgres-durable-run1` is void).
 
+#### Infrastructure high availability (ADR 0007)
+
+Not a target of #10 and not part of the verdicts above: the default topology has one PostgreSQL, Redis and Kafka.
+The opt-in overlay `docker-compose.ha.yml` replicates them (Patroni with a synchronous standby, Redis Sentinel,
+3 KRaft nodes). Measured with `faults.sh` on Docker Compose on a developer machine, `book` at 20 it/s with two
+sales instances; the goals were set with the overlay.
+
+| Fault | Goal | Measured | Note |
+| --- | --- | --- | --- |
+| Kill the PostgreSQL primary | writes back within 30 s; invariants hold; no Paid Order lost | 38 s; 12 of 12 invariants with 0 violations; 0 Paid Orders lost | Patroni promotion about 21 s (its 20 s `ttl` is the floor), then about 13 s for sales to reconnect |
+| Kill a Kafka node (the active controller) | <= 1% failed | 0 of 1,121 failed | |
+| Kill the Redis primary | login back within 15 s | Sentinel promoted after 8.9 s, login back after 9 s | `book`: 0 of 862 failed |
+
+With a synchronous standby promoted, no acknowledged write was lost. The time after the promotion is on the client
+side (inferred from the sales logs): Hikari's backoff between failed connection attempts and the database breaker's
+wait. Next step: tune the sales pool and breaker for the overlay, to bring writes back near Patroni's 21 s. Data:
+`results/2026-12-15-ha-compose-*` (the `run2`s count; ADR 0007 has both runs).
+
 ### Security (ADR 0006)
 
 | Target | Baseline | Phase 2 | Verdict |
