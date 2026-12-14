@@ -143,7 +143,7 @@ case "$fault" in
 		primary=
 		until [ -n "$primary" ] || [ "$(waited | cut -d. -f1)" -ge 60 ]; do primary=$(pg_primary) || sleep 0.5; done
 		echo "primary $victim -> ${primary:-none} after $(waited) s" | tee "$out/failover.txt"
-		sleep "$(awk "BEGIN { d = $start + $FAULT - $(now); print d > 0 ? d : 0 }")" ;;
+		sleep "$(awk "BEGIN { d = $start + $FAULT - $(now); print (d > 0 ? d : 0) }")" ;;
 	kill-kafka-broker)
 		# through sh, so Git Bash on Windows does not rewrite the absolute path
 		leader=$(docker compose exec -T kafka sh -c 'exec /opt/kafka/bin/kafka-metadata-quorum.sh --bootstrap-server kafka:9092,kafka2:9092,kafka3:9092 describe --status' \
@@ -168,7 +168,7 @@ case "$fault" in
 		docker compose kill -s KILL "$victim" >/dev/null
 		until [ "$(master)" != "$victim" ] || [ "$(waited | cut -d. -f1)" -ge 60 ]; do sleep 0.5; done
 		echo "redis primary $victim -> $(master) after $(waited) s" | tee "$out/failover.txt"
-		sleep "$(awk "BEGIN { d = $start + $FAULT - $(now); print d > 0 ? d : 0 }")"
+		sleep "$(awk "BEGIN { d = $start + $FAULT - $(now); print (d > 0 ? d : 0) }")"
 		docker compose start "$victim" >/dev/null ;;
 esac
 end=$(now)
