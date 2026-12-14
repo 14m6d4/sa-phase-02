@@ -112,7 +112,7 @@ src/main/java/com/example/ticket/
 
 ## 5. Database 
 ### Database ERD
-![Database ERD](docs/erd.svg)
+![Database ERD](erd.svg)
 
 ### Ghi chú về các bảng chính
 - `users`: tài khoản người dùng, có hai role là `CUSTOMER` và `ADMIN`.

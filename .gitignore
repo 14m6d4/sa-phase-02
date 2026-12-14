@@ -39,3 +39,10 @@ __pycache__/
 ### JVM crash logs ###
 hs_err_pid*.log
 replay_pid*.log
+
+### Agent tooling and personal notes ###
+AGENTS.md
+CLAUDE.md
+docs/agents/
+.claude/
+vandap.md

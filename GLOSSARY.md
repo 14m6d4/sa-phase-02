@@ -55,7 +55,7 @@ The short time after a Hold lapses during which a Payment already under way can 
 A charge whose Order is past its Grace and not Paid. It is voided in the background.
 
 **Ticket**:
-The proof that a Customer owns one sold Seat of an Event, issued when its Order is Paid. A Seat has at most one valid Ticket; a Ticket becomes Cancelled only with its Event.
+The proof that a Customer owns one sold Seat of an Event, issued when its Order is Paid. A Seat has at most one valid Ticket. A Ticket stays valid once issued, even when its Event is cancelled.
 _Avoid_: Order item
 
 **Seat Cap**:

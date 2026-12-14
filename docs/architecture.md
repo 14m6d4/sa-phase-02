@@ -55,7 +55,7 @@ ticket.sales.events.v1 (6 partitions, infinite retention)`"]
 
   Gateway -->|"/api/v1/auth -> :8080"| Identity
   Gateway -->|"POST / GET waiting-room -> :8080"| WaitingRoom
-  Gateway -->|"/api/v1/orders, /api/v1/admin -> :8080"| Sales
+  Gateway -->|"/api/v1/orders, /api/v1/tickets, /api/v1/admin -> :8080"| Sales
   Gateway -->|"GET /api/v1/events -> :8080 (micro-cache)"| Catalogue
 
   Identity -->|"JDBC schema identity"| Postgres
@@ -92,8 +92,7 @@ ticket.sales.events.v1 (6 partitions, infinite retention)`"]
 | `waiting-room` | `Dockerfile` (`SERVICE=waiting-room`, `USER app`) | `WAITING_ROOM_CPUS:-0` | `${PRIVATE_IP:-127.0.0.1}:${WAITING_ROOM_MANAGEMENT_PORTS:-9130-9139}:8081`; API `:8080` | `redis` Lua structures; `waiting-room-keys` (`/var/lib/waiting-room/keys`) | Reads `EventSnapshot` from Kafka; paces Gated Event Admissions in Redis (`WAITING_ROOM_ADMISSIONS_PER_SECOND:-50` admissions/s); signs 2-min `admissionToken`; fails closed `503` without Redis; OTLP HTTP traces `:4318` |
 | `payment-stub` | `Dockerfile` (`SERVICE=payment-stub`, `USER app`) | `PAYMENT_STUB_CPUS:-0` | `${PRIVATE_IP:-127.0.0.1}:${PAYMENT_STUB_MANAGEMENT_PORT:-9140}:8081`; API `:8080` | In-memory concurrent charge map | Simulated payment provider with configurable `STUB_LATENCY` (`100ms`) and `STUB_FAILURE_RATE` (`0`); Prometheus `:8081` metrics (no OTLP trace exporter) |
 | `postgres` | `postgres:18` | `POSTGRES_CPUS:-3` | `${PRIVATE_IP:-127.0.0.1}:${POSTGRES_PORT:-5432}:5432` | Volume `postgres-data` (`/var/lib/postgresql`) | Single DB `ticket` (`shared_preload_libraries=pg_stat_statements`), separate roles `sales`, `identity`, `catalogue` |
-| `kafka` | `apache/kafka:4.2.2` | `KAFKA_CPUS:-3` | Internal `:9092` (PLAINTEXT), `:9093` (CONTROLLER) | Volume `kafka-data` (`/var/lib/kafka/data`) | Single-node KRaft broker (`KAFKA_AUTO_CREATE_TOPICS_ENABLE="false"`, `KAFKA_MESSAGE_MAX_BYTES=16777216`), topic `ticket.sales.events.v1` (`6` partitions, RF `1`, `retention.ms=-1`, `retention.bytes=-1`) |
-| `kafka-init` | `apache/kafka:4.2.2` | `KAFKA_INIT_CPUS:-3` | Internal (no listening port) | None | Provisions `ticket.sales.events.v1` on startup (removed in `#74` once consumers provision on startup) |
+| `kafka` | `apache/kafka:4.2.2` | `KAFKA_CPUS:-3` | Internal `:9092` (PLAINTEXT), `:9093` (CONTROLLER) | Volume `kafka-data` (`/var/lib/kafka/data`) | Single-node KRaft broker (`KAFKA_AUTO_CREATE_TOPICS_ENABLE="false"`, `KAFKA_MESSAGE_MAX_BYTES=16777216`), topic `ticket.sales.events.v1` (`6` partitions, RF `1`, `retention.ms=-1`, `retention.bytes=-1`), created on startup by `SalesTopicProvisioner` (`events` library) in catalogue and waiting-room; there is no `kafka-init` container |
 | `redis` | `redis:7-alpine` | `REDIS_CPUS:-0` | Internal `:6379` | Ephemeral RAM | Login failure rate-limit windows (`identity`) and Waiting Room lines / token-bucket pace (`waiting-room`) |
 
 ## 2. Hot-sale sequence flow (Waiting Room to `sales` Seat arbiter and payment compensation)

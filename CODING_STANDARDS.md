@@ -1,7 +1,5 @@
 # Coding standards
 
-Read during review; `CLAUDE.md` holds what every agent needs while writing.
-
 ## Claims about measurements
 
 A sentence in `README.md`, `docs/` or an ADR that states or compares a measured number is a claim.
