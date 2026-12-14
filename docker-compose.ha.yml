@@ -77,7 +77,7 @@ x-sentinel: &sentinel
   image: redis:7-alpine
   dns_opt: *fast-dns
   # Sentinel rewrites its configuration: start from a copy of the read-only template.
-  command: ["sh", "-c", "cp /etc/redis/sentinel.conf /tmp/sentinel.conf && echo \"sentinel announce-ip $$(hostname)\" >> /tmp/sentinel.conf && exec redis-server /tmp/sentinel.conf --sentinel"]
+  command: ["sh", "-c", "cp /etc/redis/sentinel.conf /tmp/sentinel.conf && exec redis-server /tmp/sentinel.conf --sentinel"]
   volumes:
     - ./deploy/redis/sentinel.conf:/etc/redis/sentinel.conf:ro
   healthcheck:
@@ -203,15 +203,23 @@ services:
       ETCD_ADVERTISE_CLIENT_URLS: http://etcd3:2379
       ETCD_INITIAL_ADVERTISE_PEER_URLS: http://etcd3:2380
 
+  # Fixed addresses: Sentinel resolves a hostname inside its event loop, so the name of a dead Redis (gone from
+  # Docker's DNS) blocks it, puts it in TILT mode and no failover happens.
   redis:
-    command: ["redis-server", "--replica-announce-ip", "redis"]
+    command: ["redis-server", "--replica-announce-ip", "10.89.5.10"]
+    networks:
+      default:
+        ipv4_address: 10.89.5.10
 
   redis-replica:
     extends:
       file: docker-compose.yml
       service: redis
     cpuset: ${REDIS_REPLICA_CPUS:-0}
-    command: ["redis-server", "--replicaof", "redis", "6379", "--replica-announce-ip", "redis-replica"]
+    command: ["redis-server", "--replicaof", "10.89.5.10", "6379", "--replica-announce-ip", "10.89.5.11"]
+    networks:
+      default:
+        ipv4_address: 10.89.5.11
     depends_on:
       redis:
         condition: service_healthy
@@ -263,6 +271,12 @@ services:
     healthcheck: *kafka-health
     volumes:
       - kafka3-data:/var/lib/kafka/data
+
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: 10.89.5.0/24
 
 volumes:
   pg2-data:

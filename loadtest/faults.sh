@@ -155,7 +155,10 @@ case "$fault" in
 		docker compose start "$victim" >/dev/null ;;
 	kill-redis-primary)
 		master() { docker compose exec -T sentinel1 redis-cli -p 26379 SENTINEL get-master-addr-by-name ticket | head -1; }
-		victim=$(master)
+		primary=$(master)
+		for victim in redis redis-replica; do
+			[ "$(docker compose exec -T "$victim" redis-cli role </dev/null | head -1)" = master ] && break
+		done
 		# login (BCrypt, then the rate-limit counters in Redis) twice a second, as k6 CSV rows for the report
 		echo metric_name,timestamp,metric_value,status,extra_tags >"$out/probe.csv"
 		(while :; do
@@ -166,8 +169,8 @@ case "$fault" in
 		done) &
 		probe=$!
 		docker compose kill -s KILL "$victim" >/dev/null
-		until [ "$(master)" != "$victim" ] || [ "$(waited | cut -d. -f1)" -ge 60 ]; do sleep 0.5; done
-		echo "redis primary $victim -> $(master) after $(waited) s" | tee "$out/failover.txt"
+		until [ "$(master)" != "$primary" ] || [ "$(waited | cut -d. -f1)" -ge 60 ]; do sleep 0.5; done
+		echo "redis primary $victim ($primary) -> $(master) after $(waited) s" | tee "$out/failover.txt"
 		sleep "$(awk "BEGIN { d = $start + $FAULT - $(now); print (d > 0 ? d : 0) }")"
 		docker compose start "$victim" >/dev/null ;;
 esac
