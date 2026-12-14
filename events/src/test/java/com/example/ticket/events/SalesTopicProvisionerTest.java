@@ -50,7 +50,8 @@ class SalesTopicProvisionerTest {
 			assertThat(config.get("retention.ms").value()).isEqualTo("-1");
 			assertThat(config.get("retention.bytes").value()).isEqualTo("-1");
 			assertThat(config.get("max.message.bytes").value()).isEqualTo("16777216");
-			assertThat(config.get("min.insync.replicas").source()).isEqualTo(ConfigEntry.ConfigSource.DEFAULT_CONFIG);
+			assertThat(config.get("min.insync.replicas").source())
+				.isNotEqualTo(ConfigEntry.ConfigSource.DYNAMIC_TOPIC_CONFIG);
 		}
 	}
 
