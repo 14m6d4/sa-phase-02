@@ -1,0 +1,24 @@
+{
+  "fault": "kill-redis-primary",
+  "fault_seconds": 82.399,
+  "requests_in_fault": 2350,
+  "failed_in_fault": 0,
+  "failed_share_in_fault": 0.0,
+  "failure_ms_p95": null,
+  "failure_ms_max": null,
+  "statuses_in_fault": {
+    "200": 1176,
+    "201": 1174
+  },
+  "p95_ms_before": 128.513103,
+  "recovery_from": "start",
+  "recovery_s": 0,
+  "targets": {
+    "login_back_s": 15
+  },
+  "login_back_s": null,
+  "checks": {
+    "login back within target": false
+  },
+  "verdict": "missed"
+}

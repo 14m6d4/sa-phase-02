@@ -1,0 +1,37 @@
+
+
+  █ THRESHOLDS 
+
+    http_req_duration{phase:load}
+    ✓ 'max>=0' max=357.99ms
+
+    http_req_failed{phase:load}
+    ✓ 'rate>=0' rate=0.00%
+
+    http_reqs{phase:load}
+    ✓ 'count>=0' count=3202
+
+
+  █ TOTAL RESULTS 
+
+    HTTP
+    http_req_duration..............: avg=112.65ms min=5.97ms   med=113.48ms max=1.42s    p(90)=150.26ms p(95)=531.79ms p(99)=900.18ms
+      { expected_response:true }...: avg=112.65ms min=5.97ms   med=113.48ms max=1.42s    p(90)=150.26ms p(95)=531.79ms p(99)=900.18ms
+      { phase:load }...............: avg=67.55ms  min=5.97ms   med=111.41ms max=357.99ms p(90)=124.68ms p(95)=130.98ms p(99)=169.7ms 
+    http_req_failed................: 0.00%  0 out of 3502
+      { phase:load }...............: 0.00%  0 out of 3202
+    http_reqs......................: 3502   31.729603/s
+      { phase:load }...............: 3202   29.011476/s
+
+    EXECUTION
+    iteration_duration.............: avg=135.69ms min=117.68ms med=129.14ms max=510.47ms p(90)=148.19ms p(95)=164.23ms p(99)=283.83ms
+    iterations.....................: 1601   14.505738/s
+    vus............................: 2      min=0         max=7 
+    vus_max........................: 40     min=40        max=40
+
+    NETWORK
+    data_received..................: 2.6 MB 23 kB/s
+    data_sent......................: 2.6 MB 24 kB/s
+
+
+

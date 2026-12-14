@@ -1,0 +1,3 @@
+{"fault": "kill-redis-primary", "rate": 20, "warmup_s": 20, "fault_s": 20, "cooldown_s": 40,
+ "event_id": 35, "event_name": "Loadtest Fault kill-redis-primary 20261214T183340Z", "sales_instances": 2,
+ "compose_file": "docker-compose.yml:docker-compose.ha.yml", "commit": "4f83531f6672b866b7241d3b80e289364d5a1222", "started_at": "2026-12-14T18:33:46Z"}
