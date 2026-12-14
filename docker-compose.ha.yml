@@ -10,7 +10,8 @@
 # loadtest/faults.sh see the whole topology.) Each base service stays node 1 under its own name, so the base file's
 # depends_on still holds: postgres is Patroni node pg1, redis the first Redis primary, kafka KRaft node 1.
 # Which node leads changes with every failover: scripts find the PostgreSQL primary with deploy/pg-primary.sh.
-# The gateway stays a single instance. Patroni's REST API (8008) and the Sentinels are not published.
+# The replicas and brokers 2 and 3 spread over CPUs 1-3 by default: started on one CPU, the brokers' JVM health
+# checks outlast their timeout. The gateway stays a single instance. Patroni's REST API (8008) and the Sentinels are not published.
 
 x-patroni: &patroni
   build: deploy/patroni
@@ -143,7 +144,7 @@ services:
 
   pg2:
     <<: *patroni
-    cpuset: ${PG2_CPUS:-3}
+    cpuset: ${PG2_CPUS:-2}
     environment:
       <<: *patroni-env
       PATRONI_NAME: pg2
@@ -155,7 +156,7 @@ services:
 
   pg3:
     <<: *patroni
-    cpuset: ${PG3_CPUS:-3}
+    cpuset: ${PG3_CPUS:-1}
     environment:
       <<: *patroni-env
       PATRONI_NAME: pg3
@@ -222,16 +223,21 @@ services:
 
   kafka:
     environment: *kafka-env
+    healthcheck: &kafka-health
+      # the health check starts a JVM, which needs more than 5 s on a CPU shared with a Patroni node
+      interval: 10s
+      timeout: 15s
 
   kafka2:
     extends:
       file: docker-compose.yml
       service: kafka
-    cpuset: ${KAFKA2_CPUS:-3}
+    cpuset: ${KAFKA2_CPUS:-2}
     environment:
       <<: *kafka-env
       KAFKA_NODE_ID: 2
       KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka2:9092
+    healthcheck: *kafka-health
     volumes:
       - kafka2-data:/var/lib/kafka/data
 
@@ -239,11 +245,12 @@ services:
     extends:
       file: docker-compose.yml
       service: kafka
-    cpuset: ${KAFKA3_CPUS:-3}
+    cpuset: ${KAFKA3_CPUS:-1}
     environment:
       <<: *kafka-env
       KAFKA_NODE_ID: 3
       KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka3:9092
+    healthcheck: *kafka-health
     volumes:
       - kafka3-data:/var/lib/kafka/data
 
