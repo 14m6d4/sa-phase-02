@@ -48,12 +48,12 @@ bot accounts that got a place bought 2 Seats each, and one gave up.
 - **The 77% run is the representative one.** The early line holds the 200 bot accounts and about 54 early
   people, in random order, so about 79% of the first places are bots. Seats run out after about 110
   Admissions, bots take 2 Seats and people 1.5, so bots get about 80% of the Seats.
-- **The 26% run had the same harness.** It saturated the runner much harder (14,665 Orders refused with
-  503), so many bots and people gave up after failed pays and the sale never sold out. Its invariant check
-  ran inside the payment voider's 2-minute lease; `invariants-v2.sql` now allows for the lease.
-- **An earlier run was discarded.** It gave 5%, but every bot ordered "the first free Seats", so all of
-  them collided on two Seats, and the gateway reset connections: `events {}` left nginx at 512
-  `worker_connections`. Both are fixed (bots spread their picks; the gateway has 4096 connections).
+- **The 26% run had the same harness, but never sold out.** It saturated the runner much harder (14,665 Orders
+  refused with 503), so many bots and people gave up after failed pays. Its invariant check ran inside the
+  payment voider's 2-minute lease; `invariants-v2.sql` now allows for the lease.
+- **An earlier run was discarded.** It gave 5%, for two reasons, both fixed since:
+  - Every bot ordered "the first free Seats", so all of them collided on two Seats. Bots now spread their picks.
+  - The gateway reset connections, because `events {}` left nginx at 512 `worker_connections`. It now has 4096.
 - **No Seat Cap overrun in any run.**
 
 ## Why bots get more than their share of clients
@@ -81,11 +81,14 @@ orders first among Customers admitted together.
 trigger condition is met. The CI number is indicative: the sale overloads the 2-CPU runner, so sales and
 payment-stub shed load with 503 for part of it.
 
-**Expected with A, then measured at 19.6% (#104).** Each bot client keeps one place, so the line holds 50 bot accounts and
-about 135 early people. Every early place is served before the Seats run out (50 × 2 + 135 × 1.5 ≈ 300 of 500
-Seats), so bots get about 100 of 500 Seats: **about 20%**, still above 15%. A removes multi-accounting behind one
-address; what remains is that every bot joins early and buys the full Seat Cap. Only B, which picks who may join
-by lottery, brings bots near their 10% share of clients.
+**Expected with A: about 20% of the Seats, still above 15%. Measured: 19.6% (#104).**
+
+1. Each bot client keeps one place, so the line holds 50 bot accounts and about 135 early people.
+2. Every early place is served before the Seats run out: 50 × 2 + 135 × 1.5 ≈ 300 of 500 Seats.
+3. So bots get about 100 of 500 Seats.
+
+A removes multi-accounting behind one address. What remains is that every bot joins early and buys the full Seat
+Cap. Only B, which picks who may join by lottery, brings bots near their 10% share of clients.
 
 | Option | Stops | Costs |
 | --- | --- | --- |
@@ -93,11 +96,12 @@ by lottery, brings bots near their 10% share of clients.
 | B. Pre-registration: Customers register interest before the sale, a lottery picks who may join, accounts verified (e.g. phone) | Multi-accounting at its source; a bot needs a verified identity per account | A new flow, a registration window, verification; the largest change and the largest delay for people |
 | C. Stricter gateway join limit (e.g. 1 r/min per IP) | Slows bot IPs further | Hurts NATed people as much as bots; bots spread joins over the window anyway |
 
-**Recommendation: A first, then B only if still above the target.** A is the cheapest way to remove the
-mechanism the measurement shows (many accounts behind one IP), and it stays inside the Waiting Room
-design of #18. Re-measure with `bots.sh` on the homelab. If bots still exceed 15%, for instance once
-bots spread accounts over many IPs, adopt pre-registration (B) as #18 foresees. C is not recommended:
-it trades people's access for little bot resistance.
+**Recommendation: A first, then B only if still above the target.**
+
+- **A** is the cheapest way to remove the mechanism the measurement shows (many accounts behind one IP), and it
+  stays inside the Waiting Room design of #18. Re-measure with `bots.sh` on the homelab.
+- **B** follows, as #18 foresees, if bots still exceed 15%, for instance once bots spread accounts over many IPs.
+- **C** is not recommended: it trades people's access for little bot resistance.
 
 **Re-measured with A (#104):** bots got 19.6%, still above 15%, so the condition for B is met. B is out of phase
 2's time (#18).
