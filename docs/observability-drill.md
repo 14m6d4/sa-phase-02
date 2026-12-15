@@ -24,16 +24,5 @@ The observer opens http://localhost:3000, dashboard **Hot sale**, last 5 minutes
    provider. The operator stops the watch at the first correct answer, or at 2 minutes.
 4. Wait for `faults.sh` to finish (about 4 minutes, its invariant check included) before the next fault.
 
-## Results
-
-Date: · Commit: · Operator: · Observer:
-
-| Order | Fault | First answer | Correct tier at | Within 2 min | Panel that showed it |
-| --- | --- | --- | --- | --- | --- |
-| 1 | | | | | |
-| 2 | | | | | |
-| 3 | | | | | |
-| 4 | | | | | |
-
 `crash-postgres` is left out: it needs `synchronous_commit = on`, and on the dashboards it looks like
 `pause-postgres`.

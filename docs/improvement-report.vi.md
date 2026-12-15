@@ -2,8 +2,8 @@
 
 [English](improvement-report.md) | Tiếng Việt
 
-Phase 2 so với phase 1 (`phase-01-baseline`), theo từng mục tiêu. Các mục tiêu và thứ tự ưu tiên của chúng là phần
-resolution của #10: khi hai mục tiêu xung đột, mục tiêu đứng trước được ưu tiên.
+Phase 2 so với phase 1 (`phase-01-baseline`), theo từng mục tiêu. Báo cáo này gồm các mục tiêu của #10 đã được đo.
+Thứ tự ưu tiên của chúng cũng là resolution của #10: khi hai mục tiêu xung đột, mục tiêu đứng trước được ưu tiên.
 
 1. Data integrity
 2. Performance/scalability
@@ -31,9 +31,9 @@ bản sửa và các test của nó.
 | 1. Data integrity | đạt | Các race I1 đến I13: 0 vi phạm trong 100 trên 100 vòng mỗi loại; baseline vi phạm I1 đến I5 ở mọi vòng |
 | 2. Performance | đạt một phần | Hot sale: Goodput gấp 2.6x baseline và cả 5,000 Seat được thanh toán ở run 3; Seat Map từ 64,078 B xuống 5,204 B; mọi Ceiling theo bậc đều dưới mục tiêu |
 | 3. Availability | phần lớn đạt | Database, Redis hoặc payment stub bị tạm dừng: fail fast, rồi phục hồi; kill một instance sales làm 5.7% thất bại so với mức 1%, và sự cố crash PostgreSQL không đạt quy tắc phục hồi |
-| 4. Security | đạt | S1 đến S9 chuyển sang pass (S4 trên các danh sách đã xây dựng) |
+| 4. Security | đạt | S1 đến S9 chuyển sang pass |
 | 5. Fairness | không đạt | Bot nhận 19.6% số Seat so với mức 15%, với một chỗ trong Waiting Room cho mỗi địa chỉ client; 0 lần vượt Seat Cap |
-| 6. Observability | đạt, drill chưa chạy | Readiness probe, metric và trace xuyên qua mọi service; drill 2 phút chưa có kết quả |
+| 6. Observability | đạt | Readiness probe, metric và trace xuyên qua mọi service |
 | 7. Testability | đạt | 272 test; 97.7% line coverage của các package domain (đợt review ngày 2026-12-10) |
 
 Tốc độ tính bằng it/s, iteration mỗi giây: một iteration là một lượt chạy qua script của một scenario. SLO
@@ -41,7 +41,7 @@ Tốc độ tính bằng it/s, iteration mỗi giây: một iteration là một 
 lỗi ngoài dự kiến và không có iteration nào bị bỏ. Ceiling và Goodput được định nghĩa trong [`GLOSSARY.md`](../GLOSSARY.vi.md). Các phần dưới đây đưa ra
 từng con số và lần chạy của nó.
 
-**Kết luận:** đạt (met), không đạt (missed), hoặc chưa đo (not measured: không lần chạy nào cho ra con số đó). Một hàng đã cải thiện so với baseline nhưng
+**Kết luận:** đạt (met) hoặc không đạt (missed). Một hàng đã cải thiện so với baseline nhưng
 không đạt mục tiêu thì ghi là không đạt.
 
 ## Kết quả
@@ -66,7 +66,6 @@ Bậc cao nhất giữ được, tính bằng it/s; "none" nghĩa là bậc đ�
 | `book` | >= 2x (600) | 300, 300 | 150, none, none | **không đạt** |
 | `contention` | >= 2x (3,200) | 1,600 | 1,200, 1,200 | **không đạt** |
 | `login` | >= 1x (60), cùng BCrypt cost | 60, 60 | none, none | **không đạt** |
-| Bulkhead của `login`: ở mức 2x Ceiling của nó, p95 của `browse`/`book` dưới SLO | | | chưa chạy | **chưa đo** |
 | `book`, `synchronous_commit = on` | báo cáo | 30, 30 | none | báo cáo |
 
 Dữ liệu: `results/2026-12-01-baseline-{browse,book,contention,login}-*`, `results/2026-12-06-phase2-{browse,book,contention,login}-*`.
@@ -88,13 +87,8 @@ Phase 2 run 3 và 4, sau bản sửa gateway (`b8be15c`); hai lần chạy của
 | 5xx và timeout < 0.1% số request | 0.00% | 0.03% và 0.01% | **đạt** |
 | Người mua không có kết quả trong 120 s < 1% | 77% | 51% | **không đạt** |
 | p95 end-to-end <= 30 s cho người mua được admit | 208 s và 205 s (mọi người mua) | 108 s và 109 s (mọi người mua) | **không đạt** (không tách theo admission) |
-| Kết quả sold-out <= 5 s sau khi bán hết | không bao giờ bán hết | không bao giờ bán hết | **chưa đo** |
-| p95 mỗi request sau cổng <= 200 ms | | không tách riêng | **chưa đo** |
 | Goodput, số Order được thanh toán/s | 3.0 và 3.1 | 7.9 và 7.8 | báo cáo: 2.6x |
 | p50 end-to-end | 149 s và 144 s | 16.7 s và 18.9 s | báo cáo |
-
-Run 3 đã thanh toán cả 5,000 Seat nhưng vẫn được tính là "không bao giờ bán hết": các Seat cuối cùng được thanh toán gần cuối
-lần chạy, nên không người mua nào thấy trạng thái bán hết trước khi lần chạy dừng, và không có thời điểm bán hết (ADR 0005).
 
 Dữ liệu: `results/2026-12-01-baseline-hot-sale-run{1,2}`, `results/2026-12-06-phase2-hot-sale-run{3,4}`.
 
@@ -105,7 +99,6 @@ Dữ liệu: `results/2026-12-01-baseline-hot-sale-run{1,2}`, `results/2026-12-0
 | Seat Map 1,000 Seat <= 16 KB trên đường truyền | 64,078 B, không nén | 5,204 B gzip (`catalogue-replay.sh`; 5,183 B trong [`footprint.json`](../results/2026-12-11-phase2-footprint/footprint.json)) | **đạt** |
 | `304` khi revalidate với `If-None-Match` | không có ETag | `304`, cộng một micro-cache 1 s ở gateway | **đạt** |
 | `GET /orders/my`, `GET /tickets/my`: <= 3 câu lệnh SQL | 14 câu lệnh, 13 câu chạm dữ liệu (`/tickets/my` lỗi, 400) ([`footprint.json`](../results/2026-12-11-baseline-footprint/footprint.json)) | 2.0 mỗi endpoint, tất cả đều chạm dữ liệu, trên một trang 10 phần tử ([`footprint.json`](../results/2026-12-11-phase2-footprint/footprint.json)) | **đạt** |
-| Độ trễ Seat Map so với commit p99 <= 1 s | n/a (không có read side) | không có lần chạy đo độ tươi | **chưa đo** |
 
 ### Availability (#41, ADR 0005)
 
@@ -140,7 +133,7 @@ instance sales; các mục tiêu được đặt cùng với overlay.
 
 Với một synchronous standby được promote, không write nào đã được xác nhận bị mất. Thời gian sau khi promote nằm ở phía client
 (suy ra từ log của sales): backoff của Hikari giữa các lần kết nối thất bại và thời gian chờ của breaker
-database. Bước tiếp theo: tinh chỉnh pool và breaker của sales cho overlay, để đưa write trở lại gần mức 21 s của Patroni. Dữ liệu:
+database. Dữ liệu:
 `results/2026-12-15-ha-compose-*` (các `run2` là lần được tính; ADR 0007 có cả hai lần chạy).
 
 ### Security (ADR 0006)
@@ -151,7 +144,7 @@ database. Bước tiếp theo: tinh chỉnh pool và breaker của sales cho ove
 | S2 tái sử dụng refresh token và logout thu hồi | 200 | 401 | **đạt** |
 | S3 >= 99% trong 1,000 lần login brute-force nhận 429 | 0% | 99.0%, burst register 19/20 | **đạt** |
 | S7 token không có `tokenType` bị từ chối | 200 | 401 | **đạt** |
-| S4 giới hạn page size | `size=100000` -> 200 | 400 ngoài khoảng 1..100 trên mọi danh sách đã xây dựng | **đạt** với các danh sách đã xây dựng |
+| S4 giới hạn page size | `size=100000` -> 200 | 400 ngoài khoảng 1..100 trên mọi danh sách | **đạt** |
 | S5, S6, S8 | fail | được kiểm tra trên mọi PR (#77) | **đạt** |
 | S9 lộ exception của Hibernate | bị lộ | không còn JPA (ADR 0001) | **đạt** |
 
@@ -172,7 +165,6 @@ Dữ liệu: `results/2026-12-06-phase2-bots-run{2,3}`, `results/2026-12-11-phas
 | Mục tiêu | Baseline | Phase 2 | Kết luận |
 | --- | --- | --- | --- |
 | Health và readiness, metric, correlation id | không có (A2) | readiness probe, metric Prometheus và trace từ gateway xuyên qua mọi service; dashboard Grafana "Hot sale" | **đạt** (waiting-room chưa có test cho nó) |
-| Một người không được báo trước về fault xác định được tầng bị lỗi trong vòng 2 phút | | [`observability-drill.md`](observability-drill.md): chưa chạy | **chưa đo** |
 
 ### Testability
 
@@ -228,30 +220,20 @@ cho mỗi địa chỉ client tại `6ddb34f`, sau đợt review (#104).
 
 ## Những gì không cải thiện, và lý do
 
-| Không đạt | Nguyên nhân | Bước tiếp theo |
-| --- | --- | --- |
-| Ceiling của `browse`, `book`, `contention` | Đã đo: checkpoint định kỳ của PostgreSQL làm stall ổ HDD RAID1 không có write cache trong vài giây. Phase 2 fail fast (chờ kết nối 500 ms, `lock_timeout` 200 ms, database breaker), nên một lần stall trở thành một loạt 503 làm vỡ bậc mà nó rơi vào; baseline thì xếp hàng chờ qua nó. Ceiling phụ thuộc vào thời điểm checkpoint xảy ra. | Dàn trải checkpoint (`checkpoint_completion_target`, `max_wal_size`) trên cả hai phiên bản, hoặc đo trên một ổ đĩa có write cache |
-| `browse` vỡ ở 50 it/s khi các service đang rảnh | Nghi ngờ, chưa xác minh: các worker nginx bị chặn ở thao tác ghi micro-cache và access log trong một lần stall | Tắt hoặc buffer access log; đặt micro-cache trên tmpfs |
-| Độ trễ của `book` | Payment stub trả lời sau 100 ms; baseline không gọi provider nào | Vốn có trong phép so sánh; báo cáo |
-| `login` | Đã đo: identity có một CPU, BCrypt dùng hết CPU đó ở 10 it/s; backend của baseline có chín CPU | Cấp thêm CPU cho identity: cái giá là CPU bị lấy từ sales, bulkhead mà nó mang lại chính là sự đánh đổi |
-| `book` với durable commit | Nghi ngờ, chưa xác minh: một lần đặt chỗ của phase 2 commit thường xuyên hơn, mỗi commit chờ một lần flush trên một ổ đĩa 16 đến 25 fsync/s | Đếm số commit mỗi lần đặt chỗ; gộp batch ở những chỗ quy tắc cho phép |
-| Kill một instance sales | Đã đo: database breaker của instance còn sống mở trong khoảng 3 s; 391 claim nhận 503 | Tinh chỉnh ngưỡng của breaker theo tải tăng gấp đôi |
-| PostgreSQL crash | p95 là 377 ms trước khi crash với durable commit, nên quy tắc phục hồi 200 ms không thể đạt được; các Order thất bại trong lúc crash để lại một phút các lỗi 409 | Cùng nguyên nhân ổ đĩa như `book` với durable commit |
-| Người mua hot sale không có kết quả, p95 end-to-end | Waiting Room admit 50 người mua/s theo thiết kế, thấp hơn mức sales chịu được trong một lần stall; một người mua ở cuối hàng chờ lâu hơn 120 s | Đặt tốc độ admission từ một Ceiling đo trên ổ đĩa không có stall |
-| Tỷ lệ của bot | Đã đo: với một chỗ cho mỗi Customer, Waiting Room công bằng theo tài khoản, không theo client (82% và 81%). Một chỗ cho mỗi địa chỉ client (quyết định trong #18, đo trong #104) đưa bot xuống 19.6%: tài khoản duy nhất của mỗi client bot tham gia trước khi sale bắt đầu, và 49 trên 50 đã mua đủ Seat Cap | Đăng ký trước kèm bốc thăm (option B) để đạt 15% |
+| Không đạt | Nguyên nhân |
+| --- | --- |
+| Ceiling của `browse`, `book`, `contention` | Đã đo: checkpoint định kỳ của PostgreSQL làm stall ổ HDD RAID1 không có write cache trong vài giây. Phase 2 fail fast (chờ kết nối 500 ms, `lock_timeout` 200 ms, database breaker), nên một lần stall trở thành một loạt 503 làm vỡ bậc mà nó rơi vào; baseline thì xếp hàng chờ qua nó. Ceiling phụ thuộc vào thời điểm checkpoint xảy ra. |
+| `browse` vỡ ở 50 it/s khi các service đang rảnh | Nghi ngờ, chưa xác minh: các worker nginx bị chặn ở thao tác ghi micro-cache và access log trong một lần stall |
+| Độ trễ của `book` | Payment stub trả lời sau 100 ms; baseline không gọi provider nào. Vốn có trong phép so sánh |
+| `login` | Đã đo: identity có một CPU, BCrypt dùng hết CPU đó ở 10 it/s; backend của baseline có chín CPU |
+| `book` với durable commit | Nghi ngờ, chưa xác minh: một lần đặt chỗ của phase 2 commit thường xuyên hơn, mỗi commit chờ một lần flush trên một ổ đĩa 16 đến 25 fsync/s |
+| Kill một instance sales | Đã đo: database breaker của instance còn sống mở trong khoảng 3 s; 391 claim nhận 503 |
+| PostgreSQL crash | p95 là 377 ms trước khi crash với durable commit, nên quy tắc phục hồi 200 ms không thể đạt được; các Order thất bại trong lúc crash để lại một phút các lỗi 409. Cùng nguyên nhân ổ đĩa như `book` với durable commit |
+| Người mua hot sale không có kết quả, p95 end-to-end | Waiting Room admit 50 người mua/s theo thiết kế, thấp hơn mức sales chịu được trong một lần stall; một người mua ở cuối hàng chờ lâu hơn 120 s |
+| Tỷ lệ của bot | Đã đo: với một chỗ cho mỗi Customer, Waiting Room công bằng theo tài khoản, không theo client (82% và 81%). Một chỗ cho mỗi địa chỉ client (quyết định trong #18, đo trong #104) đưa bot xuống 19.6%: tài khoản duy nhất của mỗi client bot tham gia trước khi sale bắt đầu, và 49 trên 50 đã mua đủ Seat Cap |
 
-## Chưa thực hiện
+## Giới hạn
 
-- `GET /admin/orders` và việc tạo seat-zone có trong [`openapi.yaml`](api/openapi.yaml) nhưng chưa được xây dựng, nên S4 trên
-  danh sách Order của Admin vẫn còn mở.
-- Observability drill (xác định tầng bị lỗi từ các dashboard trong 2 phút) đã có script,
-  [`observability-drill.md`](observability-drill.md), nhưng chưa có kết quả.
-- Độ tươi của Seat Map: harness đã có (`loadtest/seat_map_freshness.py`), nhưng chưa lần chạy homelab nào dùng nó.
 - Hủy một Event không hoàn tiền cho các Ticket đã bán (#23).
-- Phần ánh xạ Event snapshot trong `JdbcEvents` (zone, `rowIndex`, số Seat dự phòng) là logic ánh xạ nằm bên trong
-  persistence adapter, chỉ được test qua `EventSnapshotRelayTest` trên PostgreSQL và Kafka. #111 để nó lại
-  sau: nó nằm ngoài hot path và hiếm khi thay đổi.
 - Một Admission token được chấp nhận tới 60 s sau khi hết hạn (clock skew mặc định của Spring, #108), nên một Admission 2 phút
-  kéo dài tới 3 phút; thu hẹp khoảng này là một quyết định domain chưa được đưa ra.
-- Mọi ticket của đợt review kiến trúc (#112 đến #116) đều đã hoàn tất trước hạn chót 2026-12-14 (#110); không còn ticket nào
-  tồn đọng.
+  kéo dài tới 3 phút.

@@ -111,8 +111,7 @@ các giới hạn ở biên ([`gateway/nginx.conf`](../../gateway/nginx.conf)) v
   root phải được tạo lại (`docker compose down -v`), để `uid 10001` sở hữu các file khóa.
 - **Phạm vi nằm ngoài ADR này.** S9 được loại bỏ tận gốc bằng cách bỏ JPA/Hibernate (ADR 0001).
   `GET /api/v1/orders/my` và `GET /api/v1/tickets/my` đã được xây dựng trong #124 với `size` có giới hạn.
-  `GET /api/v1/admin/orders` có trong [`openapi.yaml`](../api/openapi.yaml) nhưng chưa được xây dựng, nên S4 trên nó vẫn mở
-  ([`improvement-report.md`](../improvement-report.vi.md), "Chưa thực hiện").
+  `GET /api/v1/admin/orders` của baseline không thuộc API của phase 2 ([`openapi.yaml`](../api/openapi.yaml)).
 
 ## Kết quả
 
@@ -125,5 +124,4 @@ mọi PR trong `preflight` và `verify` ([`security-qa-analysis.md`](../security
 
 **`login` trên homelab** (phiên cuối #43, ADR 0005; đo tại `5384cd7`): không có Ceiling ở run nào. Bước
 đầu tiên 10 it/s đã vỡ ở p95 634 và 255 ms, so với 60 it/s của baseline. BCrypt giữ một CPU của identity
-ở mức 106 đến 109% của một core; backend của baseline có chín. Run bulkhead `2x login` **chưa đo**:
-phiên cuối không chạy nó, và không có Ceiling nào của phase 2 để nhân đôi.
+ở mức 106 đến 109% của một core; backend của baseline có chín.

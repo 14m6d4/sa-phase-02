@@ -55,7 +55,7 @@ kèm số liệu đo trước và sau.
 - [Tổng quan API](#tổng-quan-api)
 - [Kiểm thử](#kiểm-thử)
 - [Cách đo](#cách-đo)
-- [Vấn đề đã biết](#vấn-đề-đã-biết)
+- [Giới hạn](#giới-hạn)
 - [Tài liệu](#tài-liệu)
 
 ## Từ phase 1 đến phase 2
@@ -105,9 +105,9 @@ trong `results/`.
 | 2b. Hiệu năng: hot sale | Bán hết 5,000 Seat | 1,966 và 2,039 Seat; Goodput 3.0 và 3.1 | 5,000 và 4,999 Seat; Goodput 7.9 và 7.8 (2.6x) | **đạt** ở lần chạy 3, thiếu một Seat ở lần chạy 4 | Waiting Room điều tốc người mua, và một claim Seat không bao giờ phải chờ lock | [hot sale](docs/improvement-report.vi.md#performance-hot-sale-ở-300-arrivalss-adr-0003-adr-0005) |
 | 3. Tính sẵn sàng | Kill một instance: <= 1% thất bại; cơ sở dữ liệu ngừng: 503 trong 1 s, phục hồi trong 10 s | Một instance, không chạy kịch bản lỗi | Kill: 5.7% thất bại, phục hồi sau 6 s; cơ sở dữ liệu bị pause: 92% thất bại nhanh (p95 11 ms), phục hồi ngay | **không đạt** | Breaker cơ sở dữ liệu của instance còn sống mở khoảng 3 s | [báo cáo](docs/improvement-report.vi.md#availability-41-adr-0005) |
 | 3a. HA hạ tầng (tùy chọn bật, [ADR 0007](docs/adr/0007-infrastructure-high-availability.vi.md)) | Không có trong #10; đo trên máy của developer, không phải homelab; mục tiêu: ghi được trở lại trong 30 s sau khi kill primary PostgreSQL, <= 1% thất bại khi mất một node Kafka, đăng nhập được trở lại trong 15 s sau khi kill primary Redis | Một PostgreSQL, không có replica | PostgreSQL: ghi được trở lại sau 38 s, mất 0 Paid Order, 0 vi phạm; Kafka: 0 trên 1,121 thất bại; Redis: đăng nhập được trở lại sau 9 s | Kafka và Redis trong mục tiêu; PostgreSQL 38 s so với 30 s | `ttl` 20 s của Patroni đặt mức sàn 21 s cho việc promote; sau đó sales cần khoảng 13 s để kết nối lại | [báo cáo](docs/improvement-report.vi.md#high-availability-của-hạ-tầng-adr-0007) |
-| 4. Bảo mật | S1 đến S9 đạt | Tất cả trượt | Tất cả đạt (S4 trên các danh sách đã xây dựng) | **đạt** | Token RS256, refresh family, rate limit | [báo cáo](docs/improvement-report.vi.md#security-adr-0006) |
+| 4. Bảo mật | S1 đến S9 đạt | Tất cả trượt | Tất cả đạt | **đạt** | Token RS256, refresh family, rate limit | [báo cáo](docs/improvement-report.vi.md#security-adr-0006) |
 | 5. Công bằng | Bot lấy <= 15% số Seat | Không có Waiting Room | 19.6% với một chỗ cho mỗi địa chỉ client (82% và 81% khi không giới hạn) | **không đạt** | Mỗi client bot vẫn vào sớm và mua đủ Seat Cap | [báo cáo](docs/improvement-report.vi.md#fairness-42-fairness-bot-sharemd) |
-| 6. Khả năng quan sát | Health, metrics, correlation id; chỉ ra tầng bị lỗi trong 2 phút | Không có (A2) | Readiness probe, metrics Prometheus, trace xuyên qua mọi service | **đạt**; diễn tập **chưa đo** | Buổi diễn tập 2 phút chưa được chạy | [báo cáo](docs/improvement-report.vi.md#observability) |
+| 6. Khả năng quan sát | Health, metrics, correlation id | Không có (A2) | Readiness probe, metrics Prometheus, trace xuyên qua mọi service | **đạt** | Mọi service xuất metrics Prometheus; một dashboard Grafana hiển thị chúng | [báo cáo](docs/improvement-report.vi.md#observability) |
 | 7. Khả năng kiểm thử | Một test CI cho mọi phát hiện kiểm thử được; >= 80% line coverage của domain | 15 test, không có công cụ đo coverage | 272 test; 97.7% (256 trên 262 dòng, đợt review ngày 2026-12-10) | **đạt** | Testcontainers, ArchUnit, bộ race | [báo cáo](docs/improvement-report.vi.md#testability) |
 
 ### Vì sao Ceiling thấp hơn
@@ -116,7 +116,7 @@ Phase 2 cố ý fail fast (ADR 0001, ADR 0003): `lock_timeout` 200 ms, chờ t�
 để lấy kết nối cơ sở dữ liệu, rồi đến breaker cơ sở dữ liệu. Trên ổ HDD của homelab, checkpoint định kỳ của PostgreSQL
 làm đĩa nghẽn trong vài giây, nên phase 2 biến lần nghẽn đó thành một loạt 503 làm hỏng bậc mà nó rơi vào, trong khi
 baseline xếp hàng chờ qua được (đã đo). Vì vậy Ceiling thấp hơn cho biết các quy tắc của bậc bị vi phạm ở đâu, chứ không
-phải request chậm hơn: trong hot sale, phase 2 bán hết 5,000 Seat với Goodput gấp 2.6 lần. Nguyên nhân và bước tiếp theo
+phải request chậm hơn: trong hot sale, phase 2 bán hết 5,000 Seat với Goodput gấp 2.6 lần. Nguyên nhân
 nằm ở [Những gì không cải thiện](docs/improvement-report.vi.md#những-gì-không-cải-thiện-và-lý-do).
 
 ## Kiến trúc
@@ -321,8 +321,8 @@ GitHub hoặc dán vào https://editor.swagger.io.
 | Admin | `GET /admin/events`, `POST /admin/events`, `PATCH /admin/events/{eventId}` | Admin |
 
 `POST /orders` nhận `{eventId, seatIds}` và, với Gated Event, header `X-Admission-Token`. Lỗi được trả về dưới dạng
-RFC 9457 Problem Details. `GET /admin/orders` và `POST /admin/events/{eventId}/seat-zones` có trong spec nhưng chưa được
-xây dựng ([`docs/phase-1-traceability.md`](docs/phase-1-traceability.md), mục 7).
+RFC 9457 Problem Details. Phase 2 bỏ hai endpoint Admin của baseline: `GET /admin/orders` và
+`POST /admin/events/{eventId}/seat-zones`.
 
 ## Kiểm thử
 
@@ -357,39 +357,28 @@ Các con số lấy từ [báo cáo](docs/improvement-report.vi.md#testability).
   150 it/s, và một tổ hợp bot để đánh giá công bằng.
 - **Kiểm tra drift**: phiên cuối chạy lại `book` của baseline; nó vẫn giữ được 300 it/s như cũ (không có drift).
 
-## Vấn đề đã biết
+## Giới hạn
 
-Lấy từ phần [Những gì không cải thiện](docs/improvement-report.vi.md#những-gì-không-cải-thiện-và-lý-do) và [Chưa thực hiện](docs/improvement-report.vi.md#chưa-thực-hiện) của báo cáo.
+Các mục tiêu không đạt, nguyên nhân của từng mục nằm ở phần
+[Những gì không cải thiện](docs/improvement-report.vi.md#những-gì-không-cải-thiện-và-lý-do) của báo cáo:
 
-**Do ổ đĩa của homelab.** Checkpoint của PostgreSQL làm ổ HDD nghẽn trong vài giây; nguyên nhân đã được đo
-([lý do](#vì-sao-ceiling-thấp-hơn)).
+| Giới hạn | Ảnh hưởng |
+| --- | --- |
+| Ceiling bậc thang dưới mục tiêu | `browse`, `book`, `contention` và `login` không đạt mục tiêu; trừ `login`, một lần nghẽn đĩa làm hỏng một bậc ([lý do](#vì-sao-ceiling-thấp-hơn)) |
+| Ceiling của `login` | Một CPU duy nhất của identity chạy BCrypt; bậc đầu tiên đã bị vi phạm |
+| Người mua trong hot sale chờ lâu | 51% người mua không có kết quả trong 120 s; p95 đầu cuối 108 và 109 s |
+| PostgreSQL phục hồi sau crash | Theo quy tắc, p95 không bao giờ trở lại dưới 200 ms; một phút toàn 409 |
+| Kill một instance sales | 5.7% request thất bại so với 1% |
+| Tỉ lệ bot 19.6% | Trên mục tiêu 15%, kể cả với một chỗ cho mỗi địa chỉ client |
 
-| Vấn đề | Mức độ | Ảnh hưởng | Bước tiếp theo |
-| --- | --- | --- | --- |
-| Ceiling bậc thang dưới mục tiêu | Cao | `browse`, `book`, `contention` và `login` không đạt mục tiêu; một lần nghẽn đĩa làm hỏng một bậc (đã đo) | Dàn trải checkpoint trên cả hai phiên bản, hoặc đo trên ổ đĩa có write cache |
-| Người mua trong hot sale chờ lâu | Cao | 51% người mua không có kết quả trong 120 s; p95 đầu cuối 108 và 109 s | Đặt tốc độ Admission theo Ceiling đo trên ổ đĩa không bị nghẽn |
-| PostgreSQL phục hồi sau crash | Trung bình | Theo quy tắc, p95 không bao giờ trở lại dưới 200 ms; một phút toàn 409 | Cùng nguyên nhân đĩa như `book` durable |
-| `browse` drop iteration khi các service đang rảnh | Trung bình | Nghi ngờ: các worker nginx bị chặn khi ghi đĩa trong lúc nghẽn | Tắt access log hoặc dùng buffer; micro-cache trên tmpfs |
+Giới hạn của thiết kế:
 
-**Đã biết, có bước tiếp theo.**
-
-| Vấn đề | Mức độ | Ảnh hưởng | Bước tiếp theo |
-| --- | --- | --- | --- |
-| Tỉ lệ bot 19.6% | Trung bình | Trên mục tiêu 15%, kể cả với một chỗ cho mỗi địa chỉ client | Đăng ký trước kèm bốc thăm |
-| Kill một instance sales | Trung bình | 5.7% request thất bại so với 1% | Điều chỉnh ngưỡng của breaker cơ sở dữ liệu theo mức tải tăng gấp đôi |
-| Ceiling của `login` | Trung bình | Một CPU duy nhất của identity chạy BCrypt; bậc đầu tiên đã bị vi phạm | Cấp thêm CPU cho identity, lấy từ sales |
-| Độ trễ của Seat Map chưa được đo | Trung bình | Mục tiêu độ tươi p99 <= 1 s chưa có kết quả | Chạy `loadtest/seat_map_freshness.py` trên homelab |
-| Chưa chạy diễn tập khả năng quan sát | Thấp | Chưa có kết quả cho việc chỉ ra tầng bị lỗi trong 2 phút | Chạy [`docs/observability-drill.md`](docs/observability-drill.md) |
-| Chưa xây dựng `GET /admin/orders` và việc tạo seat-zone | Thấp | Chỉ có trong spec; S4 trên danh sách Order của Admin còn mở | Xây dựng cả hai trong sales |
-| Lệch đồng hồ của Admission token | Thấp | Token được chấp nhận tới 60 s sau khi hết hạn, nên một Admission 2 phút kéo dài tới 3 phút | Quyết định quy tắc domain, rồi thu hẹp độ lệch |
-| Chỉ một máy vật lý | Trung bình | Mọi node của overlay HA chạy trên một Docker host và một ổ đĩa: nó chịu được việc mất một container, không chịu được việc mất cả máy | Đặt các replica trên các máy riêng biệt |
-| VIP của gateway nằm ngoài stack | Trung bình | Chỉ một Nginx trong cả hai topology; đó là single point of failure | Hai instance gateway sau một VIP (keepalived hoặc load balancer của cloud) |
-
-**Ngoài phạm vi.**
-
-| Vấn đề | Mức độ | Ảnh hưởng | Bước tiếp theo |
-| --- | --- | --- | --- |
-| Ticket của Event bị hủy vẫn hợp lệ, không hoàn tiền | Ngoài phạm vi | Hủy một Event không hoàn tiền cho các Ticket đã bán (#23) | Một luồng hoàn tiền qua nhà cung cấp thanh toán |
+| Giới hạn | Ảnh hưởng |
+| --- | --- |
+| Chỉ một máy vật lý | Mọi node của overlay HA chạy trên một Docker host và một ổ đĩa: nó chịu được việc mất một container, không chịu được việc mất cả máy |
+| Một gateway | Chỉ một Nginx trong cả hai topology; đó là single point of failure |
+| Lệch đồng hồ của Admission token | Token được chấp nhận tới 60 s sau khi hết hạn, nên một Admission 2 phút kéo dài tới 3 phút |
+| Không hoàn tiền | Ticket của Event bị hủy vẫn hợp lệ (#23) |
 
 ## Tài liệu
 

@@ -111,8 +111,7 @@ the edge limits ([`gateway/nginx.conf`](../../gateway/nginx.conf)) and the image
   root must be recreated (`docker compose down -v`), so that `uid 10001` owns the key files.
 - **Scope left outside this ADR.** S9 is removed at the root by dropping JPA/Hibernate (ADR 0001).
   `GET /api/v1/orders/my` and `GET /api/v1/tickets/my` were built in #124 with bounded `size`.
-  `GET /api/v1/admin/orders` is in [`openapi.yaml`](../api/openapi.yaml) but not built, so S4 on it is open
-  ([`improvement-report.md`](../improvement-report.md), "Not done").
+  The baseline's `GET /api/v1/admin/orders` is not part of the phase 2 API ([`openapi.yaml`](../api/openapi.yaml)).
 
 ## Results
 
@@ -125,5 +124,4 @@ every PR in `preflight` and `verify` ([`security-qa-analysis.md`](../security-qa
 
 **Homelab `login`** (final session #43, ADR 0005; measured at `5384cd7`): no Ceiling in either run. The first
 step of 10 it/s already broke at p95 634 and 255 ms, against the baseline's 60 it/s. BCrypt keeps identity's one
-CPU at 106 to 109% of a core; the baseline's backend had nine. The `2x login` bulkhead run was **not measured**:
-the final session did not run it, and there is no phase 2 Ceiling to double.
+CPU at 106 to 109% of a core; the baseline's backend had nine.

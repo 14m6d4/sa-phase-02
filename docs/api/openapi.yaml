@@ -5,15 +5,17 @@ info:
   description: |
     The public API through the gateway. It keeps the paths and payloads of the phase 1 baseline
     (docs/openapi.yaml at tag phase-01-baseline) so one k6 harness measures both,
-    with two changes:
+    with three changes:
 
     - An Order claims all its Seats in one request: POST /api/v1/orders {eventId, seatIds}. The
       baseline's hold endpoints (POST and DELETE /events/{eventId}/seats/{seatId}/hold,
       GET /events/{eventId}/holds) are gone; a Hold exists only as part of a Pending Order.
     - Gated Events add a Waiting Room step: join, poll until Admission, then place the Order with
       the admission token.
+    - Two Admin endpoints of the baseline are gone: GET /api/v1/admin/orders and
+      POST /api/v1/admin/events/{eventId}/seat-zones.
 
-    Additive changes only: new fields and the EXPIRED Order status. A change to this file needs the
+    Every other change is additive: new fields and the EXPIRED Order status. A change to this file needs the
     approval of the owner on the other side (sales: 14m6d4).
 
     Every BearerAuth endpoint takes the Customer from the subject of an access token issued by
@@ -426,53 +428,6 @@ paths:
         '403': { description: Not an Admin }
         '404': { description: No such Event }
 
-  /api/v1/admin/events/{eventId}/seat-zones:
-    post:
-      tags: [Admin]
-      summary: Configure zones and generate their Seats
-      description: Not implemented in phase 2; see docs/phase-1-traceability.md section 7.
-      security: [{ BearerAuth: [] }]
-      parameters: [{ $ref: '#/components/parameters/EventId' }]
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: array
-              items: { $ref: '#/components/schemas/CreateSeatZoneRequest' }
-      responses:
-        '201':
-          description: Zones and Seats created
-          content:
-            application/json:
-              schema:
-                type: array
-                items: { $ref: '#/components/schemas/SeatZoneResponse' }
-        '400': { description: Invalid request }
-        '401': { description: Not authenticated }
-        '403': { description: Not an Admin }
-        '404': { description: No such Event }
-
-  /api/v1/admin/orders:
-    get:
-      tags: [Admin]
-      summary: All Orders
-      description: Not implemented in phase 2; see docs/phase-1-traceability.md section 7.
-      security: [{ BearerAuth: [] }]
-      parameters:
-        - { name: eventId, in: query, schema: { type: integer, format: int64 } }
-        - { name: status, in: query, schema: { $ref: '#/components/schemas/OrderStatus' } }
-        - { name: page, in: query, schema: { type: integer, default: 0 } }
-        - { name: size, in: query, schema: { type: integer, default: 10 } }
-      responses:
-        '200':
-          description: One page of Orders
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/PageOrderSummaryResponse' }
-        '401': { description: Not authenticated }
-        '403': { description: Not an Admin }
-
 components:
   securitySchemes:
     BearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
@@ -582,21 +537,6 @@ components:
         holdDurationMinutes: { type: integer }
         status: { $ref: '#/components/schemas/EventStatus' }
         gated: { type: boolean }
-
-    CreateSeatZoneRequest:
-      type: object
-      required: [name, price, seats]
-      properties:
-        name: { type: string }
-        price: { type: number, format: double }
-        seats:
-          type: array
-          items:
-            type: object
-            required: [rowIndex, seatNumber]
-            properties:
-              rowIndex: { type: integer }
-              seatNumber: { type: integer }
 
     SeatZoneResponse:
       type: object

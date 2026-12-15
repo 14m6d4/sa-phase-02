@@ -103,9 +103,7 @@ Orders in the Event). The synchronous standby was promoted, so no acknowledged w
 - a few seconds more until 3 consecutive seconds were clean.
 
 During the fault, 548 of 661 requests failed (547 of them 503), each within 0.65 s (failure p95 508 ms): sales
-failed fast and nothing piled up. The next step is to tune sales for the overlay: a shorter Hikari backoff and breaker wait when the
-database URL names several hosts, so that sales follows the promotion within a few seconds, which would bring the
-measured time near Patroni's floor of about 21 s. The first run (`kill-pg-primary-run1`, before the fast DNS
+failed fast and nothing piled up. The first run (`kill-pg-primary-run1`, before the fast DNS
 failures) took 41 s: Patroni promoted after 22.6 s (the `ttl` plus an 8 s lookup of the dead peer), and pgjdbc kept
 retrying the dead host until 12.5 s after the promotion.
 

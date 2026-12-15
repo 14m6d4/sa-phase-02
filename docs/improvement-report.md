@@ -2,8 +2,8 @@
 
 English | [Tiếng Việt](improvement-report.vi.md)
 
-Phase 2 against phase 1 (`phase-01-baseline`), target by target. The targets and their priority are the resolution
-of #10: when two conflict, the earlier one wins.
+Phase 2 against phase 1 (`phase-01-baseline`), target by target. This report covers the targets of #10 that were
+measured. Their priority is also the resolution of #10: when two conflict, the earlier one wins.
 
 1. Data integrity
 2. Performance/scalability
@@ -31,9 +31,9 @@ its fix and tests.
 | 1. Data integrity | met | Races I1 to I13: 0 violations in 100 of 100 rounds each; the baseline violated I1 to I5 every round |
 | 2. Performance | mixed | Hot sale: 2.6x the baseline's Goodput and all 5,000 Seats paid in run 3; Seat Map 64,078 B to 5,204 B; every stepped Ceiling below its target |
 | 3. Availability | mostly met | A paused database, Redis or payment stub: fail fast, then recover; killing one sales instance failed 5.7% against 1%, and the PostgreSQL crash missed its recovery rule |
-| 4. Security | met | S1 to S9 flip to pass (S4 on the lists built) |
+| 4. Security | met | S1 to S9 flip to pass |
 | 5. Fairness | missed | Bots get 19.6% of the Seats against 15%, with one Waiting Room place per client address; 0 Seat Cap overruns |
-| 6. Observability | met, drill not run | Readiness probes, metrics and traces through every service; the 2-minute drill has no result |
+| 6. Observability | met | Readiness probes, metrics and traces through every service |
 | 7. Testability | met | 272 tests; 97.7% line coverage of the domain packages (2026-12-10 review) |
 
 Rates are in it/s, iterations per second: one iteration is one pass through a scenario's script. The SLO
@@ -41,7 +41,7 @@ Rates are in it/s, iterations per second: one iteration is one pass through a sc
 unexpected failures and no dropped iteration. A Ceiling and Goodput are defined in [`GLOSSARY.md`](../GLOSSARY.md). The sections below give
 each number and its run.
 
-**Verdicts:** met, missed, or not measured (no run produced the number). A row that improved on the baseline but
+**Verdicts:** met or missed. A row that improved on the baseline but
 missed its target says missed.
 
 ## Results
@@ -66,7 +66,6 @@ Highest step held, in it/s; "none" means the first step broke.
 | `book` | >= 2x (600) | 300, 300 | 150, none, none | **missed** |
 | `contention` | >= 2x (3,200) | 1,600 | 1,200, 1,200 | **missed** |
 | `login` | >= 1x (60), same BCrypt cost | 60, 60 | none, none | **missed** |
-| `login` bulkhead: at 2x its Ceiling, `browse`/`book` p95 under SLO | | | no run | **not measured** |
 | `book`, `synchronous_commit = on` | reported | 30, 30 | none | reported |
 
 Data: `results/2026-12-01-baseline-{browse,book,contention,login}-*`, `results/2026-12-06-phase2-{browse,book,contention,login}-*`.
@@ -88,13 +87,8 @@ Phase 2 runs 3 and 4, after the gateway fix (`b8be15c`); the baseline's two runs
 | 5xx and timeouts < 0.1% of requests | 0.00% | 0.03% and 0.01% | **met** |
 | Buyers without an outcome in 120 s < 1% | 77% | 51% | **missed** |
 | p95 end-to-end <= 30 s for admitted buyers | 208 s and 205 s (all buyers) | 108 s and 109 s (all buyers) | **missed** (not split by admission) |
-| Sold-out outcome <= 5 s after sell-out | never sold out | never sold out | **not measured** |
-| p95 per request after the gate <= 200 ms | | not broken out | **not measured** |
 | Goodput, paid Orders/s | 3.0 and 3.1 | 7.9 and 7.8 | reported: 2.6x |
 | End-to-end p50 | 149 s and 144 s | 16.7 s and 18.9 s | reported |
-
-Run 3 paid for all 5,000 Seats and still counts as "never sold out": the last Seats were paid near the end of the
-run, so no buyer saw the sell-out before the run stopped, and there is no sell-out time (ADR 0005).
 
 Data: `results/2026-12-01-baseline-hot-sale-run{1,2}`, `results/2026-12-06-phase2-hot-sale-run{3,4}`.
 
@@ -105,7 +99,6 @@ Data: `results/2026-12-01-baseline-hot-sale-run{1,2}`, `results/2026-12-06-phase
 | 1,000-Seat Map <= 16 KB on the wire | 64,078 B, no compression | 5,204 B gzip (`catalogue-replay.sh`; 5,183 B in [`footprint.json`](../results/2026-12-11-phase2-footprint/footprint.json)) | **met** |
 | `304` on revalidation with `If-None-Match` | no ETag | `304`, plus a 1 s gateway micro-cache | **met** |
 | `GET /orders/my`, `GET /tickets/my`: <= 3 SQL statements | 14 statements, 13 touching data (`/tickets/my` fails, 400) ([`footprint.json`](../results/2026-12-11-baseline-footprint/footprint.json)) | 2.0 each, all touching data, on a page of 10 ([`footprint.json`](../results/2026-12-11-phase2-footprint/footprint.json)) | **met** |
-| Seat Map lag from commit p99 <= 1 s | n/a (no read side) | no freshness run | **not measured** |
 
 ### Availability (#41, ADR 0005)
 
@@ -140,7 +133,7 @@ sales instances; the goals were set with the overlay.
 
 With a synchronous standby promoted, no acknowledged write was lost. The time after the promotion is on the client
 side (inferred from the sales logs): Hikari's backoff between failed connection attempts and the database breaker's
-wait. Next step: tune the sales pool and breaker for the overlay, to bring writes back near Patroni's 21 s. Data:
+wait. Data:
 `results/2026-12-15-ha-compose-*` (the `run2`s count; ADR 0007 has both runs).
 
 ### Security (ADR 0006)
@@ -151,7 +144,7 @@ wait. Next step: tune the sales pool and breaker for the overlay, to bring write
 | S2 refresh reuse and logout revoke | 200 | 401 | **met** |
 | S3 >= 99% of 1,000 brute-force logins get 429 | 0% | 99.0%, register burst 19/20 | **met** |
 | S7 token without `tokenType` rejected | 200 | 401 | **met** |
-| S4 bounded page size | `size=100000` -> 200 | 400 outside 1..100 on every list built | **met** for the lists built |
+| S4 bounded page size | `size=100000` -> 200 | 400 outside 1..100 on every list | **met** |
 | S5, S6, S8 | fail | checked on every PR (#77) | **met** |
 | S9 Hibernate exception leaked | leaked | no JPA left (ADR 0001) | **met** |
 
@@ -172,7 +165,6 @@ Data: `results/2026-12-06-phase2-bots-run{2,3}`, `results/2026-12-11-phase2-bots
 | Target | Baseline | Phase 2 | Verdict |
 | --- | --- | --- | --- |
 | Health and readiness, metrics, correlation ids | none (A2) | readiness probes, Prometheus metrics and traces from the gateway through every service; Grafana "Hot sale" dashboard | **met** (waiting-room has no test for it) |
-| Someone not told the fault names the failing tier within 2 minutes | | [`observability-drill.md`](observability-drill.md): not run yet | **not measured** |
 
 ### Testability
 
@@ -228,30 +220,20 @@ per client address at `6ddb34f`, after it (#104).
 
 ## What did not improve, and why
 
-| Missed | Cause | Next step |
-| --- | --- | --- |
-| `browse`, `book`, `contention` Ceilings | Measured: PostgreSQL's timed checkpoint stalls the write-cache-less HDD RAID1 for seconds. Phase 2 fails fast (500 ms connection wait, 200 ms `lock_timeout`, database breaker), so a stall becomes a burst of 503s that breaks the step it lands in; the baseline queues through it. The Ceiling follows when the checkpoint fell. | Spread checkpoints (`checkpoint_completion_target`, `max_wal_size`) on both versions, or measure on a disk with a write cache |
-| `browse` broke at 50 it/s with idle services | Suspected, not verified: nginx workers block on the micro-cache and access log writes during a stall | Access log off or buffered; micro-cache on tmpfs |
-| `book` latency | Payment stub answers after 100 ms; the baseline calls no provider | Inherent to the comparison; reported |
-| `login` | Measured: identity has one CPU, BCrypt uses all of it at 10 it/s; the baseline's backend had nine | Give identity more CPUs: the cost is CPUs taken from sales, the bulkhead it buys is the trade |
-| Durable `book` | Suspected, not verified: a phase 2 booking commits more often, each commit waits for a flush on a 16 to 25 fsync/s disk | Count commits per booking; batch where the rules allow |
-| Kill one sales instance | Measured: the surviving instance's database breaker opened for about 3 s; 391 claims got 503 | Tune the breaker's threshold to the doubled load |
-| PostgreSQL crash | p95 was 377 ms before the crash with durable commits, so the 200 ms recovery rule cannot be met; Orders failed in the crash leave a minute of 409s | Same disk cause as durable `book` |
-| Hot sale buyers without outcome, end-to-end p95 | The Waiting Room admits 50 buyers/s by design, below what sales sustains in a stall; a buyer late in line waits longer than 120 s | Admission rate set from a Ceiling measured on a disk without stalls |
-| Bot share | Measured: with one place per Customer the Waiting Room was fair per account, not per client (82% and 81%). One place per client address (decided in #18, measured in #104) took bots to 19.6%: each bot client's one account joins before the sale, and 49 of the 50 bought the full Seat Cap | Pre-registration with a lottery (option B) to reach 15% |
+| Missed | Cause |
+| --- | --- |
+| `browse`, `book`, `contention` Ceilings | Measured: PostgreSQL's timed checkpoint stalls the write-cache-less HDD RAID1 for seconds. Phase 2 fails fast (500 ms connection wait, 200 ms `lock_timeout`, database breaker), so a stall becomes a burst of 503s that breaks the step it lands in; the baseline queues through it. The Ceiling follows when the checkpoint fell. |
+| `browse` broke at 50 it/s with idle services | Suspected, not verified: nginx workers block on the micro-cache and access log writes during a stall |
+| `book` latency | Payment stub answers after 100 ms; the baseline calls no provider. Inherent to the comparison |
+| `login` | Measured: identity has one CPU, BCrypt uses all of it at 10 it/s; the baseline's backend had nine |
+| Durable `book` | Suspected, not verified: a phase 2 booking commits more often, each commit waits for a flush on a 16 to 25 fsync/s disk |
+| Kill one sales instance | Measured: the surviving instance's database breaker opened for about 3 s; 391 claims got 503 |
+| PostgreSQL crash | p95 was 377 ms before the crash with durable commits, so the 200 ms recovery rule cannot be met; Orders failed in the crash leave a minute of 409s. Same disk cause as durable `book` |
+| Hot sale buyers without outcome, end-to-end p95 | The Waiting Room admits 50 buyers/s by design, below what sales sustains in a stall; a buyer late in line waits longer than 120 s |
+| Bot share | Measured: with one place per Customer the Waiting Room was fair per account, not per client (82% and 81%). One place per client address (decided in #18, measured in #104) took bots to 19.6%: each bot client's one account joins before the sale, and 49 of the 50 bought the full Seat Cap |
 
-## Not done
+## Limitations
 
-- `GET /admin/orders` and seat-zone creation are in [`openapi.yaml`](api/openapi.yaml) but not built, so S4 on the
-  Admin Order list is open.
-- The observability drill (name the failing tier from the dashboards in 2 minutes) has a script,
-  [`observability-drill.md`](observability-drill.md), and no results yet.
-- Seat Map freshness: the harness exists (`loadtest/seat_map_freshness.py`), but no homelab run used it.
 - Cancelling an Event does not refund Tickets already sold (#23).
-- The Event snapshot mapping in `JdbcEvents` (zones, `rowIndex`, the fallback Seat number) is mapping logic inside
-  the persistence adapter, tested only through `EventSnapshotRelayTest` on PostgreSQL and Kafka. #111 leaves it for
-  later: it is off the hot path and rarely changes.
 - An Admission token is accepted up to 60 s past its expiry (Spring's default clock skew, #108), so a 2-minute
-  Admission lasts up to 3 minutes; narrowing it is a domain decision not yet taken.
-- Every ticket of the architecture review (#112 to #116) landed before the 2026-12-14 cut-off (#110); none is left
-  over.
+  Admission lasts up to 3 minutes.

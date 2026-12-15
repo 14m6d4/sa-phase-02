@@ -87,5 +87,3 @@ identity 1, Waiting Room, Redis và payment stub 2, catalogue và Kafka 3, sales
 - **Kill một sales instance** (#41): 5.7% request thất bại trong fault so với target 1%, phục hồi 6 s
   sau khi kill. Phần lớn lỗi là 391 claim nhận 503 trong khi database breaker của instance còn sống
   mở khoảng 3 s.
-- **Login bulkhead: chưa đo.** Phiên cuối không chạy `login` ở gấp đôi ceiling của nó cạnh `browse` và
-  `book`, và `login` của phase 2 không giữ được bước nào để nhân đôi.

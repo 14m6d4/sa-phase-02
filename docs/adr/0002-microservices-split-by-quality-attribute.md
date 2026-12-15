@@ -87,5 +87,3 @@ identity 1, Waiting Room, Redis and payment stub 2, catalogue and Kafka 3, sales
 - **Kill one sales instance** (#41): 5.7% of requests failed in the fault against the 1% target, recovered 6 s
   after the kill. Most of the failures are 391 claims that got 503 while the surviving instance's database breaker
   was open for about 3 s.
-- **Login bulkhead: not measured.** The final session ran no `login` at twice its ceiling beside `browse` and
-  `book`, and phase 2's `login` held no step to double.

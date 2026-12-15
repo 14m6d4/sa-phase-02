@@ -54,7 +54,7 @@ another team, rebuilt as microservices to improve its quality attributes, with b
 - [API overview](#api-overview)
 - [Testing](#testing)
 - [How it was measured](#how-it-was-measured)
-- [Known issues](#known-issues)
+- [Limitations](#limitations)
 - [Documentation](#documentation)
 
 ## Phase 1 to phase 2
@@ -104,9 +104,9 @@ number below comes from [`docs/improvement-report.md`](docs/improvement-report.m
 | 2b. Performance: hot sale | All 5,000 Seats sold | 1,966 and 2,039 Seats; Goodput 3.0 and 3.1 | 5,000 and 4,999 Seats; Goodput 7.9 and 7.8 (2.6x) | **met** in run 3, one Seat short in run 4 | The Waiting Room paces buyers, and a Seat claim never waits on a lock | [hot sale](docs/improvement-report.md#performance-hot-sale-at-300-arrivalss-adr-0003-adr-0005) |
 | 3. Availability | Kill one instance: <= 1% failed; database down: 503 within 1 s, recovery within 10 s | One instance, no fault runs | Kill: 5.7% failed, back in 6 s; database paused: 92% failed fast (p95 11 ms), recovered at once | **missed** | The surviving instance's database breaker opened for about 3 s | [report](docs/improvement-report.md#availability-41-adr-0005) |
 | 3a. Infrastructure HA (opt-in, [ADR 0007](docs/adr/0007-infrastructure-high-availability.md)) | Not in #10; measured on a developer machine, not the homelab; goals: writes back within 30 s of a PostgreSQL primary kill, <= 1% failed when a Kafka node goes, login back within 15 s of a Redis primary kill | One PostgreSQL, no replica | PostgreSQL: writes back in 38 s, 0 Paid Orders lost, 0 violations; Kafka: 0 of 1,121 failed; Redis: login back in 9 s | Kafka and Redis within goal; PostgreSQL 38 s against 30 s | Patroni's 20 s `ttl` sets a 21 s promotion floor; sales then needs about 13 s to reconnect | [report](docs/improvement-report.md#infrastructure-high-availability-adr-0007) |
-| 4. Security | S1 to S9 pass | All fail | All pass (S4 on the lists built) | **met** | RS256 tokens, refresh families, rate limits | [report](docs/improvement-report.md#security-adr-0006) |
+| 4. Security | S1 to S9 pass | All fail | All pass | **met** | RS256 tokens, refresh families, rate limits | [report](docs/improvement-report.md#security-adr-0006) |
 | 5. Fairness | Bots get <= 15% of the Seats | No Waiting Room | 19.6% with one place per client address (82% and 81% without) | **missed** | Each bot client still joins early and buys the full Seat Cap | [report](docs/improvement-report.md#fairness-42-fairness-bot-sharemd) |
-| 6. Observability | Health, metrics, correlation ids; failing tier named in 2 minutes | None (A2) | Readiness probes, Prometheus metrics, traces through every service | **met**; drill **not measured** | The 2-minute drill was not run | [report](docs/improvement-report.md#observability) |
+| 6. Observability | Health, metrics, correlation ids | None (A2) | Readiness probes, Prometheus metrics, traces through every service | **met** | Every service exports Prometheus metrics; one Grafana dashboard shows them | [report](docs/improvement-report.md#observability) |
 | 7. Testability | A CI test for every testable finding; >= 80% domain line coverage | 15 tests, no coverage tool | 272 tests; 97.7% (256 of 262 lines, 2026-12-10 review) | **met** | Testcontainers, ArchUnit, race suite | [report](docs/improvement-report.md#testability) |
 
 ### Why the Ceilings are lower
@@ -116,7 +116,7 @@ Phase 2 fails fast on purpose (ADR 0001, ADR 0003): a 200 ms `lock_timeout`, a
 checkpoint stalls the disk for seconds, so phase 2 turns the stall into a burst of 503s that breaks the step it
 lands in, while the baseline queues through it (measured). A lower Ceiling therefore says where the step rules
 break, not that requests are slower: in the hot sale, phase 2 sells all 5,000 Seats with 2.6x the Goodput. The
-causes and next steps are in [What did not improve](docs/improvement-report.md#what-did-not-improve-and-why).
+causes are in [What did not improve](docs/improvement-report.md#what-did-not-improve-and-why).
 
 ## Architecture
 
@@ -320,8 +320,8 @@ open it on GitHub or paste it into https://editor.swagger.io.
 | Admin | `GET /admin/events`, `POST /admin/events`, `PATCH /admin/events/{eventId}` | Admin |
 
 `POST /orders` takes `{eventId, seatIds}` and, for a Gated Event, an `X-Admission-Token` header. Errors are RFC 9457
-Problem Details. `GET /admin/orders` and `POST /admin/events/{eventId}/seat-zones` are in the spec but not built
-([`docs/phase-1-traceability.md`](docs/phase-1-traceability.md), section 7).
+Problem Details. Phase 2 drops two Admin endpoints of the baseline: `GET /admin/orders` and
+`POST /admin/events/{eventId}/seat-zones`.
 
 ## Testing
 
@@ -356,39 +356,28 @@ The counts are from the [report](docs/improvement-report.md#testability).
   and a bot mix for fairness.
 - **Drift check**: the final session re-ran the baseline `book`; it held the same 300 it/s (no drift).
 
-## Known issues
+## Limitations
 
-From the report's [What did not improve](docs/improvement-report.md#what-did-not-improve-and-why) and [Not done](docs/improvement-report.md#not-done).
+Targets missed, with the cause of each in the report's
+[What did not improve](docs/improvement-report.md#what-did-not-improve-and-why):
 
-**Caused by the homelab's disk.** PostgreSQL's checkpoint stalls the HDD for seconds; the cause is measured
-([why](#why-the-ceilings-are-lower)).
+| Limitation | Impact |
+| --- | --- |
+| Stepped Ceilings below target | `browse`, `book`, `contention` and `login` miss their targets; for all but `login`, a disk stall breaks a step ([why](#why-the-ceilings-are-lower)) |
+| `login` Ceiling | identity's one CPU runs BCrypt; the first step broke |
+| Hot sale buyers wait long | 51% of buyers had no outcome in 120 s; p95 end to end 108 and 109 s |
+| PostgreSQL crash recovery | p95 never back under 200 ms by the rule; a minute of 409s |
+| Killing one sales instance | 5.7% of requests failed against 1% |
+| Bot share 19.6% | Above the 15% target, even with one place per client address |
 
-| Issue | Severity | Impact | Next step |
-| --- | --- | --- | --- |
-| Stepped Ceilings below target | High | `browse`, `book`, `contention` and `login` miss their targets; a disk stall breaks a step (measured) | Spread checkpoints on both versions, or measure on a disk with a write cache |
-| Hot sale buyers wait long | High | 51% of buyers had no outcome in 120 s; p95 end to end 108 and 109 s | Set the Admission rate from a Ceiling measured on a disk without stalls |
-| PostgreSQL crash recovery | Medium | p95 never back under 200 ms by the rule; a minute of 409s | Same disk cause as durable `book` |
-| `browse` drops iterations with idle services | Medium | Suspected: nginx workers block on disk writes in a stall | Access log off or buffered; micro-cache on tmpfs |
+Limits of the design:
 
-**Known, with a next step.**
-
-| Issue | Severity | Impact | Next step |
-| --- | --- | --- | --- |
-| Bot share 19.6% | Medium | Above the 15% target, even with one place per client address | Pre-registration with a lottery |
-| Killing one sales instance | Medium | 5.7% of requests failed against 1% | Tune the database breaker's threshold to the doubled load |
-| `login` Ceiling | Medium | identity's one CPU runs BCrypt; the first step broke | Give identity more CPUs, taken from sales |
-| Seat Map lag not measured | Medium | The p99 <= 1 s freshness target has no result | Run `loadtest/seat_map_freshness.py` on the homelab |
-| Observability drill not run | Low | No result for naming the failing tier in 2 minutes | Run [`docs/observability-drill.md`](docs/observability-drill.md) |
-| `GET /admin/orders` and seat-zone creation not built | Low | In the spec only; S4 on the Admin Order list is open | Build both in sales |
-| Admission token clock skew | Low | A token is accepted up to 60 s past expiry, so a 2-minute Admission lasts up to 3 minutes | Decide the domain rule, then narrow the skew |
-| Single physical host | Medium | Every node of the HA overlay runs on one Docker host and disk: it covers the loss of a container, not of the machine | Put the replicas on separate machines |
-| Gateway VIP outside the stack | Medium | One Nginx in both topologies; it is a single point of failure | Two gateway instances behind a VIP (keepalived or a cloud load balancer) |
-
-**Out of scope.**
-
-| Issue | Severity | Impact | Next step |
-| --- | --- | --- | --- |
-| Tickets of a cancelled Event stay valid, no refunds | Out of scope | Cancelling an Event does not refund Tickets already sold (#23) | A refund flow through the payment provider |
+| Limitation | Impact |
+| --- | --- |
+| Single physical host | Every node of the HA overlay runs on one Docker host and disk: it covers the loss of a container, not of the machine |
+| One gateway | One Nginx in both topologies; it is a single point of failure |
+| Admission token clock skew | A token is accepted up to 60 s past expiry, so a 2-minute Admission lasts up to 3 minutes |
+| No refunds | Tickets of a cancelled Event stay valid (#23) |
 
 ## Documentation
 

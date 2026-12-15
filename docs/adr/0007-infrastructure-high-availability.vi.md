@@ -103,9 +103,7 @@ Paid trong Event). Synchronous standby được promote, nên không thao tác g
 - thêm vài giây nữa cho đến khi có 3 giây liên tiếp sạch.
 
 Trong lúc fault, 548 trên 661 request thất bại (547 trong số đó là 503), mỗi request trong vòng 0.65 s (p95 của lỗi 508 ms): sales
-fail fast và không có gì bị dồn ứ. Bước tiếp theo là tinh chỉnh sales cho overlay: backoff của Hikari và thời gian chờ của breaker ngắn hơn khi
-database URL chỉ định nhiều host, để sales theo kịp việc promote trong vài giây, điều này sẽ đưa
-thời gian đo được về gần mức sàn khoảng 21 s của Patroni. Run đầu tiên (`kill-pg-primary-run1`, trước khi có lỗi DNS
+fail fast và không có gì bị dồn ứ. Run đầu tiên (`kill-pg-primary-run1`, trước khi có lỗi DNS
 nhanh) mất 41 s: Patroni promote sau 22.6 s (`ttl` cộng một lần tra cứu 8 s peer đã chết), và pgjdbc tiếp tục
 retry host đã chết cho đến 12.5 s sau khi promote.
 
