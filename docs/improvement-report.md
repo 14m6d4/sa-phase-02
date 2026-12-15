@@ -2,8 +2,8 @@
 
 English | [Tiếng Việt](improvement-report.vi.md)
 
-Phase 2 against phase 1 (`phase-01-baseline`), target by target. This report covers the targets of #10 that were
-measured. Their priority is also the resolution of #10: when two conflict, the earlier one wins.
+This report compares phase 2 with phase 1 (`phase-01-baseline`), target by target, for the targets of #10 that were
+measured. #10 also ranks them: when two conflict, the earlier one wins.
 
 1. Data integrity
 2. Performance/scalability
@@ -13,16 +13,22 @@ measured. Their priority is also the resolution of #10: when two conflict, the e
 6. Observability
 7. Testability/maintainability
 
-#10 put data integrity first, ahead of performance, where #1 had started, so speed is never bought with a wrong
-Seat owner: a cached Seat Map may be stale, but the database always decides who owns a Seat. The same rule is why
-phase 2 fails fast instead of waiting on a busy database, which costs it Ceiling below (ADR 0003). Deployability
-has no target.
+**Why data integrity comes first.** #1 had started with performance; #10 moved data integrity ahead of it, so speed is
+never bought with a wrong Seat owner. A cached Seat Map may be stale, but the database always decides who owns a Seat.
+The same rule is why phase 2 fails fast instead of waiting on a busy database, which costs it Ceiling below
+(ADR 0003). Deployability has no target.
 
-Load numbers come from the homelab (ADR 0005): the baseline in session 1 (#40, 2026-12-01), phase 2 in the final
-session (#43, 2026-12-06) and one later `bots` run (#104, 2026-12-11) on the same `sut` CPU budget, with a drift check that found no drift. Each row links its
-data in `results/`; `python3 loadtest/report.py results/<run>` reprints a run. The defects behind the targets are in
-[`phase-1-findings.md`](phase-1-findings.md); [`phase-1-traceability.md`](phase-1-traceability.md) maps each one to
-its fix and tests.
+**Where the load numbers come from.** All runs are on the homelab with the same `sut` CPU budget (ADR 0005), and a
+drift check found no drift:
+
+- Baseline: session 1 (#40, 2026-12-01).
+- Phase 2: the final session (#43, 2026-12-06) and one later `bots` run (#104, 2026-12-11).
+
+**Where to look further:**
+
+- Each row links its data in `results/`; `python3 loadtest/report.py results/<run>` reprints a run.
+- [`phase-1-findings.md`](phase-1-findings.md) lists the defects behind the targets.
+- [`phase-1-traceability.md`](phase-1-traceability.md) maps each defect to its fix and tests.
 
 ## Summary
 
@@ -36,13 +42,15 @@ its fix and tests.
 | 6. Observability | met | Readiness probes, metrics and traces through every service |
 | 7. Testability | met | 272 tests; 97.7% line coverage of the domain packages (2026-12-10 review) |
 
-Rates are in it/s, iterations per second: one iteration is one pass through a scenario's script. The SLO
-(service-level objective) is set by the step rules of ADR 0005, among them p95 at most 200 ms, at most 1%
-unexpected failures and no dropped iteration. A Ceiling and Goodput are defined in [`GLOSSARY.md`](../GLOSSARY.md). The sections below give
-each number and its run.
+**Terms:**
 
-**Verdicts:** met or missed. A row that improved on the baseline but
-missed its target says missed.
+- **it/s:** iterations per second; one iteration is one pass through a scenario's script.
+- **SLO** (service-level objective): the step rules of ADR 0005, among them p95 at most 200 ms, at most 1% unexpected
+  failures and no dropped iteration.
+- **Ceiling** and **Goodput:** defined in [`GLOSSARY.md`](../GLOSSARY.md).
+- **Verdicts:** met or missed. A row that improved on the baseline but missed its target says missed.
+
+The sections below give each number and its run.
 
 ## Results
 
@@ -70,10 +78,13 @@ Highest step held, in it/s; "none" means the first step broke.
 
 Data: `results/2026-12-01-baseline-{browse,book,contention,login}-*`, `results/2026-12-06-phase2-{browse,book,contention,login}-*`.
 
-A Ceiling is where the step rules first break, not how fast one request is (`GLOSSARY.md`). No scenario reached its
-target; "Targets missed, and why" below explains each one. Two rows are not like for like: every phase 2 `book`
-iteration waits about 100 ms on the payment stub, which the baseline does not call, and `login` runs BCrypt on
-identity's one CPU, where the baseline's backend had nine.
+No scenario reached its target; "Targets missed, and why" below explains each one. A Ceiling is where the step rules
+first break, not how fast one request is (`GLOSSARY.md`).
+
+Two rows are not like for like:
+
+- Every phase 2 `book` iteration waits about 100 ms on the payment stub, which the baseline does not call.
+- `login` runs BCrypt on identity's one CPU, where the baseline's backend had nine.
 
 #### Cost of the split (ADR 0002)
 
@@ -89,10 +100,13 @@ seconds 10 to 53 of the step.
 | `book` at 200 it/s, CPU of all Java services | 94% and 93% | 275% (run 1) |
 | `login` at 10 it/s, median latency | 80 and 78 ms | 172 and 103 ms |
 
-The design spends CPU and commits to buy isolation and a cheap read side. Reads gain the most: the gateway's
-micro-cache and catalogue answer them without touching sales. A write costs more, since the outbox, Kafka and
-catalogue's projection work on every Order. `login` has only identity's CPU, and in return a login storm cannot take
-CPU from a sale. The table compares the whole design, not the network hops alone.
+The design spends CPU and commits to buy isolation and a cheap read side:
+
+- **Reads gain the most.** The gateway's micro-cache and catalogue answer them without touching sales.
+- **A write costs more**, since the outbox, Kafka and catalogue's projection work on every Order.
+- **`login` has only identity's CPU.** In return a login storm cannot take CPU from a sale.
+
+The table compares the whole design, not the network hops alone.
 
 ### Performance, hot sale at 300 arrivals/s (ADR 0003, ADR 0005)
 
@@ -137,21 +151,26 @@ Data: `results/2026-12-06-phase2-fault-*` (`crash-postgres-durable-run1` is void
 
 #### Infrastructure high availability (ADR 0007)
 
-Not a target of #10 and not part of the verdicts above: the default topology has one PostgreSQL, Redis and Kafka.
-The opt-in overlay `docker-compose.ha.yml` replicates them (Patroni with a synchronous standby, Redis Sentinel,
-3 KRaft nodes). Measured with `faults.sh` on Docker Compose on a developer machine, `book` at 20 it/s with two
-sales instances; the goals were set with the overlay.
+Not a target of #10 and not part of the verdicts above: the default topology has one PostgreSQL, Redis and Kafka. The
+opt-in overlay `docker-compose.ha.yml` replicates them (Patroni with a synchronous standby, Redis Sentinel, 3 KRaft
+nodes).
 
-| Fault | Goal | Measured | Note |
-| --- | --- | --- | --- |
-| Kill the PostgreSQL primary | writes back within 30 s; invariants hold; no Paid Order lost | 38 s; 11 of 11 invariants with 0 violations; 0 Paid Orders lost | Patroni promotion about 21 s (its 20 s `ttl` is the floor), then about 13 s for sales to reconnect |
-| Kill a Kafka node (the active controller) | <= 1% failed | 0 of 1,121 failed | |
-| Kill the Redis primary | login back within 15 s | Sentinel promoted after 8.9 s, login back after 9 s | `book`: 0 of 862 failed |
+Measured with `faults.sh` on Docker Compose on a developer machine, `book` at 20 it/s with two sales instances. The
+goals were set with the overlay.
 
-With a synchronous standby promoted, no acknowledged write was lost. The time after the promotion is on the client
-side (inferred from the sales logs): Hikari's backoff between failed connection attempts and the database breaker's
-wait. Data:
-`results/2026-12-15-ha-compose-*` (the `run2`s count; ADR 0007 has both runs).
+| Fault | Goal | Measured |
+| --- | --- | --- |
+| Kill the PostgreSQL primary | writes back within 30 s; invariants hold; no Paid Order lost | 38 s; 11 of 11 invariants with 0 violations; 0 Paid Orders lost |
+| Kill a Kafka node (the active controller) | <= 1% failed | 0 of 1,121 failed |
+| Kill the Redis primary | login back within 15 s | Sentinel promoted after 8.9 s, login back after 9 s; `book`: 0 of 862 failed |
+
+- **No acknowledged write was lost**, since a synchronous standby was promoted.
+- **The 38 s** are about 21 s for Patroni's promotion (its 20 s `ttl` is the floor), then about 13 s for sales to
+  reconnect, and a few seconds until the recovery rule holds.
+- **The reconnect time is on the client side** (inferred from the sales logs): Hikari's backoff between failed
+  connection attempts and the database breaker's wait.
+
+Data: `results/2026-12-15-ha-compose-*` (the `run2`s count; ADR 0007 has both runs).
 
 ### Security (ADR 0006)
 
@@ -188,10 +207,12 @@ Data: `results/2026-12-06-phase2-bots-run{2,3}`, `results/2026-12-11-phase2-bots
 | Target | Baseline | Phase 2 | Verdict |
 | --- | --- | --- | --- |
 | A regression test in CI for every testable finding | 15 `@Test` methods, Mockito or a bare `contextLoads` | 272 JUnit tests (197 on Testcontainers, 75 in-process), ArchUnit, race suite, security probes, smoke | **met** except the gaps in the traceability matrix |
-| JaCoCo line coverage >= 80% on the domain layer | no coverage tool | 256 of 262 lines (97.7%, measured at the 2026-12-10 review `5c90962`, before PR #124 added Customer list domain types): sales 100%, identity 99.0%, catalogue 100%, waiting-room 89.8% | **met** |
+| JaCoCo line coverage >= 80% on the domain layer | no coverage tool | 256 of 262 lines (97.7%): sales 100%, identity 99.0%, catalogue 100%, waiting-room 89.8% | **met** |
 
-The domain packages are small by design: Seat ownership lives in SQL statements in the adapters (ADR 0001, ADR 0003),
-which the Testcontainers tests and the race suite cover; #10 sets no coverage target for adapters.
+The coverage was measured at the 2026-12-10 review (`5c90962`), before PR #124 added Customer list domain types.
+
+The domain packages are small by design. Seat ownership lives in SQL statements in the adapters (ADR 0001, ADR 0003),
+which the Testcontainers tests and the race suite cover. #10 sets no coverage target for adapters.
 
 ### Architecture review of 2026-12-10
 
@@ -200,14 +221,44 @@ together through #118. None changes behaviour on a measured path.
 
 | Change | Ticket (decision) | What it gives |
 | --- | --- | --- |
-| One Admission token contract | #112 (#108) | `AdmissionToken` in `common-security` alone knows the claims of an Admission token: the Waiting Room signs and sales verifies through it, and one bounded JWKS helper (`Jwks.bounded`) serves both that verifier and the access token decoder. An in-process contract test runs the real signer against the real verifier (9 cases: a valid token, its lifetime, and wrong Customer, wrong Event, expired, forged, other issuer, other token type and malformed tokens admitting nobody). It replaces the signer copy `TestAdmissions` and 8 Docker-backed cases of `GatedOrderTest`. |
-| Named Hold and Grace predicates | #113 (#109) | `JdbcOrders` writes each time rule once (Hold running, lapsed, within Grace, Seat claimable) and builds every statement of the Order lifecycle from them; Grace is added in SQL only, no longer also in Java. #23 stays matched statement for statement. One `lapse()` test helper reads `sales.grace` instead of three copies hard-coding 30 s, and a new case checks that a claim lasts until Grace ends. |
-| `Payments` tested against the real adapter | #114 (#109) | `PaymentsTest` runs through `Payments` against the real `JdbcOrders` on PostgreSQL, with the in-memory payment provider. `FakeOrders`, which had drifted from the SQL, is gone, as are the cases the HTTP pay tests already cover: 12 in-process cases became 10 Docker-backed ones. |
-| In-process Event and Waiting Room tests | #116 (#110) | `NewEvent` rejects an end not after the start for every caller, not only the admin endpoint, and one without its start or end (3 cases). `WaitingRoomTest` builds the Waiting Room with stubs for the line and the Gated Events and the real signer (4 cases: `Retry-After` bounds, the Admission token and its expiry, stopping on an outage, an Event that is not gated). |
-| Race rerun | #115 (#109) | See below. |
+| One Admission token contract | #112 (#108) | Signer and verifier share one class |
+| Named Hold and Grace predicates | #113 (#109) | Each time rule is written once |
+| `Payments` tested against the real adapter | #114 (#109) | No fake that can drift from the SQL |
+| In-process Event and Waiting Room tests | #116 (#110) | Their rules are tested without Docker |
+| Race rerun | #115 (#109) | The write path still passes I1 to I13 |
 
-Measured with `./mvnw clean verify` on `main` before the review (`ccbe881`) and on the review's tip (`5c90962`), plus the `RedisLineTest` case added after it.
-A test is one Surefire execution; it is Docker-backed when its class starts a Testcontainers PostgreSQL, Redis or Kafka.
+**One Admission token contract.** `AdmissionToken` in `common-security` alone knows the claims of an Admission token:
+the Waiting Room signs and sales verifies through it. One bounded JWKS helper (`Jwks.bounded`) serves both that verifier
+and the access token decoder.
+
+- An in-process contract test runs the real signer against the real verifier in 9 cases: a valid token, its lifetime,
+  and tokens that admit nobody (wrong Customer, wrong Event, expired, forged, other issuer, other token type,
+  malformed).
+- It replaces the signer copy `TestAdmissions` and 8 Docker-backed cases of `GatedOrderTest`.
+
+**Named Hold and Grace predicates.** `JdbcOrders` writes each time rule once (Hold running, lapsed, within Grace, Seat
+claimable) and builds every statement of the Order lifecycle from them. #23 stays matched statement for statement.
+
+- Grace is added in SQL only, no longer also in Java.
+- One `lapse()` test helper reads `sales.grace` instead of three copies hard-coding 30 s.
+- A new case checks that a claim lasts until Grace ends.
+
+**`Payments` against the real adapter.** `PaymentsTest` runs through `Payments` against the real `JdbcOrders` on
+PostgreSQL, with the in-memory payment provider. `FakeOrders`, which had drifted from the SQL, is gone, as are the cases
+the HTTP pay tests already cover: 12 in-process cases became 10 Docker-backed ones.
+
+**In-process Event and Waiting Room tests.**
+
+- `NewEvent` rejects an end not after the start for every caller, not only the admin endpoint, and an Event without its
+  start or end (3 cases).
+- `WaitingRoomTest` builds the Waiting Room with the real signer and stubs for the line and the Gated Events (4 cases:
+  `Retry-After` bounds, the Admission token and its expiry, stopping on an outage, an Event that is not gated).
+
+#### Test counts before and after the review
+
+Measured with `./mvnw clean verify` on `main` before the review (`ccbe881`) and on the review's tip (`5c90962`), plus
+the `RedisLineTest` case added after it. A test is one Surefire execution. It is Docker-backed when its class starts a
+Testcontainers PostgreSQL, Redis or Kafka.
 
 | Measure | Before | After |
 | --- | --- | --- |
@@ -219,21 +270,42 @@ A test is one Surefire execution; it is Docker-backed when its class starts a Te
 | In-process tests | 71 | 75 |
 | All tests | 260 | 268 |
 
-In-process tests grow by only 4 on purpose: the Admission token (+9), Event (+3) and Waiting Room (+4) rules moved
-off Docker, while `Payments` moved onto PostgreSQL (-12 in-process, +10 Docker-backed) because a fake of the Order
-lifecycle adapter had drifted from its SQL (#109). Docker-backed tests grow by 4 although `GatedOrderTest` lost 8
-cases; one of them is a new `RedisLineTest` case for how long an Admission lasts. Both runs were on Windows, where two key-file tests that need POSIX file permissions error; they pass in CI and
-are counted above. Later PRs added 4 more Docker-backed tests — `CustomerListsTest` (+3, PR #124) and `SalesTopicProvisionerTest` (+1, PR #129) — bringing `main` to 272 tests (197 Docker-backed, 75 in-process).
+**In-process tests grow by only 4 on purpose.** `Payments` moved onto PostgreSQL because a fake of the Order lifecycle
+adapter had drifted from its SQL (#109):
 
-**Race rerun.** The predicates sit on the measured write path, so `loadtest/races.sh` ran I1 to I13 again on Docker
-Compose at `57f548a`, the commit that lands #113, with the settings of the clean rerun in ADR 0003 (100 rounds,
-concurrency 20, one sales instance, Grace 1 s, provider latency 1.2 s): 0 violations in 100 of 100 rounds each, no
-5xx, SQL invariants pass, so every provider charge was voided or its Order Paid. Data:
-`results/2026-12-10-phase2-races-compose`. The review fixes then rewrote the SQL of `LAPSED` and `STILL_CLAIMED`
-and added the `sales.grace` startup check, so the run was repeated at `319475e`, the final code, with the same
-settings and the same result; that is the final measurement (`results/2026-12-10-phase2-races-compose-final`). The homelab numbers in this report keep the commit they were measured
-at: `5384cd7`, a few runs at `3323b8c` or `b8be15c` (ADR 0005), all before the review, and the bot run with one place
-per client address at `6ddb34f`, after it (#104).
+| Rules moved | In-process | Docker-backed |
+| --- | --- | --- |
+| Admission token | +9 | -8 (`GatedOrderTest`) |
+| Event | +3 | |
+| Waiting Room | +4 | |
+| `Payments` | -12 | +10 |
+
+Docker-backed tests grow by 4 in total; one of the added cases is a new `RedisLineTest` case for how long an Admission
+lasts.
+
+**Failures on Windows.** Both runs were on Windows, where two key-file tests that need POSIX file permissions error. They
+pass in CI and are counted above.
+
+**After the review**, PRs added 4 more Docker-backed tests: `CustomerListsTest` (+3, PR #124) and
+`SalesTopicProvisionerTest` (+1, PR #129). `main` has 272 tests (197 Docker-backed, 75 in-process).
+
+#### Race rerun
+
+The predicates sit on the measured write path, so `loadtest/races.sh` ran I1 to I13 again on Docker Compose. Both runs
+gave 0 violations in 100 of 100 rounds each, no 5xx, and SQL invariants pass, so every provider charge was voided or its
+Order Paid. The settings are those of the clean rerun in ADR 0003 (100 rounds, concurrency 20, one sales instance, Grace
+1 s, provider latency 1.2 s).
+
+| Run | Code | Data |
+| --- | --- | --- |
+| First | `57f548a`, the commit that lands #113 | `results/2026-12-10-phase2-races-compose` |
+| Final | `319475e`, the final code | `results/2026-12-10-phase2-races-compose-final` |
+
+The run was repeated because the review fixes rewrote the SQL of `LAPSED` and `STILL_CLAIMED` and added the
+`sales.grace` startup check.
+
+**Homelab numbers keep the commit they were measured at:** `5384cd7`, a few runs at `3323b8c` or `b8be15c` (ADR 0005),
+all before the review. The bot run with one place per client address is at `6ddb34f`, after it (#104).
 
 ## Targets missed, and why
 

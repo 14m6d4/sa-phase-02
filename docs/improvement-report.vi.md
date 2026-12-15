@@ -2,8 +2,8 @@
 
 [English](improvement-report.md) | Tiếng Việt
 
-Phase 2 so với phase 1 (`phase-01-baseline`), theo từng mục tiêu. Báo cáo này gồm các mục tiêu của #10 đã được đo.
-Thứ tự ưu tiên của chúng cũng là resolution của #10: khi hai mục tiêu xung đột, mục tiêu đứng trước được ưu tiên.
+Báo cáo này so sánh phase 2 với phase 1 (`phase-01-baseline`), theo từng mục tiêu, cho các mục tiêu của #10 đã được đo.
+#10 cũng xếp thứ tự ưu tiên cho chúng: khi hai mục tiêu xung đột, mục tiêu đứng trước được ưu tiên.
 
 1. Data integrity
 2. Performance/scalability
@@ -13,16 +13,22 @@ Thứ tự ưu tiên của chúng cũng là resolution của #10: khi hai mục 
 6. Observability
 7. Testability/maintainability
 
-#10 đặt data integrity lên đầu, trước performance, vốn là điểm khởi đầu của #1, để tốc độ không bao giờ được đánh đổi bằng
-một chủ sở hữu Seat sai: một Seat Map được cache có thể đã cũ, nhưng database luôn quyết định ai sở hữu một Seat. Cũng chính
-quy tắc này là lý do phase 2 fail fast thay vì chờ một database đang bận, điều khiến nó mất Ceiling ở phần dưới (ADR 0003).
-Deployability không có mục tiêu.
+**Vì sao data integrity đứng đầu.** #1 bắt đầu từ performance; #10 đưa data integrity lên trước, để tốc độ không bao giờ
+được đánh đổi bằng một chủ sở hữu Seat sai. Một Seat Map được cache có thể đã cũ, nhưng database luôn quyết định ai sở hữu
+một Seat. Cũng chính quy tắc này là lý do phase 2 fail fast thay vì chờ một database đang bận, điều khiến nó mất Ceiling ở
+phần dưới (ADR 0003). Deployability không có mục tiêu.
 
-Các số liệu tải đến từ homelab (ADR 0005): baseline trong session 1 (#40, 2026-12-01), phase 2 trong session cuối
-(#43, 2026-12-06) và một lần chạy `bots` sau đó (#104, 2026-12-11) trên cùng ngân sách CPU `sut`, kèm một lần kiểm tra drift không phát hiện drift nào. Mỗi hàng liên kết
-tới dữ liệu của nó trong `results/`; `python3 loadtest/report.py results/<run>` in lại một lần chạy. Các khiếm khuyết đằng sau các mục tiêu nằm trong
-[`phase-1-findings.md`](phase-1-findings.md); [`phase-1-traceability.md`](phase-1-traceability.md) ánh xạ từng khiếm khuyết tới
-bản sửa và các test của nó.
+**Các số liệu tải đến từ đâu.** Mọi lần chạy đều trên homelab với cùng ngân sách CPU `sut` (ADR 0005), và lần kiểm tra
+drift không phát hiện drift nào:
+
+- Baseline: session 1 (#40, 2026-12-01).
+- Phase 2: session cuối (#43, 2026-12-06) và một lần chạy `bots` sau đó (#104, 2026-12-11).
+
+**Xem thêm ở đâu:**
+
+- Mỗi hàng liên kết tới dữ liệu của nó trong `results/`; `python3 loadtest/report.py results/<run>` in lại một lần chạy.
+- [`phase-1-findings.md`](phase-1-findings.md) liệt kê các khiếm khuyết đằng sau các mục tiêu.
+- [`phase-1-traceability.md`](phase-1-traceability.md) ánh xạ từng khiếm khuyết tới bản sửa và các test của nó.
 
 ## Tóm tắt
 
@@ -36,13 +42,16 @@ bản sửa và các test của nó.
 | 6. Observability | đạt | Readiness probe, metric và trace xuyên qua mọi service |
 | 7. Testability | đạt | 272 test; 97.7% line coverage của các package domain (đợt review ngày 2026-12-10) |
 
-Tốc độ tính bằng it/s, iteration mỗi giây: một iteration là một lượt chạy qua script của một scenario. SLO
-(service-level objective) được đặt bởi các quy tắc bậc của ADR 0005, trong đó có p95 tối đa 200 ms, tối đa 1%
-lỗi ngoài dự kiến và không có iteration nào bị bỏ. Ceiling và Goodput được định nghĩa trong [`GLOSSARY.md`](../GLOSSARY.vi.md). Các phần dưới đây đưa ra
-từng con số và lần chạy của nó.
+**Thuật ngữ:**
 
-**Kết luận:** đạt (met) hoặc không đạt (missed). Một hàng đã cải thiện so với baseline nhưng
-không đạt mục tiêu thì ghi là không đạt.
+- **it/s:** iteration mỗi giây; một iteration là một lượt chạy qua script của một scenario.
+- **SLO** (service-level objective): các quy tắc bậc của ADR 0005, trong đó có p95 tối đa 200 ms, tối đa 1% lỗi ngoài dự
+  kiến và không có iteration nào bị bỏ.
+- **Ceiling** và **Goodput:** được định nghĩa trong [`GLOSSARY.md`](../GLOSSARY.vi.md).
+- **Kết luận:** đạt (met) hoặc không đạt (missed). Một hàng đã cải thiện so với baseline nhưng không đạt mục tiêu thì ghi
+  là không đạt.
+
+Các phần dưới đây đưa ra từng con số và lần chạy của nó.
 
 ## Kết quả
 
@@ -70,10 +79,13 @@ Bậc cao nhất giữ được, tính bằng it/s; "none" nghĩa là bậc đ�
 
 Dữ liệu: `results/2026-12-01-baseline-{browse,book,contention,login}-*`, `results/2026-12-06-phase2-{browse,book,contention,login}-*`.
 
-Ceiling là nơi các quy tắc bậc vỡ lần đầu, không phải tốc độ của một request (`GLOSSARY.md`). Không scenario nào đạt
-mục tiêu; phần "Những mục tiêu chưa đạt, và lý do" bên dưới giải thích từng mục. Hai hàng không so sánh tương đương được: mỗi
-iteration `book` của phase 2 chờ khoảng 100 ms ở payment stub, thứ mà baseline không gọi, và `login` chạy BCrypt trên
-một CPU của identity, trong khi backend của baseline có chín CPU.
+Không scenario nào đạt mục tiêu; phần "Những mục tiêu chưa đạt, và lý do" bên dưới giải thích từng mục. Ceiling là nơi các
+quy tắc bậc vỡ lần đầu, không phải tốc độ của một request (`GLOSSARY.md`).
+
+Hai hàng không so sánh tương đương được:
+
+- Mỗi iteration `book` của phase 2 chờ khoảng 100 ms ở payment stub, thứ mà baseline không gọi.
+- `login` chạy BCrypt trên một CPU của identity, trong khi backend của baseline có chín CPU.
 
 #### Chi phí của việc tách service (ADR 0002)
 
@@ -89,10 +101,13 @@ từ giây 10 đến giây 53 của bậc.
 | `book` ở 200 it/s, CPU của mọi service Java | 94% và 93% | 275% (run 1) |
 | `login` ở 10 it/s, độ trễ trung vị | 80 và 78 ms | 172 và 103 ms |
 
-Thiết kế này dùng thêm CPU và số lần commit để đổi lấy khả năng cô lập và một phía đọc rẻ. Phần đọc được lợi nhiều nhất:
-micro-cache của gateway và catalogue trả lời mà không chạm tới sales. Một thao tác ghi tốn hơn, vì outbox, Kafka và
-projection của catalogue phải xử lý mọi Order. `login` chỉ có CPU của identity, đổi lại một cơn bão login không thể lấy
-CPU của đợt bán vé. Bảng này so sánh toàn bộ thiết kế, không chỉ riêng các bước gọi qua mạng.
+Thiết kế này dùng thêm CPU và số lần commit để đổi lấy khả năng cô lập và một phía đọc rẻ:
+
+- **Phần đọc được lợi nhiều nhất.** Micro-cache của gateway và catalogue trả lời mà không chạm tới sales.
+- **Một thao tác ghi tốn hơn**, vì outbox, Kafka và projection của catalogue phải xử lý mọi Order.
+- **`login` chỉ có CPU của identity.** Đổi lại một cơn bão login không thể lấy CPU của đợt bán vé.
+
+Bảng này so sánh toàn bộ thiết kế, không chỉ riêng các bước gọi qua mạng.
 
 ### Performance, hot sale ở 300 arrivals/s (ADR 0003, ADR 0005)
 
@@ -137,21 +152,25 @@ Dữ liệu: `results/2026-12-06-phase2-fault-*` (`crash-postgres-durable-run1` 
 
 #### High availability của hạ tầng (ADR 0007)
 
-Không phải mục tiêu của #10 và không thuộc các kết luận ở trên: topology mặc định có một PostgreSQL, Redis và Kafka.
-Overlay tùy chọn `docker-compose.ha.yml` nhân bản chúng (Patroni với một synchronous standby, Redis Sentinel,
-3 node KRaft). Đo bằng `faults.sh` trên Docker Compose trên một máy của developer, `book` ở 20 it/s với hai
-instance sales; các mục tiêu được đặt cùng với overlay.
+Không phải mục tiêu của #10 và không thuộc các kết luận ở trên: topology mặc định có một PostgreSQL, Redis và Kafka. Overlay
+tùy chọn `docker-compose.ha.yml` nhân bản chúng (Patroni với một synchronous standby, Redis Sentinel, 3 node KRaft).
 
-| Fault | Mục tiêu | Đo được | Ghi chú |
-| --- | --- | --- | --- |
-| Kill PostgreSQL primary | ghi trở lại trong vòng 30 s; invariant giữ vững; không mất Paid Order nào | 38 s; 11 trên 11 invariant với 0 vi phạm; 0 Paid Order bị mất | Patroni promote mất khoảng 21 s (`ttl` 20 s của nó là mức sàn), rồi khoảng 13 s để sales kết nối lại |
-| Kill một node Kafka (active controller) | <= 1% thất bại | 0 trên 1,121 thất bại | |
-| Kill Redis primary | login trở lại trong vòng 15 s | Sentinel promote sau 8.9 s, login trở lại sau 9 s | `book`: 0 trên 862 thất bại |
+Đo bằng `faults.sh` trên Docker Compose trên một máy của developer, `book` ở 20 it/s với hai instance sales. Các mục tiêu
+được đặt cùng với overlay.
 
-Với một synchronous standby được promote, không write nào đã được xác nhận bị mất. Thời gian sau khi promote nằm ở phía client
-(suy ra từ log của sales): backoff của Hikari giữa các lần kết nối thất bại và thời gian chờ của breaker
-database. Dữ liệu:
-`results/2026-12-15-ha-compose-*` (các `run2` là lần được tính; ADR 0007 có cả hai lần chạy).
+| Fault | Mục tiêu | Đo được |
+| --- | --- | --- |
+| Kill PostgreSQL primary | ghi trở lại trong vòng 30 s; invariant giữ vững; không mất Paid Order nào | 38 s; 11 trên 11 invariant với 0 vi phạm; 0 Paid Order bị mất |
+| Kill một node Kafka (active controller) | <= 1% thất bại | 0 trên 1,121 thất bại |
+| Kill Redis primary | login trở lại trong vòng 15 s | Sentinel promote sau 8.9 s, login trở lại sau 9 s; `book`: 0 trên 862 thất bại |
+
+- **Không write nào đã được xác nhận bị mất**, vì một synchronous standby được promote.
+- **38 s đó** gồm khoảng 21 s để Patroni promote (`ttl` 20 s của nó là mức sàn), rồi khoảng 13 s để sales kết nối lại, và
+  vài giây cho đến khi quy tắc phục hồi được thỏa.
+- **Thời gian kết nối lại nằm ở phía client** (suy ra từ log của sales): backoff của Hikari giữa các lần kết nối thất bại
+  và thời gian chờ của breaker database.
+
+Dữ liệu: `results/2026-12-15-ha-compose-*` (các `run2` là lần được tính; ADR 0007 có cả hai lần chạy).
 
 ### Security (ADR 0006)
 
@@ -188,10 +207,12 @@ Dữ liệu: `results/2026-12-06-phase2-bots-run{2,3}`, `results/2026-12-11-phas
 | Mục tiêu | Baseline | Phase 2 | Kết luận |
 | --- | --- | --- | --- |
 | Một regression test trong CI cho mọi finding có thể test được | 15 method `@Test`, Mockito hoặc một `contextLoads` trơn | 272 JUnit test (197 trên Testcontainers, 75 in-process), ArchUnit, race suite, security probe, smoke | **đạt** trừ các khoảng trống trong traceability matrix |
-| JaCoCo line coverage >= 80% trên domain layer | không có công cụ coverage | 256 trên 262 dòng (97.7%, đo tại đợt review ngày 2026-12-10 `5c90962`, trước khi PR #124 thêm các kiểu domain cho danh sách Customer): sales 100%, identity 99.0%, catalogue 100%, waiting-room 89.8% | **đạt** |
+| JaCoCo line coverage >= 80% trên domain layer | không có công cụ coverage | 256 trên 262 dòng (97.7%): sales 100%, identity 99.0%, catalogue 100%, waiting-room 89.8% | **đạt** |
 
-Các package domain nhỏ là do thiết kế: quyền sở hữu Seat nằm trong các câu lệnh SQL ở adapter (ADR 0001, ADR 0003),
-được bao phủ bởi các test Testcontainers và race suite; #10 không đặt mục tiêu coverage cho adapter.
+Coverage được đo tại đợt review ngày 2026-12-10 (`5c90962`), trước khi PR #124 thêm các kiểu domain cho danh sách Customer.
+
+Các package domain nhỏ là do thiết kế. Quyền sở hữu Seat nằm trong các câu lệnh SQL ở adapter (ADR 0001, ADR 0003), được bao
+phủ bởi các test Testcontainers và race suite. #10 không đặt mục tiêu coverage cho adapter.
 
 ### Review kiến trúc ngày 2026-12-10
 
@@ -200,14 +221,43 @@ cùng nhau qua #118. Không thay đổi nào làm đổi hành vi trên một đ
 
 | Thay đổi | Ticket (quyết định) | Mang lại gì |
 | --- | --- | --- |
-| Một contract duy nhất cho Admission token | #112 (#108) | Chỉ riêng `AdmissionToken` trong `common-security` biết các claim của một Admission token: Waiting Room ký và sales xác minh thông qua nó, và một helper JWKS có giới hạn (`Jwks.bounded`) phục vụ cả verifier đó lẫn decoder của access token. Một contract test in-process chạy signer thật với verifier thật (9 case: một token hợp lệ, thời hạn của nó, và các token sai Customer, sai Event, hết hạn, giả mạo, issuer khác, loại token khác và sai định dạng đều không admit ai). Nó thay thế bản sao signer `TestAdmissions` và 8 case chạy trên Docker của `GatedOrderTest`. |
-| Các predicate Hold và Grace được đặt tên | #113 (#109) | `JdbcOrders` viết mỗi quy tắc thời gian một lần (Hold đang chạy, đã lapse, còn trong Grace, Seat có thể claim) và xây dựng mọi câu lệnh của vòng đời Order từ chúng; Grace chỉ được cộng trong SQL, không còn cộng thêm trong Java. #23 vẫn được khớp từng câu lệnh một. Một test helper `lapse()` đọc `sales.grace` thay cho ba bản sao hard-code 30 s, và một case mới kiểm tra rằng một claim kéo dài tới khi Grace kết thúc. |
-| `Payments` được test với adapter thật | #114 (#109) | `PaymentsTest` chạy qua `Payments` với `JdbcOrders` thật trên PostgreSQL, cùng payment provider in-memory. `FakeOrders`, vốn đã lệch khỏi SQL, bị loại bỏ, cũng như các case mà các test HTTP pay đã bao phủ: 12 case in-process thành 10 case chạy trên Docker. |
-| Test Event và Waiting Room in-process | #116 (#110) | `NewEvent` từ chối thời điểm kết thúc không sau thời điểm bắt đầu với mọi caller, không chỉ endpoint admin, và từ chối Event thiếu thời điểm bắt đầu hoặc kết thúc (3 case). `WaitingRoomTest` dựng Waiting Room với stub cho line và các Gated Event cùng signer thật (4 case: các giới hạn của `Retry-After`, Admission token và thời điểm hết hạn của nó, dừng khi có outage, một Event không được gate). |
-| Chạy lại race | #115 (#109) | Xem bên dưới. |
+| Một contract duy nhất cho Admission token | #112 (#108) | Signer và verifier dùng chung một class |
+| Các predicate Hold và Grace được đặt tên | #113 (#109) | Mỗi quy tắc thời gian chỉ được viết một lần |
+| `Payments` được test với adapter thật | #114 (#109) | Không còn bản fake có thể lệch khỏi SQL |
+| Test Event và Waiting Room in-process | #116 (#110) | Các quy tắc của chúng được test không cần Docker |
+| Chạy lại race | #115 (#109) | Đường ghi vẫn pass I1 đến I13 |
 
-Đo bằng `./mvnw clean verify` trên `main` trước đợt review (`ccbe881`) và trên đầu nhánh của đợt review (`5c90962`), cộng thêm case `RedisLineTest` được thêm sau đó.
-Một test là một lần thực thi Surefire; nó là test chạy trên Docker khi class của nó khởi động một PostgreSQL, Redis hoặc Kafka bằng Testcontainers.
+**Một contract duy nhất cho Admission token.** Chỉ riêng `AdmissionToken` trong `common-security` biết các claim của một
+Admission token: Waiting Room ký và sales xác minh thông qua nó. Một helper JWKS có giới hạn (`Jwks.bounded`) phục vụ cả
+verifier đó lẫn decoder của access token.
+
+- Một contract test in-process chạy signer thật với verifier thật trong 9 case: một token hợp lệ, thời hạn của nó, và các
+  token không admit ai (sai Customer, sai Event, hết hạn, giả mạo, issuer khác, loại token khác, sai định dạng).
+- Nó thay thế bản sao signer `TestAdmissions` và 8 case chạy trên Docker của `GatedOrderTest`.
+
+**Các predicate Hold và Grace được đặt tên.** `JdbcOrders` viết mỗi quy tắc thời gian một lần (Hold đang chạy, đã lapse, còn
+trong Grace, Seat có thể claim) và xây dựng mọi câu lệnh của vòng đời Order từ chúng. #23 vẫn được khớp từng câu lệnh một.
+
+- Grace chỉ được cộng trong SQL, không còn cộng thêm trong Java.
+- Một test helper `lapse()` đọc `sales.grace` thay cho ba bản sao hard-code 30 s.
+- Một case mới kiểm tra rằng một claim kéo dài tới khi Grace kết thúc.
+
+**`Payments` với adapter thật.** `PaymentsTest` chạy qua `Payments` với `JdbcOrders` thật trên PostgreSQL, cùng payment
+provider in-memory. `FakeOrders`, vốn đã lệch khỏi SQL, bị loại bỏ, cũng như các case mà các test HTTP pay đã bao phủ: 12
+case in-process thành 10 case chạy trên Docker.
+
+**Test Event và Waiting Room in-process.**
+
+- `NewEvent` từ chối thời điểm kết thúc không sau thời điểm bắt đầu với mọi caller, không chỉ endpoint admin, và từ chối
+  Event thiếu thời điểm bắt đầu hoặc kết thúc (3 case).
+- `WaitingRoomTest` dựng Waiting Room với signer thật cùng stub cho line và các Gated Event (4 case: các giới hạn của
+  `Retry-After`, Admission token và thời điểm hết hạn của nó, dừng khi có outage, một Event không được gate).
+
+#### Số lượng test trước và sau đợt review
+
+Đo bằng `./mvnw clean verify` trên `main` trước đợt review (`ccbe881`) và trên đầu nhánh của đợt review (`5c90962`), cộng
+thêm case `RedisLineTest` được thêm sau đó. Một test là một lần thực thi Surefire. Nó là test chạy trên Docker khi class của
+nó khởi động một PostgreSQL, Redis hoặc Kafka bằng Testcontainers.
 
 | Thước đo | Trước | Sau |
 | --- | --- | --- |
@@ -219,21 +269,43 @@ Một test là một lần thực thi Surefire; nó là test chạy trên Docker
 | Test in-process | 71 | 75 |
 | Tổng số test | 260 | 268 |
 
-Test in-process chỉ tăng 4 là có chủ đích: các quy tắc của Admission token (+9), Event (+3) và Waiting Room (+4) được chuyển
-ra khỏi Docker, trong khi `Payments` được chuyển sang PostgreSQL (-12 in-process, +10 chạy trên Docker) vì một bản fake của adapter vòng đời
-Order đã lệch khỏi SQL của nó (#109). Test chạy trên Docker tăng 4 mặc dù `GatedOrderTest` mất 8
-case; một trong số đó là case `RedisLineTest` mới cho thời gian một Admission tồn tại. Cả hai lần chạy đều trên Windows, nơi hai test về key file cần quyền file POSIX bị lỗi; chúng pass trong CI và
-được tính ở trên. Các PR sau đó bổ sung thêm 4 test chạy trên Docker — `CustomerListsTest` (+3, PR #124) và `SalesTopicProvisionerTest` (+1, PR #129) — đưa tổng trên `main` lên 272 test (197 chạy trên Docker, 75 in-process).
+**Test in-process chỉ tăng 4 là có chủ đích.** `Payments` được chuyển sang PostgreSQL vì một bản fake của adapter vòng đời
+Order đã lệch khỏi SQL của nó (#109):
 
-**Chạy lại race.** Các predicate nằm trên đường ghi đã được đo, nên `loadtest/races.sh` chạy lại I1 đến I13 trên Docker
-Compose tại `57f548a`, commit đưa #113 vào, với các thiết lập của lần chạy lại sạch trong ADR 0003 (100 vòng,
-concurrency 20, một instance sales, Grace 1 s, độ trễ provider 1.2 s): 0 vi phạm trong 100 trên 100 vòng mỗi loại, không có
-5xx, SQL invariant pass, nên mọi khoản charge của provider đều đã được void hoặc Order của nó đã Paid. Dữ liệu:
-`results/2026-12-10-phase2-races-compose`. Các bản sửa từ review sau đó viết lại SQL của `LAPSED` và `STILL_CLAIMED`
-và thêm kiểm tra `sales.grace` lúc khởi động, nên lần chạy được lặp lại tại `319475e`, code cuối cùng, với cùng
-thiết lập và cùng kết quả; đó là phép đo cuối cùng (`results/2026-12-10-phase2-races-compose-final`). Các số liệu homelab trong báo cáo này giữ commit mà chúng được đo
-tại đó: `5384cd7`, một vài lần chạy tại `3323b8c` hoặc `b8be15c` (ADR 0005), tất cả đều trước đợt review, và lần chạy bot với một chỗ
-cho mỗi địa chỉ client tại `6ddb34f`, sau đợt review (#104).
+| Quy tắc được chuyển | In-process | Chạy trên Docker |
+| --- | --- | --- |
+| Admission token | +9 | -8 (`GatedOrderTest`) |
+| Event | +3 | |
+| Waiting Room | +4 | |
+| `Payments` | -12 | +10 |
+
+Test chạy trên Docker tăng tổng cộng 4; một trong các case được thêm là case `RedisLineTest` mới cho thời gian một Admission
+tồn tại.
+
+**Lỗi trên Windows.** Cả hai lần chạy đều trên Windows, nơi hai test về key file cần quyền file POSIX bị lỗi. Chúng pass
+trong CI và được tính ở trên.
+
+**Sau đợt review**, các PR bổ sung thêm 4 test chạy trên Docker: `CustomerListsTest` (+3, PR #124) và
+`SalesTopicProvisionerTest` (+1, PR #129). `main` có 272 test (197 chạy trên Docker, 75 in-process).
+
+#### Chạy lại race
+
+Các predicate nằm trên đường ghi đã được đo, nên `loadtest/races.sh` chạy lại I1 đến I13 trên Docker Compose. Cả hai lần
+chạy đều cho 0 vi phạm trong 100 trên 100 vòng mỗi loại, không có 5xx, và SQL invariant pass, nên mọi khoản charge của
+provider đều đã được void hoặc Order của nó đã Paid. Các thiết lập là của lần chạy lại sạch trong ADR 0003 (100 vòng,
+concurrency 20, một instance sales, Grace 1 s, độ trễ provider 1.2 s).
+
+| Lần chạy | Code | Dữ liệu |
+| --- | --- | --- |
+| Đầu tiên | `57f548a`, commit đưa #113 vào | `results/2026-12-10-phase2-races-compose` |
+| Cuối cùng | `319475e`, code cuối cùng | `results/2026-12-10-phase2-races-compose-final` |
+
+Lần chạy được lặp lại vì các bản sửa từ review viết lại SQL của `LAPSED` và `STILL_CLAIMED` và thêm kiểm tra `sales.grace`
+lúc khởi động.
+
+**Các số liệu homelab giữ commit mà chúng được đo tại đó:** `5384cd7`, một vài lần chạy tại `3323b8c` hoặc `b8be15c`
+(ADR 0005), tất cả đều trước đợt review. Lần chạy bot với một chỗ cho mỗi địa chỉ client là tại `6ddb34f`, sau đợt review
+(#104).
 
 ## Những mục tiêu chưa đạt, và lý do
 
