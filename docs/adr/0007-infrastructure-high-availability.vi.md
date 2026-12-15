@@ -42,9 +42,10 @@ Overlay gồm có:
 - **Tra cứu DNS thất bại nhanh.** Mọi container tra cứu một peer trong lúc failover (Patroni, các Sentinel và các
   service) dừng tra cứu sau một lần thử 1 s. Nếu không có thiết lập này, trên Docker Desktop việc tra cứu tên của
   một container đã dừng phải mất 8 s mới thất bại.
-- **Gateway chỉ được mô tả trong tài liệu.** Nginx không giữ state nào ngoài micro-cache 1 s, nên hai instance phía sau một
-  virtual IP (keepalived/VRRP hoặc một cloud load balancer) sẽ loại bỏ nó khỏi vai trò single point of failure. VIP đó nằm
-  ngoài một Compose stack trên một host; overlay giữ một gateway.
+- **Gateway chỉ được mô tả trong tài liệu.** Nginx chỉ giữ micro-cache 1 s và các bộ đếm rate limit theo IP, và có thể mất
+  cả hai. Vì vậy hai instance phía sau một virtual IP (keepalived/VRRP hoặc một cloud load balancer) sẽ loại bỏ nó khỏi vai
+  trò single point of failure, nhưng mỗi instance sẽ đếm rate limit riêng. VIP đó nằm ngoài một Compose stack trên một
+  host; overlay giữ một gateway.
 
 Chạy nó với `COMPOSE_FILE=docker-compose.yml:docker-compose.ha.yml COMPOSE_PATH_SEPARATOR=:` (phần header của
 [`docker-compose.ha.yml`](../../docker-compose.ha.yml)). `deploy/pg-primary.sh` tìm PostgreSQL primary hiện tại

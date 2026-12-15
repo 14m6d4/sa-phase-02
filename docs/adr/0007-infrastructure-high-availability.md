@@ -43,9 +43,10 @@ The overlay consists of:
 - **Fast DNS failures.** Every container that looks up a peer during a failover (Patroni, the Sentinels and the
   services) gives up a lookup after one 1 s try: on Docker Desktop a lookup of a stopped container's name otherwise
   fails only after 8 s.
-- **The gateway is documented only.** Nginx holds no state but its 1 s micro-cache, so two instances behind a
-  virtual IP (keepalived/VRRP or a cloud load balancer) would remove it as a single point of failure. That VIP lives
-  outside a Compose stack on one host; the overlay keeps one gateway.
+- **The gateway is documented only.** Nginx keeps only its 1 s micro-cache and the per-IP rate-limit counters, and
+  can lose both. Two instances behind a virtual IP (keepalived/VRRP or a cloud load balancer) would therefore remove it
+  as a single point of failure, but each would count the rate limits on its own. That VIP lives outside a Compose stack
+  on one host; the overlay keeps one gateway.
 
 Run it with `COMPOSE_FILE=docker-compose.yml:docker-compose.ha.yml COMPOSE_PATH_SEPARATOR=:` (the header of
 [`docker-compose.ha.yml`](../../docker-compose.ha.yml)). `deploy/pg-primary.sh` finds the current PostgreSQL
