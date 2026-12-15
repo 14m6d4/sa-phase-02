@@ -7,7 +7,6 @@ English | [Tiếng Việt](README.vi.md)
 [![Tech stack](https://skillicons.dev/icons?i=java,spring,postgres,kafka,redis,nginx,maven,docker,githubactions)](#tech-stack)
 
 [![CI](https://github.com/14m6d4/sa-phase-02/actions/workflows/ci.yml/badge.svg)](https://github.com/14m6d4/sa-phase-02/actions/workflows/ci.yml)
-[![Nightly](https://github.com/14m6d4/sa-phase-02/actions/workflows/nightly.yml/badge.svg)](https://github.com/14m6d4/sa-phase-02/actions/workflows/nightly.yml)
 [![OpenAPI 3.0](https://img.shields.io/badge/OpenAPI-3.0-6BA539?logo=openapiinitiative&logoColor=white)](docs/api/openapi.yaml)
 ![Java 25](https://img.shields.io/badge/Java-25-007396?logo=openjdk&logoColor=white)
 ![Spring Boot 4.1](https://img.shields.io/badge/Spring%20Boot-4.1-6DB33F?logo=springboot&logoColor=white)

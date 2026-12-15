@@ -455,8 +455,7 @@ docker compose up -d --build --wait --scale sales=2
 bash loadtest/faults.sh pause-postgres
 ```
 
-The nightly workflow runs four of them at a light rate (job `faults`, reports as an artifact).
-Those numbers are only indicative on a 2-CPU runner: the homelab session measures (#43).
+Numbers from a small machine are only indicative: the homelab session measures (#43).
 
 ## Bot share (#42)
 
@@ -476,7 +475,6 @@ The report (`loadtest/results/<date>-phase2-bots/report.json`) gives the share o
 the 15% target of #10. `sql/invariants-v2.sql` checks for Seat Cap overruns.
 
 - Defaults: 450 humans, 50 × 10 bot accounts, 500 Seats.
-- The nightly workflow runs a scaled-down sale (job `fairness`).
 - `docs/fairness-bot-share.md` holds the measured share and the decision on pre-registration.
 
 ```sh
