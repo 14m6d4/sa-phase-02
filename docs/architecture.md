@@ -271,3 +271,16 @@ flowchart LR
 | Gateway | 1 Nginx, stateless | Not covered: two instances need a VIP outside the stack |
 
 Every node still runs on one Docker host, so the overlay covers the loss of a container, not of the machine.
+
+## 5. Operations
+
+- Monitoring: `docker compose -f deploy/observability/compose.yml up -d` starts Jaeger
+  (http://localhost:16686), Prometheus and Grafana (http://localhost:3000, dashboard "Hot sale");
+  add `-f deploy/observability/exporters.yml` to the system's `docker compose` for the PostgreSQL and
+  container exporters. On the homelab they run on `load` and `sut` (`SUT_HOST`, `LOAD_HOST`,
+  `PRIVATE_IP`); the UIs listen on 127.0.0.1 only, reach them over an SSH tunnel (`compose.yml` header).
+- Existing database volumes need the `catalogue` role and schema from
+  [ADR 0004](adr/0004-cqrs-catalogue-outbox-kafka.md) before the first catalogue start; fresh volumes get them
+  from `deploy/postgres/init.sql`. When upgrading an older stack whose `identity-keys` / `waiting-room-keys` volumes
+  were created as root, recreate them with `docker compose down -v` so the non-root runtime user (`uid 10001`) owns
+  the key files.

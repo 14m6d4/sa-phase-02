@@ -29,8 +29,19 @@ another team, rebuilt as microservices to improve its quality attributes, with b
 
 </div>
 
+## At a glance
+
+- **Data integrity:** races I1 to I13 found 0 violations in 100 of 100 rounds each; phase 1 broke I1 to I5 in every round.
+- **Hot sale:** phase 2 sold all 5,000 Seats (phase 1: about 2,000) with 2.6x the Goodput.
+- **Security:** S1 to S9 all pass; all failed in phase 1.
+- **Testability:** 15 tests became 268, with 97.7% line coverage of the domain.
+- **Below target, with the cause measured:** the stepped Ceilings (fail fast meets the homelab's disk stalls, by
+  design: [why](#why-the-ceilings-are-lower)), killing one instance (5.7% failed against 1%) and the bot share
+  (19.6% against 15%).
+
 ## Table of contents
 
+- [At a glance](#at-a-glance)
 - [Phase 1 to phase 2](#phase-1-to-phase-2)
 - [Results](#results)
 - [Architecture](#architecture)
@@ -89,7 +100,8 @@ number below comes from [`docs/improvement-report.md`](docs/improvement-report.m
 | Quality attribute | Target | Phase 1 | Phase 2 | Verdict | Why | Details |
 | --- | --- | --- | --- | --- | --- | --- |
 | 1. Data integrity | 0 violations over the race attempts | I1 to I5 violated in 100 of 100 rounds | I1 to I13: 0 violations in 100 of 100 rounds each | **met** | Every Seat claim is a conditional SQL statement in one database | [report](docs/improvement-report.md#data-integrity-adr-0003) |
-| 2. Performance | Ceilings: `browse` 5x, `book` and `contention` 2x, `login` 1x; hot sale: all 5,000 Seats sold | Ceilings 400, 300, 1,600, 60 it/s; hot sale: 1,966 and 2,039 Seats, Goodput 3.0 and 3.1 | Ceilings 800 (one of four runs), 150, 1,200, none; hot sale: 5,000 and 4,999 Seats, Goodput 7.9 and 7.8 | **missed** | Fail fast turns disk stalls into 503s (below) | [stepped](docs/improvement-report.md#performance-stepped-ceilings-adr-0002-adr-0005), [hot sale](docs/improvement-report.md#performance-hot-sale-at-300-arrivalss-adr-0003-adr-0005) |
+| 2a. Performance: stepped Ceilings | `browse` 5x, `book` and `contention` 2x, `login` 1x | 400, 300, 1,600, 60 it/s | 800 (one of four runs), 150, 1,200, none | **missed** | Fail fast turns disk stalls into 503s (below) | [stepped](docs/improvement-report.md#performance-stepped-ceilings-adr-0002-adr-0005) |
+| 2b. Performance: hot sale | All 5,000 Seats sold | 1,966 and 2,039 Seats; Goodput 3.0 and 3.1 | 5,000 and 4,999 Seats; Goodput 7.9 and 7.8 (2.6x) | **met** in run 3, one Seat short in run 4 | The Waiting Room paces buyers, and a Seat claim never waits on a lock | [hot sale](docs/improvement-report.md#performance-hot-sale-at-300-arrivalss-adr-0003-adr-0005) |
 | 3. Availability | Kill one instance: <= 1% failed; database down: 503 within 1 s, recovery within 10 s | One instance, no fault runs | Kill: 5.7% failed, back in 6 s; database paused: 92% failed fast (p95 11 ms), recovered at once | **missed** | The surviving instance's database breaker opened for about 3 s | [report](docs/improvement-report.md#availability-41-adr-0005) |
 | 3a. Infrastructure HA (opt-in, [ADR 0007](docs/adr/0007-infrastructure-high-availability.md)) | Not in #10; measured on a developer machine, not the homelab; goals: writes back within 30 s of a PostgreSQL primary kill, <= 1% failed when a Kafka node goes, login back within 15 s of a Redis primary kill | One PostgreSQL, no replica | PostgreSQL: writes back in 38 s, 0 Paid Orders lost, 0 violations; Kafka: 0 of 1,121 failed; Redis: login back in 9 s | Kafka and Redis within goal; PostgreSQL 38 s against 30 s | Patroni's 20 s `ttl` sets a 21 s promotion floor; sales then needs about 13 s to reconnect | [report](docs/improvement-report.md#infrastructure-high-availability-adr-0007) |
 | 4. Security | S1 to S9 pass | All fail | All pass (S4 on the lists built) | **met** | RS256 tokens, refresh families, rate limits | [report](docs/improvement-report.md#security-adr-0006) |
@@ -97,7 +109,9 @@ number below comes from [`docs/improvement-report.md`](docs/improvement-report.m
 | 6. Observability | Health, metrics, correlation ids; failing tier named in 2 minutes | None (A2) | Readiness probes, Prometheus metrics, traces through every service | **met**; drill **not measured** | The 2-minute drill was not run | [report](docs/improvement-report.md#observability) |
 | 7. Testability | A CI test for every testable finding; >= 80% domain line coverage | 15 tests, no coverage tool | 268 tests; 97.7% (256 of 262 lines) | **met** | Testcontainers, ArchUnit, race suite | [report](docs/improvement-report.md#testability) |
 
-**Why the Ceilings are lower.** Phase 2 fails fast on purpose (ADR 0001, ADR 0003): a 200 ms `lock_timeout`, a
+### Why the Ceilings are lower
+
+Phase 2 fails fast on purpose (ADR 0001, ADR 0003): a 200 ms `lock_timeout`, a
 500 ms wait for a database connection, then a database breaker. On the homelab's HDD, PostgreSQL's timed
 checkpoint stalls the disk for seconds, so phase 2 turns the stall into a burst of 503s that breaks the step it
 lands in, while the baseline queues through it (measured). A lower Ceiling therefore says where the step rules
@@ -126,14 +140,14 @@ flowchart LR
 
 Services are split by the quality attribute that drives each one ([ADR 0002](docs/adr/0002-microservices-split-by-quality-attribute.md)):
 
-| Service | Role |
-| --- | --- |
-| `gateway` | Nginx: routing, load balancing, gzip, micro-cache and ETag for the Seat Map, per-IP limits |
-| `identity` | Registers and logs in Customers, signs access tokens (BCrypt in its own process) |
-| `sales` | Every write: Event, Seat, Order, Ticket. PostgreSQL decides who owns a Seat |
-| `catalogue` | Read side: Event list, search and Seat Map, fed by sales' outbox over Kafka |
-| `waiting-room` | The line of each Gated Event in Redis, and Admission tokens that sales checks |
-| `payment-stub` | Stand-in payment provider with set latency and failure rate |
+| Service | Driven by | Role |
+| --- | --- | --- |
+| `gateway` | Performance, security | Nginx: routing, load balancing, gzip, micro-cache and ETag for the Seat Map, per-IP limits |
+| `identity` | Security, availability | Registers and logs in Customers, signs access tokens; its own process and CPUs keep BCrypt from starving the hot sale |
+| `sales` | Data integrity | Every write: Event, Seat, Order, Ticket. One database decides who owns a Seat, so no write crosses a service |
+| `catalogue` | Performance | Read side: Event list, search and Seat Map, fed by sales' outbox over Kafka; scales apart from the writes |
+| `waiting-room` | Fairness, performance | The line of each Gated Event in Redis, and Admission tokens that sales checks; paces buyers into sales |
+| `payment-stub` | Testability | Stand-in payment provider with set latency and failure rate, for fault and load runs |
 
 [`docs/architecture.md`](docs/architecture.md) has the deployment view, the hot-sale sequence and the read-side data
 flow.
@@ -211,7 +225,7 @@ Transactional Outbox and Idempotent Consumer.
 | Idempotent Consumer | Data integrity | catalogue keeps the last version per Seat and per Order | [ADR 0004](docs/adr/0004-cqrs-catalogue-outbox-kafka.md) |
 | Competing Consumers | Availability | Expiry sweeper, orphan-charge voider and relay on every sales instance with `SKIP LOCKED`; one catalogue consumer per partition | [ADR 0003](docs/adr/0003-database-as-seat-arbiter.md), [ADR 0004](docs/adr/0004-cqrs-catalogue-outbox-kafka.md) |
 | Compensating Transaction | Data integrity | A captured charge whose Order cannot become Paid is voided (`Payments`) | [ADR 0003](docs/adr/0003-database-as-seat-arbiter.md) |
-| Circuit Breaker | Availability | Resilience4j on the payment provider (`HttpPaymentProvider`) and the database (`GuardedDataSource`) | #19, [ADR 0005](docs/adr/0005-evaluation-method.md) |
+| Circuit Breaker | Availability | Resilience4j on the payment provider (`HttpPaymentProvider`) and the database (`GuardedDataSource`) | #19 |
 | Bulkhead | Availability | identity's own process and cpuset for BCrypt; one Hikari pool per service | [ADR 0002](docs/adr/0002-microservices-split-by-quality-attribute.md), [ADR 0001](docs/adr/0001-mvc-virtual-threads-jdbcclient.md) |
 | Retry | Availability | Gateway retries GETs to catalogue on another instance, and nothing else | [ADR 0002](docs/adr/0002-microservices-split-by-quality-attribute.md) |
 | Rate Limiting, Throttling | Security | `RedisLoginRateLimiter`; `limit_req` in [`gateway/nginx.conf`](gateway/nginx.conf) | [ADR 0006](docs/adr/0006-identity-and-security.md) |
@@ -283,16 +297,8 @@ bash deploy/catalogue-replay.sh      # isolated real-history replay and gateway 
 docker compose down -v
 ```
 
-- Monitoring: `docker compose -f deploy/observability/compose.yml up -d` starts Jaeger
-  (http://localhost:16686), Prometheus and Grafana (http://localhost:3000, dashboard "Hot sale");
-  add `-f deploy/observability/exporters.yml` to the system's `docker compose` for the PostgreSQL and
-  container exporters. On the homelab they run on `load` and `sut` (`SUT_HOST`, `LOAD_HOST`,
-  `PRIVATE_IP`); the UIs listen on 127.0.0.1 only, reach them over an SSH tunnel (`compose.yml` header).
-- Existing database volumes need the `catalogue` role and schema from
-  [ADR 0004](docs/adr/0004-cqrs-catalogue-outbox-kafka.md) before the first catalogue start; fresh volumes get them
-  from `deploy/postgres/init.sql`. When upgrading an older stack whose `identity-keys` / `waiting-room-keys` volumes
-  were created as root, recreate them with `docker compose down -v` so the non-root runtime user (`uid 10001`) owns
-  the key files.
+- Monitoring (Jaeger, Prometheus, Grafana) and notes for upgrading an older stack:
+  [`docs/architecture.md`](docs/architecture.md#5-operations).
 - Load tests: [`loadtest/README.md`](loadtest/README.md).
 
 ## API overview
@@ -353,21 +359,34 @@ The counts are from the [report](docs/improvement-report.md#testability).
 
 From the report's [What did not improve](docs/improvement-report.md#what-did-not-improve-and-why) and [Not done](docs/improvement-report.md#not-done).
 
+**Caused by the homelab's disk.** PostgreSQL's checkpoint stalls the HDD for seconds; the cause is measured
+([why](#why-the-ceilings-are-lower)).
+
 | Issue | Severity | Impact | Next step |
 | --- | --- | --- | --- |
 | Stepped Ceilings below target | High | `browse`, `book`, `contention` and `login` miss their targets; a disk stall breaks a step (measured) | Spread checkpoints on both versions, or measure on a disk with a write cache |
 | Hot sale buyers wait long | High | 51% of buyers had no outcome in 120 s; p95 end to end 108 and 109 s | Set the Admission rate from a Ceiling measured on a disk without stalls |
+| PostgreSQL crash recovery | Medium | p95 never back under 200 ms by the rule; a minute of 409s | Same disk cause as durable `book` |
+| `browse` drops iterations with idle services | Medium | Suspected: nginx workers block on disk writes in a stall | Access log off or buffered; micro-cache on tmpfs |
+
+**Known, with a next step.**
+
+| Issue | Severity | Impact | Next step |
+| --- | --- | --- | --- |
 | Bot share 19.6% | Medium | Above the 15% target, even with one place per client address | Pre-registration with a lottery |
 | Killing one sales instance | Medium | 5.7% of requests failed against 1% | Tune the database breaker's threshold to the doubled load |
-| PostgreSQL crash recovery | Medium | p95 never back under 200 ms by the rule; a minute of 409s | Same disk cause as durable `book` |
 | `login` Ceiling | Medium | identity's one CPU runs BCrypt; the first step broke | Give identity more CPUs, taken from sales |
-| `browse` drops iterations with idle services | Medium | Suspected: nginx workers block on disk writes in a stall | Access log off or buffered; micro-cache on tmpfs |
 | Seat Map lag not measured | Medium | The p99 <= 1 s freshness target has no result | Run `loadtest/seat_map_freshness.py` on the homelab |
 | Observability drill not run | Low | No result for naming the failing tier in 2 minutes | Run [`docs/observability-drill.md`](docs/observability-drill.md) |
 | `GET /admin/orders` and seat-zone creation not built | Low | In the spec only; S4 on the Admin Order list is open | Build both in sales |
 | Admission token clock skew | Low | A token is accepted up to 60 s past expiry, so a 2-minute Admission lasts up to 3 minutes | Decide the domain rule, then narrow the skew |
 | Single physical host | Medium | Every node of the HA overlay runs on one Docker host and disk: it covers the loss of a container, not of the machine | Put the replicas on separate machines |
 | Gateway VIP outside the stack | Medium | One Nginx in both topologies; it is a single point of failure | Two gateway instances behind a VIP (keepalived or a cloud load balancer) |
+
+**Out of scope.**
+
+| Issue | Severity | Impact | Next step |
+| --- | --- | --- | --- |
 | Tickets of a cancelled Event stay valid, no refunds | Out of scope | Cancelling an Event does not refund Tickets already sold (#23) | A refund flow through the payment provider |
 
 ## Documentation
