@@ -188,3 +188,35 @@ jobs:
             fi
           done
           exit "$failed"
+
+  # The service images on GHCR, only from a main that passed every check: deploy/ghcr.yml pulls them.
+  publish:
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+    env:
+      COMPOSE_FILE: docker-compose.yml:deploy/ghcr.yml
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Build images
+        run: IMAGE_TAG=${{ github.sha }} docker compose build
+
+      - name: Log in to GHCR
+        run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+
+      # latest moves only after every image of this commit is up
+      - name: Push images
+        run: |
+          services="sales identity waiting-room catalogue payment-stub"
+          IMAGE_TAG=${{ github.sha }} docker compose push $services
+          for service in $services; do
+            image=ghcr.io/14m6d4/sa-phase-02/$service
+            docker buildx imagetools create -t "$image:latest" "$image:${{ github.sha }}"
+          done

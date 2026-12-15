@@ -300,6 +300,7 @@ docker compose down -v
 
 - Giám sát (Jaeger, Prometheus, Grafana) và ghi chú khi nâng cấp một stack cũ:
   [`docs/architecture.md`](docs/architecture.vi.md#5-vận-hành).
+- Chạy các image mà CI publish từ `main` lên GHCR thay vì tự build: [`deploy/ghcr.yml`](deploy/ghcr.yml).
 - Load test: [`loadtest/README.md`](loadtest/README.md).
 
 ## Tổng quan API

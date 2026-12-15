@@ -1,0 +1,18 @@
+# The service images CI publishes from main (job publish in .github/workflows/ci.yml), to run the system
+# without building it. An overlay, so the plain stack and the measured runs keep building from the checkout.
+#
+#   export COMPOSE_FILE=docker-compose.yml:deploy/ghcr.yml COMPOSE_PATH_SEPARATOR=:
+#   docker compose pull && docker compose up -d --no-build --wait
+#
+# IMAGE_TAG: a full commit SHA of main, to match the checkout; the default is the newest published one.
+services:
+  sales:
+    image: ghcr.io/14m6d4/sa-phase-02/sales:${IMAGE_TAG:-latest}
+  identity:
+    image: ghcr.io/14m6d4/sa-phase-02/identity:${IMAGE_TAG:-latest}
+  waiting-room:
+    image: ghcr.io/14m6d4/sa-phase-02/waiting-room:${IMAGE_TAG:-latest}
+  catalogue:
+    image: ghcr.io/14m6d4/sa-phase-02/catalogue:${IMAGE_TAG:-latest}
+  payment-stub:
+    image: ghcr.io/14m6d4/sa-phase-02/payment-stub:${IMAGE_TAG:-latest}

@@ -299,6 +299,7 @@ docker compose down -v
 
 - Monitoring (Jaeger, Prometheus, Grafana) and notes for upgrading an older stack:
   [`docs/architecture.md`](docs/architecture.md#5-operations).
+- Run the images CI publishes from `main` to GHCR instead of building them: [`deploy/ghcr.yml`](deploy/ghcr.yml).
 - Load tests: [`loadtest/README.md`](loadtest/README.md).
 
 ## API overview
