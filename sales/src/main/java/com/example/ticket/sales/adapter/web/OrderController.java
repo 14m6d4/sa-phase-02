@@ -93,7 +93,7 @@ class OrderController {
 
 	/** The baseline's TKR-yyyyMMdd-XXXXXX shape, derived from the id so it needs no column. */
 	static String orderCodeOf(long orderId, Instant createdAt) {
-		return "TKR-%s-%06X".formatted(DateTimeFormatter.BASIC_ISO_DATE.withZone(ZoneOffset.UTC).format(createdAt), orderId);
+		return "TKR-%s-%06X".formatted(DateTimeFormatter.ofPattern("yyyyMMdd").withZone(ZoneOffset.UTC).format(createdAt), orderId);
 	}
 
 	record OrderSummary(long id, String orderCode, long eventId, String eventName, OrderStatus status,
