@@ -124,23 +124,7 @@ hạn, nhưng không thể làm chậm đợt bán vé. Báo cáo có
 
 ## Kiến trúc
 
-```mermaid
-flowchart LR
-    client([Customer hoặc Admin]) --> gateway[gateway<br/>Nginx]
-    gateway --> identity
-    gateway --> sales
-    gateway --> catalogue
-    gateway --> waitingroom[waiting-room]
-    sales --> paymentstub[payment-stub]
-    identity --> pg[(PostgreSQL)]
-    sales --> pg
-    catalogue --> pg
-    identity --> redis[(Redis)]
-    waitingroom --> redis
-    sales -- outbox relay --> kafka[[Kafka]]
-    kafka --> catalogue
-    kafka --> waitingroom
-```
+![Sơ đồ kiến trúc tổng thể hệ thống bán vé Phase 2](docs/diagrams/01-system-architecture.svg)
 
 Các service được tách theo thuộc tính chất lượng chi phối từng service ([ADR 0002](docs/adr/0002-microservices-split-by-quality-attribute.vi.md)):
 
@@ -153,8 +137,7 @@ Các service được tách theo thuộc tính chất lượng chi phối từng
 | `waiting-room` | Công bằng, hiệu năng | Hàng chờ của mỗi Gated Event trong Redis, và các Admission token mà sales kiểm tra; điều tốc người mua vào sales |
 | `payment-stub` | Khả năng kiểm thử | Nhà cung cấp thanh toán giả lập với độ trễ và tỉ lệ lỗi cố định, cho các lần chạy lỗi và load test |
 
-[`docs/architecture.md`](docs/architecture.vi.md) có góc nhìn triển khai, sequence của hot sale và luồng dữ liệu phía
-đọc.
+[`docs/architecture.vi.md`](docs/architecture.vi.md) chứa trọn bộ sơ đồ kiến trúc (file nguồn `.drawio` + `.svg` tại [`docs/diagrams/`](docs/diagrams/)): [góc nhìn component & triển khai](docs/architecture.vi.md#1-góc-nhìn-component-và-triển-khai), [luồng tuần tự hot sale](docs/architecture.vi.md#2-luồng-tuần-tự-của-hot-sale-từ-waiting-room-tới-seat-arbiter-sales-và-payment-compensation), [luồng dữ liệu CQRS & outbox](docs/architecture.vi.md#3-luồng-dữ-liệu-cqrs-transactional-outbox-của-sales-tới-kafka-projection-của-catalogue-và-micro-cache-của-nginx), [bảo mật & ranh giới tin cậy](docs/architecture.vi.md#4-bảo-mật-và-ranh-giới-tin-cậy), [cấu trúc hexagonal & module](docs/architecture.vi.md#5-cấu-trúc-hexagonal-và-module), [overlay HA trên Compose](docs/architecture.vi.md#6-overlay-high-availability-docker-composehayml), và [triển khai homelab K3s & GitOps](docs/architecture.vi.md#7-triển-khai-homelab-k3s-và-gitops).
 
 Các quyết định thiết kế:
 
@@ -214,6 +197,14 @@ việc ghi hoạt động trở lại sau 38 s: khoảng 21 s cho việc promote
 một node Kafka bị kill, không request nào thất bại; primary Redis bị kill được Sentinel thay thế sau 8.9 s. Chi tiết trong
 [báo cáo](docs/improvement-report.vi.md#high-availability-của-hạ-tầng-adr-0007).
 
+**Demo trực tiếp trên Kubernetes / GitOps:** Một repository đi kèm,
+[`strycks/sa-phase-02-deploy`](https://github.com/strycks/sa-phase-02-deploy/tree/feat/k3s-gitops), triển khai chính
+các image GHCR này lên cụm K3s 3 node trên homelab do Argo CD quản lý (`root` + 10 child Application, CloudNativePG với
+synchronous standby `ANY 1`, Strimzi Kafka, Redis Sentinel, Nginx `DaemonSet` sau địa chỉ IP ảo `kube-vip`, Sealed
+Secrets, Argo CD Image Updater và Prometheus/Grafana/Jaeger) để demo trực tiếp kịch bản tắt cứng node (xem sơ đồ tại
+[`docs/architecture.vi.md`](docs/architecture.vi.md#7-triển-khai-homelab-k3s-và-gitops)). Mọi số liệu đo Phase 2 trong
+repository này vẫn lấy từ Docker Compose.
+
 ## Các pattern đã áp dụng
 
 Tên lấy từ [Azure Architecture Center](https://learn.microsoft.com/en-us/azure/architecture/patterns/), cùng với
@@ -243,16 +234,7 @@ Transactional Outbox và Idempotent Consumer.
 
 Một Order claim tất cả Seat của nó trong một request. Các thuật ngữ được định nghĩa trong [`GLOSSARY.md`](GLOSSARY.vi.md).
 
-```mermaid
-stateDiagram-v2
-    [*] --> Pending: POST /orders claim mọi Seat (Hold bắt đầu)
-    Pending --> Paid: Payment thành công trong Hold, hoặc trong Grace nếu đã bắt đầu kịp thời
-    Pending --> Expired: Hold hết hạn
-    Pending --> Cancelled: Customer từ bỏ trước khi Payment, hoặc Event bị hủy
-    Expired --> [*]: Seat được giải phóng khi Grace kết thúc
-    Cancelled --> [*]: Seat được giải phóng ngay
-    Paid --> [*]: một Ticket cho mỗi Seat, vẫn hợp lệ kể cả khi Event bị hủy
-```
+![Sơ đồ máy trạng thái vòng đời của Order](docs/diagrams/04-order-lifecycle.svg)
 
 - **Hold**: khoảng thời gian một Order Pending claim các Seat của nó. Mỗi Customer có tối đa một Order Pending cho mỗi Event.
 - **Grace**: một khoảng thời gian ngắn sau khi Hold hết hạn, trong đó một Payment đang diễn ra vẫn có thể làm Order thành Paid.
@@ -302,7 +284,7 @@ docker compose down -v
 ```
 
 - Giám sát (Jaeger, Prometheus, Grafana) và ghi chú khi nâng cấp một stack cũ:
-  [`docs/architecture.md`](docs/architecture.vi.md#5-vận-hành).
+  [`docs/architecture.vi.md`](docs/architecture.vi.md#8-vận-hành).
 - Chạy các image mà CI publish từ `main` lên GHCR thay vì tự build: [`deploy/ghcr.yml`](deploy/ghcr.yml).
 - Load test: [`loadtest/README.md`](loadtest/README.md).
 
@@ -378,8 +360,8 @@ Giới hạn của thiết kế:
 
 | Giới hạn | Ảnh hưởng |
 | --- | --- |
-| Chỉ một máy vật lý | Mọi node của overlay HA chạy trên một Docker host và một ổ đĩa: nó chịu được việc mất một container, không chịu được việc mất cả máy |
-| Một gateway | Chỉ một Nginx trong cả hai topology; đó là single point of failure |
+| Chỉ một máy vật lý | Mọi node của overlay HA chạy trên một Docker host và một ổ đĩa: nó chịu được việc mất một container, không chịu được việc mất cả máy (bản [demo K3s/GitOps](https://github.com/strycks/sa-phase-02-deploy/tree/feat/k3s-gitops) đi kèm trải các tầng này ra 3 VM, nhưng vẫn trên cùng một máy chủ homelab vật lý và mảng RAID1) |
+| Một gateway | Chỉ một Nginx trong cả hai topology Compose; đó là single point of failure (bản [demo K3s/GitOps](https://github.com/strycks/sa-phase-02-deploy/tree/feat/k3s-gitops) chạy Nginx `DaemonSet` sau địa chỉ IP ảo `kube-vip`) |
 | Lệch đồng hồ của Admission token | Token được chấp nhận tới 60 s sau khi hết hạn, nên một Admission 2 phút kéo dài tới 3 phút |
 | Không hoàn tiền | Ticket của Event bị hủy vẫn hợp lệ (#23) |
 
@@ -389,7 +371,8 @@ Giới hạn của thiết kế:
 | --- | --- |
 | [`GLOSSARY.md`](GLOSSARY.vi.md) | Thuật ngữ domain: Event, Seat, Order, Hold, Grace, Waiting Room, Ceiling, Goodput và các thuật ngữ khác |
 | [`docs/improvement-report.md`](docs/improvement-report.vi.md) | Phase 2 so với phase 1, theo từng mục tiêu, với mọi con số và lần chạy của nó |
-| [`docs/architecture.md`](docs/architecture.vi.md) | Góc nhìn triển khai, sequence của hot sale và luồng dữ liệu phía đọc |
+| [`docs/architecture.vi.md`](docs/architecture.vi.md) | Trọn bộ sơ đồ kiến trúc: tổng thể hệ thống, tuần tự hot sale, CQRS/outbox, bảo mật, hexagonal/module, Compose HA và homelab K3s/GitOps |
+| [`strycks/sa-phase-02-deploy`](https://github.com/strycks/sa-phase-02-deploy/tree/feat/k3s-gitops) | Repository triển khai homelab K3s 3 node + Argo CD GitOps đi kèm và kịch bản demo tắt cứng node |
 | [`docs/adr/`](docs/adr/) | Các quyết định kiến trúc 0001 đến 0007 và lý do đưa ra chúng |
 | [`docs/api/openapi.yaml`](docs/api/openapi.yaml) | API công khai đi qua gateway |
 | [`docs/phase-1-findings.md`](docs/phase-1-findings.md) | 29 khiếm khuyết của baseline, theo nhóm |

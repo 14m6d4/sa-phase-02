@@ -122,23 +122,7 @@ but keeps it from slowing a sale. The report has
 
 ## Architecture
 
-```mermaid
-flowchart LR
-    client([Customer or Admin]) --> gateway[gateway<br/>Nginx]
-    gateway --> identity
-    gateway --> sales
-    gateway --> catalogue
-    gateway --> waitingroom[waiting-room]
-    sales --> paymentstub[payment-stub]
-    identity --> pg[(PostgreSQL)]
-    sales --> pg
-    catalogue --> pg
-    identity --> redis[(Redis)]
-    waitingroom --> redis
-    sales -- outbox relay --> kafka[[Kafka]]
-    kafka --> catalogue
-    kafka --> waitingroom
-```
+![Event ticketing master system architecture](docs/diagrams/01-system-architecture.svg)
 
 Services are split by the quality attribute that drives each one ([ADR 0002](docs/adr/0002-microservices-split-by-quality-attribute.md)):
 
@@ -151,8 +135,7 @@ Services are split by the quality attribute that drives each one ([ADR 0002](doc
 | `waiting-room` | Fairness, performance | The line of each Gated Event in Redis, and Admission tokens that sales checks; paces buyers into sales |
 | `payment-stub` | Testability | Stand-in payment provider with set latency and failure rate, for fault and load runs |
 
-[`docs/architecture.md`](docs/architecture.md) has the deployment view, the hot-sale sequence and the read-side data
-flow.
+[`docs/architecture.md`](docs/architecture.md) contains the full diagram suite (source `.drawio` + `.svg` in [`docs/diagrams/`](docs/diagrams/)): [component & deployment view](docs/architecture.md#1-component-and-deployment-view), [hot-sale sequence](docs/architecture.md#2-hot-sale-sequence-flow-waiting-room-to-sales-seat-arbiter-and-payment-compensation), [CQRS & outbox data flow](docs/architecture.md#3-cqrs-data-flow-sales-transactional-outbox-to-kafka-catalogue-projection-and-nginx-micro-cache), [security & trust boundaries](docs/architecture.md#4-security-and-trust-boundaries), [hexagonal & module structure](docs/architecture.md#5-hexagonal-and-module-structure), [Compose HA overlay](docs/architecture.md#6-high-availability-overlay-docker-composehayml), and [homelab K3s & GitOps deployment](docs/architecture.md#7-homelab-k3s-and-gitops-deployment).
 
 Design decisions:
 
@@ -212,6 +195,14 @@ back after 38 s: about 21 s for Patroni's promotion, then about 13 s for sales t
 failed no request; a killed Redis primary was replaced by Sentinel in 8.9 s. Details in the
 [report](docs/improvement-report.md#infrastructure-high-availability-adr-0007).
 
+**Kubernetes / GitOps live demo:** A companion repository,
+[`strycks/sa-phase-02-deploy`](https://github.com/strycks/sa-phase-02-deploy/tree/feat/k3s-gitops), deploys the same
+GHCR service images on a 3-node K3s homelab cluster managed by Argo CD (`root` + 10 child Applications, CloudNativePG
+with `ANY 1` synchronous standby, Strimzi Kafka, Redis Sentinel, Nginx `DaemonSet` behind a `kube-vip` virtual IP,
+Sealed Secrets, Argo CD Image Updater, and Prometheus/Grafana/Jaeger) for live node-kill failover demos (diagram in
+[`docs/architecture.md`](docs/architecture.md#7-homelab-k3s-and-gitops-deployment)). Every measured Phase 2 number
+in this repository still comes from Docker Compose.
+
 ## Patterns applied
 
 Names from the [Azure Architecture Center](https://learn.microsoft.com/en-us/azure/architecture/patterns/), plus
@@ -241,16 +232,7 @@ Transactional Outbox and Idempotent Consumer.
 
 An Order claims all its Seats in one request. Terms are defined in [`GLOSSARY.md`](GLOSSARY.md).
 
-```mermaid
-stateDiagram-v2
-    [*] --> Pending: POST /orders claims every Seat (Hold starts)
-    Pending --> Paid: Payment succeeds within the Hold, or within Grace if it started in time
-    Pending --> Expired: Hold lapses
-    Pending --> Cancelled: Customer gives it up before Payment, or Event cancelled
-    Expired --> [*]: Seats free once Grace ends
-    Cancelled --> [*]: Seats free at once
-    Paid --> [*]: one Ticket per Seat, valid even if the Event is cancelled
-```
+![Order lifecycle state machine](docs/diagrams/04-order-lifecycle.svg)
 
 - **Hold**: the time a Pending Order claims its Seats. A Customer has at most one Pending Order per Event.
 - **Grace**: a short time after the Hold lapses in which a Payment already under way can still make the Order Paid.
@@ -300,7 +282,7 @@ docker compose down -v
 ```
 
 - Monitoring (Jaeger, Prometheus, Grafana) and notes for upgrading an older stack:
-  [`docs/architecture.md`](docs/architecture.md#5-operations).
+  [`docs/architecture.md`](docs/architecture.md#8-operations).
 - Run the images CI publishes from `main` to GHCR instead of building them: [`deploy/ghcr.yml`](deploy/ghcr.yml).
 - Load tests: [`loadtest/README.md`](loadtest/README.md).
 
@@ -376,8 +358,8 @@ Limits of the design:
 
 | Limitation | Impact |
 | --- | --- |
-| Single physical host | Every node of the HA overlay runs on one Docker host and disk: it covers the loss of a container, not of the machine |
-| One gateway | One Nginx in both topologies; it is a single point of failure |
+| Single physical host | Every node of the HA overlay runs on one Docker host and disk: it covers the loss of a container, not of the machine (the companion [K3s/GitOps demo](https://github.com/strycks/sa-phase-02-deploy/tree/feat/k3s-gitops) spreads the same tiers across 3 VMs, still on one physical homelab host and RAID1 array) |
+| One gateway | One Nginx in both Compose topologies; it is a single point of failure (the companion [K3s/GitOps demo](https://github.com/strycks/sa-phase-02-deploy/tree/feat/k3s-gitops) runs an Nginx `DaemonSet` behind a `kube-vip` virtual IP) |
 | Admission token clock skew | A token is accepted up to 60 s past expiry, so a 2-minute Admission lasts up to 3 minutes |
 | No refunds | Tickets of a cancelled Event stay valid (#23) |
 
@@ -387,7 +369,8 @@ Limits of the design:
 | --- | --- |
 | [`GLOSSARY.md`](GLOSSARY.md) | Domain terms: Event, Seat, Order, Hold, Grace, Waiting Room, Ceiling, Goodput and the rest |
 | [`docs/improvement-report.md`](docs/improvement-report.md) | Phase 2 against phase 1, target by target, with every number and its run |
-| [`docs/architecture.md`](docs/architecture.md) | Deployment view, hot-sale sequence and read-side data flow |
+| [`docs/architecture.md`](docs/architecture.md) | Full architecture diagram suite: system overview, hot-sale sequence, CQRS/outbox, security, hexagonal/modules, Compose HA, and homelab K3s/GitOps |
+| [`strycks/sa-phase-02-deploy`](https://github.com/strycks/sa-phase-02-deploy/tree/feat/k3s-gitops) | Companion 3-node K3s + Argo CD GitOps homelab deployment and live node-kill demo runbook |
 | [`docs/adr/`](docs/adr/) | Architecture decisions 0001 to 0007 and why they were made |
 | [`docs/api/openapi.yaml`](docs/api/openapi.yaml) | The public API through the gateway |
 | [`docs/phase-1-findings.md`](docs/phase-1-findings.md) | The 29 defects of the baseline, by group |

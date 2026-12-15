@@ -2,86 +2,13 @@
 
 English | [Tiếng Việt](architecture.vi.md)
 
-This document captures the Phase 2 runtime topology, hot-sale write path, and CQRS read projection as implemented on `main` (see [ADR 0002](adr/0002-microservices-split-by-quality-attribute.md), [ADR 0003](adr/0003-database-as-seat-arbiter.md), [ADR 0004](adr/0004-cqrs-catalogue-outbox-kafka.md), [ADR 0006](adr/0006-identity-and-security.md), and [GLOSSARY.md](../GLOSSARY.md)).
+This document captures the Phase 2 architecture across seven views—component & deployment, hot-sale sequence, CQRS/outbox data flow, security & trust boundaries, hexagonal & module structure, Compose high availability, and the homelab K3s/GitOps deployment—as implemented on `main` (see [ADR 0001](adr/0001-mvc-virtual-threads-jdbcclient.md) through [ADR 0007](adr/0007-infrastructure-high-availability.md) and [GLOSSARY.md](../GLOSSARY.md)). Every diagram is stored as an editable `.drawio` source alongside its rendered `.svg` under [`docs/diagrams/`](diagrams/).
 
 ## 1. Component and deployment view
 
 The Nginx gateway (`nginx:1.29-alpine-otel`) is the only public HTTP entry point (`${GATEWAY_PORT:-8080}:8080`, plain HTTP listener; external TLS termination sits outside this stack). Every backend application container runs as non-root `USER app` (`uid 10001`), keeps its API port (`8080`) internal to the Compose network, publishes only its Actuator management port (`8081`) on `${PRIVATE_IP:-127.0.0.1}`, and is pinned to an explicit `cpuset`. PostgreSQL serves a single `ticket` database split into one role and schema per owning service (`sales`, `identity`, `catalogue`).
 
-```mermaid
-flowchart TB
-  Customer["Customer or Admin HTTP traffic"]
-  Load["`Observability host (LOAD_HOST)
-load:4317 OTLP gRPC | load:4318 OTLP HTTP | Prometheus pull`"]
-
-  subgraph Edge["Edge gateway"]
-    Gateway["`gateway — nginx:1.29-alpine-otel
-public :8080 | GATEWAY_CPUS:-0
-gzip, 1s micro-cache, limit_req, GET retry`"]
-  end
-
-  subgraph Services["Application services (internal :8080, mgmt :8081 on PRIVATE_IP)"]
-    subgraph TraceServices["OTLP HTTP :4318 trace-emitting services"]
-      Identity["`identity
-IDENTITY_CPUS:-0 | mgmt 9103-9109
-BCrypt login, refresh families, RS256 JWKS`"]
-      WaitingRoom["`waiting-room
-WAITING_ROOM_CPUS:-0 | mgmt 9130-9139
-gated lines, 2m RS256 Admission JWKS`"]
-      Sales["`sales
-SALES_CPUS:-1-2 | mgmt 9110-9119
-Seat arbiter, payment grace, outbox relay`"]
-      Catalogue["`catalogue
-CATALOGUE_CPUS:-0 | mgmt 9120-9129
-Materialized Views, Seat Map, SHA-256 ETag`"]
-    end
-    PaymentStub["`payment-stub
-PAYMENT_STUB_CPUS:-0 | mgmt 9140
-/charges/{key}, /charges/{key}/void`"]
-  end
-
-  subgraph State["State and messaging"]
-    Postgres["`postgres — postgres:18
-POSTGRES_CPUS:-3 | PRIVATE_IP:5432
-DB ticket: schemas identity, sales, catalogue`"]
-    Redis["`redis — redis:7-alpine
-REDIS_CPUS:-0 | internal :6379
-login sliding window and Waiting Room lines`"]
-    Kafka["`kafka — apache/kafka:4.2.2 KRaft
-KAFKA_CPUS:-3 | internal :9092/:9093
-ticket.sales.events.v1 (6 partitions, infinite retention)`"]
-    Volumes["Key volumes: identity-keys, waiting-room-keys"]
-  end
-
-  Customer -->|"HTTP"| Gateway
-
-  Gateway -->|"/api/v1/auth -> :8080"| Identity
-  Gateway -->|"POST / GET waiting-room -> :8080"| WaitingRoom
-  Gateway -->|"/api/v1/orders, /api/v1/tickets, /api/v1/admin -> :8080"| Sales
-  Gateway -->|"GET /api/v1/events -> :8080 (micro-cache)"| Catalogue
-
-  Identity -->|"JDBC schema identity"| Postgres
-  Identity -->|"ZSET rate limiter"| Redis
-  Identity -.-> Volumes
-
-  WaitingRoom -->|"Lua lines and TIME"| Redis
-  WaitingRoom -.-> Volumes
-  WaitingRoom -->|"fetch /.well-known/jwks.json"| Identity
-
-  Sales -->|"JDBC schema sales"| Postgres
-  Sales -->|"POST charges and void (:8080)"| PaymentStub
-  Sales -->|"fetch /.well-known/jwks.json"| Identity
-  Sales -->|"fetch internal admission JWKS"| WaitingRoom
-  Sales -->|"OutboxRelay produce (idempotent)"| Kafka
-
-  Kafka -->|"group catalogue (6 partitions)"| Catalogue
-  Kafka -->|"unique group per instance (offset 0)"| WaitingRoom
-  Catalogue -->|"JDBC schema catalogue"| Postgres
-
-  Gateway -.->|"OTLP gRPC :4317"| Load
-  TraceServices -.->|"OTLP HTTP :4318"| Load
-  Load -.->|"Prometheus scrape :8081"| Services
-```
+![Event ticketing master system architecture](diagrams/01-system-architecture.svg)
 
 ### Runtime inventory (`docker-compose.yml` and `gateway/nginx.conf`)
 
@@ -99,169 +26,32 @@ ticket.sales.events.v1 (6 partitions, infinite retention)`"]
 
 ## 2. Hot-sale sequence flow (Waiting Room to `sales` Seat arbiter and payment compensation)
 
-```mermaid
-sequenceDiagram
-  autonumber
-  actor Customer
-  participant Gateway as gateway (Nginx)
-  participant WaitingRoom as waiting-room
-  participant Redis as redis (TIME + Lua)
-  participant Sales as sales
-  participant PG as postgres (sales schema)
-  participant Pay as payment-stub (:8080)
-
-  Customer->>Gateway: POST /api/v1/events/{id}/waiting-room
-  Note right of Gateway: limit_req join=1r/s burst=5 nodelay, strips X-Customer-Id
-  Gateway->>WaitingRoom: Forward with Customer RS256 Bearer token
-  WaitingRoom->>WaitingRoom: Verify access JWT via identity JWKS & check Event gated stage
-  WaitingRoom->>Redis: JOIN Lua script (random before sale, ordered after)
-  alt Redis reachable
-    Redis-->>WaitingRoom: Rank in line
-    WaitingRoom-->>Customer: 202 Accepted (WAITING, Retry-After)
-  else Redis unavailable (fail closed)
-    WaitingRoom-->>Customer: 503 Service Unavailable (Retry-After 1)
-  end
-
-  loop Every 100ms per waiting-room instance
-    WaitingRoom->>Redis: ADMIT Lua token bucket (WAITING_ROOM_ADMISSIONS_PER_SECOND)
-  end
-
-  Customer->>Gateway: GET /api/v1/events/{id}/waiting-room (uncached, no limit_req)
-  Gateway->>WaitingRoom: Poll standing
-  WaitingRoom->>Redis: FIND Lua script
-  Redis-->>WaitingRoom: ADMITTED (expires at)
-  WaitingRoom-->>Customer: 200 OK + RS256 admissionToken (2m TTL)
-
-  Customer->>Gateway: POST /api/v1/orders {eventId, seatIds} + X-Admission-Token
-  Gateway->>Sales: Forward order request
-  Sales->>Sales: Verify Customer JWT & Admission JWT locally via JWKS
-  Sales->>PG: BEGIN READ COMMITTED with SET LOCAL lock_timeout = 200ms
-  Note over Sales,PG: 1) Expire caller lapsed PENDING Order  2) INSERT slot ON CONFLICT DO NOTHING  3) Check Seat Cap
-  Sales->>PG: SELECT id FROM seats WHERE event_id = :event AND id = ANY(:ids) AND (order_id IS NULL OR claimed_until < now()) ORDER BY id FOR UPDATE SKIP LOCKED
-  alt All requested Seats claimable
-    Sales->>PG: UPDATE seats SET order_id, claimed_until = expires_at + 30s grace + INSERT outbox + COMMIT
-    Sales-->>Customer: 201 Created (OrderResponse PENDING + expiresAt)
-  else Fewer Seats claimed or Seat Cap exceeded
-    Sales->>PG: ROLLBACK
-    Sales-->>Customer: 409 Conflict (fail fast, no waiting on Seats)
-  end
-
-  Customer->>Gateway: POST /api/v1/orders/{orderId}/pay
-  Gateway->>Sales: Forward payment request
-  Sales->>PG: tx1: INSERT INTO payments ... SELECT ... FOR SHARE OF o ON CONFLICT DO NOTHING + check state + COMMIT
-  Note over Sales,Pay: HttpPaymentProvider 500ms connect/read timeout, 300ms slow-call, Resilience4j CircuitBreaker
-  Sales->>Pay: POST /charges/{orderId} (idempotency key = orderId)
-  alt Provider captures charge AND tx2 commits within (expires_at + 30s grace)
-    Pay-->>Sales: 200 OK (CAPTURED)
-    Sales->>PG: tx2: Order -> PAID, seats.claimed_until = infinity, INSERT VALID Tickets, INSERT outbox, COMMIT
-    Sales-->>Customer: 200 OK (OrderResponse PAID)
-  else tx2 rejected (grace lapsed or Event cancelled)
-    Pay-->>Sales: 200 OK (CAPTURED)
-    Sales->>Pay: POST /charges/{orderId}/void (immediate compensating void)
-    Sales->>PG: Record payment VOIDED
-    Sales-->>Customer: 400 Bad Request (OrderNotPendingException, charge voided)
-  else Provider timeout / 503 / CircuitBreaker OPEN
-    Sales-->>Customer: 503 Service Unavailable (or 502 at gateway if sales crashes before tx2)
-    Note over Sales,Pay: Payments.voidOrphanCharges (@Scheduled 1000ms) claims stale STARTED/CAPTURED rows where Order is not PAID (voiding_until +2m) with FOR UPDATE OF p, o SKIP LOCKED, calls /void outside tx, records VOIDED
-  end
-```
+![Hot-sale sequence flow](diagrams/02-hot-sale-sequence.svg)
 
 ## 3. CQRS data flow (Sales transactional outbox to Kafka, Catalogue projection, and Nginx micro-cache)
 
-```mermaid
-flowchart LR
-  subgraph SalesWrite["sales write side (postgres schema: sales)"]
-    Tx["`Domain tx
-Event / Order / Seat / Ticket change + INSERT outbox
-global sequence id version + traceparent (+ optional source_xid)`"]
-    Relay["`OutboxRelay (@Scheduled 50ms, poll-budget 3s)
-pg_try_advisory_xact_lock per Event lane
-ORDER BY id LIMIT 100 FOR UPDATE SKIP LOCKED
-updates published_at on acknowledged prefix`"]
-  end
-
-  subgraph Broker["Kafka broker (apache/kafka:4.2.2 KRaft)"]
-    Topic["`Topic: ticket.sales.events.v1
-6 partitions (key = eventId), RF 1
-retention.ms = -1, retention.bytes = -1
-max.message.bytes = 16777216 (12 MiB snapshot cap)`"]
-  end
-
-  subgraph CatalogueRead["catalogue read side (postgres schema: catalogue)"]
-    Consumer["`CatalogueListener
-group.id = catalogue, concurrency = 6
-AckMode.RECORD, auto.offset.reset = earliest
-1s infinite retry on failure (no DLT)`"]
-    Proj["`Idempotent Projections
-event_definition (version check)
-seat_projection (per-Seat version)
-order_projection (per-Order version)
-optional projection_revision`"]
-    Reader["`CatalogueController
-GET /api/v1/events, /{eventId}, /{eventId}/seats
-REPEATABLE READ, DB statement_timestamp() Hold check
-SHA-256 ETag, 304, X-Seat-Map-Revision on /{eventId}/seats`"]
-  end
-
-  subgraph ReplayPath["Zero-downtime rebuild (deploy/catalogue-replay.sh)"]
-    ReplayInst["`Isolated catalogue instance
-fresh group.id + empty schema
-reads offset 0 to tip without touching sales`"]
-  end
-
-  subgraph EdgeCache["gateway (Nginx)"]
-    Cache["`Micro-cache & compression
-proxy_cache_valid 200 1s, lock on
-use_stale updating, error, timeout, 502/503/504
-gzip on (application/json), GET retry`"]
-  end
-
-  Cust["Customer reads"]
-
-  Tx -->|"committed outbox rows"| Relay
-  Relay -->|"acks=all, idempotent producer"| Topic
-  Topic -->|"6 partition threads"| Consumer
-  Consumer -->|"single projection tx before offset ack"| Proj
-  Proj --> Reader
-  Reader -->|"200 JSON (uncompressed) or 304"| Cache
-  Cache -->|"gzip JSON or 304 (X-Cache-Status)"| Cust
-
-  Topic -.->|"parallel full replay (offset 0)"| ReplayInst
-  Topic -.->|"EventSnapshot state per instance"| WR["waiting-room"]
-```
+![CQRS, outbox and caching data flow](diagrams/03-cqrs-outbox-dataflow.svg)
 
 On `GET /api/v1/events/{eventId}/seats`, `JdbcCatalogue` runs `2` read-only SQL queries (`SELECT_EVENT_ZONES` and `SELECT_SEATS`) inside `REPEATABLE READ`, evaluating expired Holds against PostgreSQL `statement_timestamp()` without writing to any table (adding `SELECT_REVISION` only when `catalogue.freshness.enabled=true`).
 
-## 4. High-availability overlay (`docker-compose.ha.yml`)
+## 4. Security and trust boundaries
+
+Security controls are enforced in depth from the Nginx edge down to isolated PostgreSQL login roles and non-root containers ([ADR 0006](adr/0006-identity-and-security.md), [`docs/security-qa-analysis.md`](security-qa-analysis.md)). Both JWKS endpoints (`identity` Access tokens and `waiting-room` Admission tokens) stay inside the private network because `gateway` only routes `/api/v1/*`; `sales` and `waiting-room` verify tokens locally via `common-security`, while `catalogue` serves public reads without a token. All nine Phase 1 security findings (`S1`–`S9`) pass automated attack probes ([`docs/security-attack-results.md`](security-attack-results.md)).
+
+![Security and trust boundaries](diagrams/06-security-trust-boundaries.svg)
+
+## 5. Hexagonal and module structure
+
+Every product service (`sales`, `identity`, `catalogue`, `waiting-room`) separates framework-free Java `..domain..` packages from `..adapter..` packages and explicit bean wiring in `adapter/Wiring.java`, enforced on every build by ArchUnit `ArchitectureTest` suites ([ADR 0001](adr/0001-mvc-virtual-threads-jdbcclient.md), [ADR 0002](adr/0002-microservices-split-by-quality-attribute.md)). `payment-stub` is a test stand-in exempt from Hexagonal layering. Three shared libraries (`common-security`, `common-web`, `events`) avoid code duplication without creating cross-service compile dependencies, and one parameterized `Dockerfile` builds all five service images.
+
+![Hexagonal and module architecture](diagrams/05-hexagonal-modules.svg)
+
+## 6. High-availability overlay (`docker-compose.ha.yml`)
 
 Opt-in, decided in [ADR 0007](adr/0007-infrastructure-high-availability.md): `COMPOSE_FILE=docker-compose.yml:docker-compose.ha.yml`
 (with `COMPOSE_PATH_SEPARATOR=:`). The default topology above, CI and the homelab runs do not use it.
 
-```mermaid
-flowchart LR
-  Apps["sales, identity, catalogue, waiting-room"]
-  subgraph PG["PostgreSQL under Patroni"]
-    PG1[("pg1 (postgres)")]
-    PG2[("pg2")]
-    PG3[("pg3")]
-  end
-  Etcd["etcd1, etcd2, etcd3 (leader key, ttl 20 s)"]
-  subgraph RD["Redis under Sentinel"]
-    R1[("redis 10.89.5.10")]
-    R2[("redis-replica 10.89.5.11")]
-    S["sentinel1, sentinel2, sentinel3 (quorum 2)"]
-  end
-  subgraph KF["Kafka KRaft, RF 3, min ISR 2"]
-    K1[["kafka"]]
-    K2[["kafka2"]]
-    K3[["kafka3"]]
-  end
-  Apps -->|"pgjdbc multi-host, targetServerType=primary"| PG
-  PG1 & PG2 & PG3 -.-> Etcd
-  Apps -->|"identity, waiting-room via Sentinel"| S
-  S -.-> R1 & R2
-  Apps -->|"bootstrap kafka, kafka2, kafka3"| KF
-```
+![Compose high-availability overlay](diagrams/07-ha-compose-overlay.svg)
 
 | Tier | Nodes | Failover |
 | --- | --- | --- |
@@ -272,7 +62,13 @@ flowchart LR
 
 Every node still runs on one Docker host, so the overlay covers the loss of a container, not of the machine.
 
-## 5. Operations
+## 7. Homelab K3s and GitOps deployment
+
+A companion deployment repository, [`strycks/sa-phase-02-deploy`](https://github.com/strycks/sa-phase-02-deploy/tree/feat/k3s-gitops), runs the exact same five GHCR service images on a 3-VM K3s cluster (`k3s-1`–`k3s-3`, OpenStack VMs on one HPE DL380 Gen9 homelab server) reconciled by Argo CD (`root` + 10 child Applications, Bitnami Sealed Secrets, and Argo CD Image Updater). It adds a `kube-vip` virtual IP in front of a per-node Nginx `DaemonSet`, CloudNativePG (`ANY 1` synchronous standby + 2 operators), Strimzi Kafka KRaft, Redis Sentinel, and Prometheus/Grafana/Jaeger for rehearsed hard VM power-off demos (`0` violations across all 11 SQL invariants). This cluster is a live operability and failover demo stage only: all measured Phase 2 benchmarks in [`docs/improvement-report.md`](improvement-report.md) come from Docker Compose.
+
+![Homelab K3s and GitOps deployment](diagrams/08-homelab-k3s-gitops.svg)
+
+## 8. Operations
 
 - Monitoring: `docker compose -f deploy/observability/compose.yml up -d` starts Jaeger
   (http://localhost:16686), Prometheus and Grafana (http://localhost:3000, dashboard "Hot sale");
