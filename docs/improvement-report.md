@@ -18,11 +18,13 @@ never bought with a wrong Seat owner. A cached Seat Map may be stale, but the da
 The same rule is why phase 2 fails fast instead of waiting on a busy database, which costs it Ceiling below
 (ADR 0003). Deployability has no target.
 
-**Where the load numbers come from.** All runs are on the homelab with the same `sut` CPU budget (ADR 0005), and a
-drift check found no drift:
+**Where the load numbers come from.** The load runs that compare the two phases are on the homelab with the same `sut`
+CPU budget (ADR 0005), and a drift check found no drift:
 
 - Baseline: session 1 (#40, 2026-12-01).
 - Phase 2: the final session (#43, 2026-12-06) and one later `bots` run (#104, 2026-12-11).
+
+The high-availability runs and the Compose race runs are not on the homelab; their sections say so.
 
 **Where to look further:**
 
@@ -39,7 +41,7 @@ drift check found no drift:
 | 3. Availability | mostly met | A paused database, Redis or payment stub: fail fast, then recover; killing one sales instance failed 5.7% against 1%, and the PostgreSQL crash missed its recovery rule |
 | 4. Security | met | S1 to S9 flip to pass |
 | 5. Fairness | missed | Bots get 19.6% of the Seats against 15%, with one Waiting Room place per client address; 0 Seat Cap overruns |
-| 6. Observability | met | Readiness probes, metrics and traces through every service |
+| 6. Observability | met | Readiness probes, metrics, and traces through the four product services |
 | 7. Testability | met | 272 tests; 97.7% line coverage of the domain packages (2026-12-10 review) |
 
 **Terms:**
@@ -200,7 +202,7 @@ Data: `results/2026-12-06-phase2-bots-run{2,3}`, `results/2026-12-11-phase2-bots
 
 | Target | Baseline | Phase 2 | Verdict |
 | --- | --- | --- | --- |
-| Health and readiness, metrics, correlation ids | none (A2) | readiness probes, Prometheus metrics and traces from the gateway through every service; Grafana "Hot sale" dashboard | **met** (waiting-room has no test for it) |
+| Health and readiness, metrics, correlation ids | none (A2) | readiness probes, Prometheus metrics and traces from the gateway through the four product services; Grafana "Hot sale" dashboard | **met** (waiting-room has no test for it) |
 
 ### Testability
 

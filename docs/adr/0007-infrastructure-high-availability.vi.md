@@ -39,9 +39,9 @@ Overlay gồm có:
   - Relay produce với `acks=all`, nên một thao tác ghi sống sót khi mất một node.
   - catalogue và waiting-room tạo topic với mức replication được cấp cho chúng (`<service>.kafka.replication-factor`,
     `<service>.kafka.min-insync-replicas`). Các giá trị mặc định giữ topology mặc định như cũ.
-- **Lỗi DNS nhanh.** Mọi container tra cứu một peer trong lúc failover (Patroni, các Sentinel và các
-  service) bỏ cuộc một lần tra cứu sau một lần thử 1 s: trên Docker Desktop, nếu không thì một lần tra cứu tên của container đã dừng
-  chỉ thất bại sau 8 s.
+- **Tra cứu DNS thất bại nhanh.** Mọi container tra cứu một peer trong lúc failover (Patroni, các Sentinel và các
+  service) dừng tra cứu sau một lần thử 1 s. Nếu không có thiết lập này, trên Docker Desktop việc tra cứu tên của
+  một container đã dừng phải mất 8 s mới thất bại.
 - **Gateway chỉ được mô tả trong tài liệu.** Nginx không giữ state nào ngoài micro-cache 1 s, nên hai instance phía sau một
   virtual IP (keepalived/VRRP hoặc một cloud load balancer) sẽ loại bỏ nó khỏi vai trò single point of failure. VIP đó nằm
   ngoài một Compose stack trên một host; overlay giữ một gateway.
@@ -59,7 +59,7 @@ cho các script chạy `psql`; `deploy/smoke.sh` và `loadtest/faults.sh` hoạt
   đã tìm được primary.
 - **Strict synchronous mode**: bị loại. Khi cả hai standby ngừng, primary sẽ từ chối ghi. Non-strict
   giữ sales tiếp tục bán trên một node, với cái giá là các thao tác ghi chỉ một node giữ cho đến khi một standby quay lại.
-- **Asynchronous replication**: bị loại. Một lần failover có thể mất các commit đã được acknowledge, trong đó có các Paid Order,
+- **Asynchronous replication**: bị loại. Một lần failover có thể mất các commit đã được acknowledge, trong đó có các Order Paid,
   và toàn vẹn dữ liệu được đặt lên hàng đầu (#10).
 - **Kubernetes operator (CloudNativePG, Strimzi, Redis operator)**: bị loại vì lý do của ADR 0002: không có
   Kubernetes trên một VM, và deployability không có target.
@@ -84,7 +84,7 @@ cho các script chạy `psql`; `deploy/smoke.sh` và `loadtest/faults.sh` hoạt
 ## Kết quả
 
 Hai trong ba mục tiêu được đặt cùng với overlay đã đạt. Sau khi kill PostgreSQL primary, thao tác ghi trở lại sau 38 s so
-với mục tiêu 30 s, và không mất Paid Order nào.
+với mục tiêu 30 s, và không mất Order Paid nào.
 
 **Thiết lập.** Đo bằng `loadtest/faults.sh` trên Docker Compose với overlay, trên máy của developer (Docker Desktop), không
 phải trên homelab. Tải `book` ổn định ở 20 it/s chạy trên hai sales instance: warm-up 20 s, kill, 20 s fault, 40 s
@@ -95,7 +95,7 @@ cool-down. Dữ liệu: `results/2026-12-15-ha-compose-*`.
 
 | Fault | Mục tiêu | Đo được |
 | --- | --- | --- |
-| Kill PostgreSQL primary | ghi trở lại trong vòng 30 s; invariant giữ nguyên; không mất Paid Order nào | ghi trở lại sau 38 s; 11 trên 11 invariant với 0 vi phạm; 0 Paid Order bị mất |
+| Kill PostgreSQL primary | ghi trở lại trong vòng 30 s; invariant giữ vững; không mất Order Paid nào | ghi trở lại sau 38 s; 11 trên 11 invariant với 0 vi phạm; 0 Order Paid bị mất |
 | Kill một Kafka node (KRaft controller đang active) | <= 1% thất bại | 0 trên 1,121 request thất bại; phục hồi 1 s sau khi kill |
 | Kill Redis primary | login trở lại trong vòng 15 s | replica được promote sau 8.9 s; login trở lại sau 9 s |
 
@@ -116,7 +116,7 @@ backoff giữa các lần thử kết nối thất bại (tới 5 s) và breaker
 Trong lúc fault, 548 trên 661 request thất bại (547 trong số đó là 503), mỗi request trong vòng 0.65 s (p95 của lỗi
 508 ms): sales fail fast và không có gì bị dồn ứ.
 
-Run đầu tiên (`kill-pg-primary-run1`, trước khi có lỗi DNS nhanh) mất 41 s. Patroni promote sau 22.6 s (`ttl` cộng một lần
+Run đầu tiên (`kill-pg-primary-run1`, trước khi có thiết lập cho tra cứu DNS thất bại nhanh) mất 41 s. Patroni promote sau 22.6 s (`ttl` cộng một lần
 tra cứu 8 s peer đã chết), và pgjdbc tiếp tục retry host đã chết cho đến 12.5 s sau khi promote.
 
 **Kill một Kafka node** (`kill-kafka-broker`). Node bị kill là `kafka2`, cũng là KRaft controller đang active,

@@ -87,7 +87,7 @@ nó mà không cần chờ event của sweeper. Một deadline có mặt nhưng 
 Định dạng Order v1 không có `claimedUntil`. Seat Pending của nó được lưu với deadline null và hiển thị là Held cho đến khi
 một thay đổi Order mới hơn ảnh hưởng đến Seat đó thay thế nó. Một Event snapshot không bao giờ thay đổi quyền sở hữu.
 
-**Triển khai.** Compose mới tạo role và schema `catalogue` trong `deploy/postgres/init.sql`. Service không có port được
+**Triển khai.** Một stack Compose khởi tạo từ đầu tạo role và schema `catalogue` qua `deploy/postgres/init.sql`. Service không có port được
 publish, nên các lượt đọc đi qua cache, gzip và ETag của gateway. `CATALOGUE_CPUS` cấp cho nó cpuset riêng. Một database
 volume đã có sẵn được bổ sung role và schema trước lần khởi động catalogue đầu tiên:
 
@@ -114,8 +114,8 @@ project dùng một lần.
 
 ## Đo độ tươi mới
 
-Độ trễ từ commit đến Seat Map và khả năng thấy sold-out (#37) được đo bằng việc ghi nhận nguồn gốc tùy chọn, nên các run
-thông thường và run baseline không bị thay đổi. `sales.freshness.enabled` và `catalogue.freshness.enabled` đều mặc định
+Độ trễ từ commit đến Seat Map và khả năng thấy sold-out (#37) được đo bằng cơ chế ghi nhận nguồn gốc của từng cập nhật,
+chỉ hoạt động khi được bật, nên các run thông thường và run baseline không bị thay đổi. `sales.freshness.enabled` và `catalogue.freshness.enabled` đều mặc định
 `false`; `loadtest/freshness.yml` bật chúng cùng với PostgreSQL `track_commit_timestamp=on`.
 
 Khi được bật:
@@ -148,7 +148,7 @@ Khi được bật:
 ## Hệ quả
 
 - Seat Map là eventually consistent: một Seat hiển thị còn trống có thể đã bị claim, và chỉ việc đặt một Order mới quyết
-  định (xem Seat Map trong `GLOSSARY.md`). Hai target giới hạn độ trễ:
+  định (xem Seat Map trong `GLOSSARY.vi.md`). Hai target giới hạn độ trễ:
   - từ commit của sales đến Seat Map của catalogue p99 <= 1 s tính cả micro-cache, kể cả trong hot sale
   - sold-out được hiển thị <= 5 s sau khi bán hết
 - Kafka và relay là các thành phần chuyển động mới; khi một trong hai ngừng, browse tiếp tục phục vụ view
@@ -160,7 +160,7 @@ Khi được bật:
 
 Các target chức năng và hiệu quả truyền tải đều đạt; target `browse` thì không. Bốn dòng đầu không phụ thuộc môi trường và
 được kiểm chứng cục bộ và trong Compose. Ceiling của `browse` lấy từ phiên homelab cuối (`#43`, ADR 0005), đo tại
-`5384cd7`, run thứ ba và thứ tư tại `b8be15c`.
+`5384cd7`, run thứ ba tại `3323b8c` và run thứ tư tại `b8be15c`.
 
 | Kiểm tra | Target (`#10`) | Phase 2 |
 | --- | --- | --- |

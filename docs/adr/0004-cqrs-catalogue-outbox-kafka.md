@@ -160,7 +160,8 @@ When enabled:
 
 The functional and wire-efficiency targets pass; the `browse` target is missed. The first four rows do not depend
 on the environment and were verified locally and in Compose. The `browse` ceiling comes from the final homelab
-session (`#43`, ADR 0005), measured at `5384cd7`, the third and fourth runs at `b8be15c`.
+session (`#43`, ADR 0005), measured at `5384cd7`, the third run at `3323b8c` and the fourth at
+`b8be15c`.
 
 | Check | Target (`#10`) | Phase 2 |
 | --- | --- | --- |

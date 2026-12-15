@@ -93,7 +93,7 @@ thể cũ, nhưng cơ sở dữ liệu luôn quyết định ai sở hữu một
 ## Kết quả
 
 Cả hai phiên bản được đo trên cùng homelab, với cùng bộ công cụ ([Cách đo](#cách-đo)). Mọi con số dưới đây lấy từ
-[`docs/improvement-report.md`](docs/improvement-report.vi.md), tài liệu này dẫn tới lần chạy tương ứng trong `results/`.
+[`docs/improvement-report.vi.md`](docs/improvement-report.vi.md), tài liệu này dẫn tới lần chạy tương ứng trong `results/`.
 
 - **[Ceiling](GLOSSARY.vi.md#đo-lường):** mức tải bậc thang cao nhất, tính bằng it/s (iteration mỗi giây), mà tại đó mọi quy tắc
   của một bậc vẫn được thỏa mãn.
@@ -105,10 +105,10 @@ Cả hai phiên bản được đo trên cùng homelab, với cùng bộ công c
 | 2a. Hiệu năng: Ceiling bậc thang | `browse` 5x, `book` và `contention` 2x, `login` 1x | 400, 300, 1,600, 60 it/s | 800 (một trong bốn lần chạy), 150, 1,200, không có | **không đạt** | `book`: sales từ chối sớm thay vì xếp hàng chờ; `login`: identity có một CPU (cả bốn: xem bên dưới) | [bậc thang](docs/improvement-report.vi.md#performance-ceiling-theo-bậc-adr-0002-adr-0005) |
 | 2b. Hiệu năng: hot sale | Bán hết 5,000 Seat | 1,966 và 2,039 Seat; Goodput 3.0 và 3.1 | 5,000 và 4,999 Seat; Goodput 7.9 và 7.8 (2.6x) | **đạt** ở lần chạy 3, thiếu một Seat ở lần chạy 4 | Waiting Room điều tốc người mua, và một claim Seat không bao giờ phải chờ lock | [hot sale](docs/improvement-report.vi.md#performance-hot-sale-ở-300-arrivalss-adr-0003-adr-0005) |
 | 3. Tính sẵn sàng | Kill một instance: <= 1% thất bại; cơ sở dữ liệu ngừng: 503 trong 1 s, phục hồi trong 10 s | Một instance, không chạy kịch bản lỗi | Kill: 5.7% thất bại, phục hồi sau 6 s; cơ sở dữ liệu bị pause: 92% thất bại nhanh (p95 11 ms), phục hồi ngay | **không đạt** | Breaker cơ sở dữ liệu của instance còn sống mở khoảng 3 s | [báo cáo](docs/improvement-report.vi.md#availability-41-adr-0005) |
-| 3a. HA hạ tầng (tùy chọn bật, [ADR 0007](docs/adr/0007-infrastructure-high-availability.vi.md)) | Sau khi kill một node: PostgreSQL ghi lại được trong 30 s; Kafka <= 1% thất bại; Redis đăng nhập lại được trong 15 s | Một PostgreSQL, không có replica | PostgreSQL: ghi được trở lại sau 38 s, mất 0 Paid Order, 0 vi phạm; Kafka: 0 trên 1,121 thất bại; Redis: đăng nhập được trở lại sau 9 s | Kafka và Redis trong mục tiêu; PostgreSQL 38 s so với 30 s | `ttl` 20 s của Patroni đặt mức sàn 21 s cho việc promote; sau đó sales cần khoảng 13 s để kết nối lại | [báo cáo](docs/improvement-report.vi.md#high-availability-của-hạ-tầng-adr-0007) |
+| 3a. HA hạ tầng (tùy chọn bật, [ADR 0007](docs/adr/0007-infrastructure-high-availability.vi.md)) | Sau khi kill một node: PostgreSQL ghi lại được trong 30 s; Kafka <= 1% thất bại; Redis đăng nhập lại được trong 15 s | Một PostgreSQL, không có replica | PostgreSQL: ghi được trở lại sau 38 s, mất 0 Order Paid, 0 vi phạm; Kafka: 0 trên 1,121 thất bại; Redis: đăng nhập được trở lại sau 9 s | Kafka và Redis trong mục tiêu; PostgreSQL 38 s so với 30 s | `ttl` 20 s của Patroni đặt mức sàn 21 s cho việc promote; sau đó sales cần khoảng 13 s để kết nối lại | [báo cáo](docs/improvement-report.vi.md#high-availability-của-hạ-tầng-adr-0007) |
 | 4. Bảo mật | S1 đến S9 đạt | Tất cả trượt | Tất cả đạt | **đạt** | Token RS256, refresh family, rate limit | [báo cáo](docs/improvement-report.vi.md#security-adr-0006) |
 | 5. Công bằng | Bot lấy <= 15% số Seat | Không có Waiting Room | 19.6% với một chỗ cho mỗi địa chỉ client (82% và 81% khi không giới hạn) | **không đạt** | Mỗi client bot vẫn vào sớm và mua đủ Seat Cap | [báo cáo](docs/improvement-report.vi.md#fairness-42-fairness-bot-sharemd) |
-| 6. Khả năng quan sát | Health, metrics, correlation id | Không có (A2) | Readiness probe, metrics Prometheus, trace xuyên qua mọi service | **đạt** | Mọi service xuất metrics Prometheus; một dashboard Grafana hiển thị chúng | [báo cáo](docs/improvement-report.vi.md#observability) |
+| 6. Khả năng quan sát | Health, metrics, correlation id | Không có (A2) | Readiness probe, metrics Prometheus, trace xuyên qua bốn service sản phẩm | **đạt** | Mọi service xuất metrics Prometheus; một dashboard Grafana hiển thị chúng | [báo cáo](docs/improvement-report.vi.md#observability) |
 | 7. Khả năng kiểm thử | Một test CI cho mọi phát hiện kiểm thử được; >= 80% line coverage của domain | 15 test, không có công cụ đo coverage | 272 test; 97.7% (256 trên 262 dòng, đợt review ngày 2026-12-10) | **đạt** | Testcontainers, ArchUnit, bộ race | [báo cáo](docs/improvement-report.vi.md#testability) |
 
 Dòng 3a không có trong #10, và được đo trên máy của developer, không phải homelab.
@@ -141,7 +141,7 @@ Các service được tách theo thuộc tính chất lượng chi phối từng
 | `sales` | Toàn vẹn dữ liệu | Mọi thao tác ghi: Event, Seat, Order, Ticket. Một cơ sở dữ liệu quyết định ai sở hữu một Seat, nên không thao tác ghi nào đi qua nhiều service |
 | `catalogue` | Hiệu năng | Phía đọc: danh sách Event, tìm kiếm và Seat Map, được cấp dữ liệu từ outbox của sales qua Kafka; mở rộng tách biệt với phía ghi |
 | `waiting-room` | Công bằng, hiệu năng | Hàng chờ của mỗi Gated Event trong Redis, và các Admission token mà sales kiểm tra; điều tốc người mua vào sales |
-| `payment-stub` | Khả năng kiểm thử | Nhà cung cấp thanh toán giả lập với độ trễ và tỉ lệ lỗi cố định, cho các lần chạy lỗi và load test |
+| `payment-stub` | Khả năng kiểm thử | Nhà cung cấp thanh toán giả lập, cấu hình được độ trễ và tỉ lệ lỗi, cho các lần chạy lỗi và load test |
 
 [`docs/architecture.vi.md`](docs/architecture.vi.md) chứa trọn bộ sơ đồ kiến trúc (file nguồn `.drawio` + `.svg` tại
 [`docs/diagrams/`](docs/diagrams/)):
@@ -168,24 +168,25 @@ Các quyết định thiết kế:
   một chút ([ADR 0004](docs/adr/0004-cqrs-catalogue-outbox-kafka.vi.md)).
 - Cả hai phiên bản được đo bằng cùng bộ công cụ và quy tắc trên cùng phần cứng
   ([ADR 0005](docs/adr/0005-evaluation-method.vi.md)).
-- identity ký token RS256 mà mọi service xác minh cục bộ; refresh token nằm trong các family có khả năng phát hiện
+- identity ký token RS256 mà sales và waiting-room xác minh cục bộ; refresh token nằm trong các family có khả năng phát hiện
   việc dùng lại; đăng nhập bị rate limit theo tài khoản và theo IP ([ADR 0006](docs/adr/0006-identity-and-security.vi.md)).
 - Một overlay tùy chọn bật nhân bản PostgreSQL, Redis và Kafka; topology mặc định giữ một bản của mỗi thành phần
   ([ADR 0007](docs/adr/0007-infrastructure-high-availability.vi.md)).
-- Một PostgreSQL chứa một schema cho mỗi service, và mỗi service đăng nhập bằng role riêng. Mỗi service theo kiến trúc
-  hexagonal: `ArchitectureTest` (ArchUnit) giữ Spring nằm ngoài các package domain.
+- Một PostgreSQL chứa ba schema riêng cho sales, identity và catalogue, và mỗi service này đăng nhập bằng role riêng.
+- Bốn service sản phẩm theo kiến trúc hexagonal: `ArchitectureTest` (ArchUnit) giữ Spring nằm ngoài các package domain.
+  `payment-stub`, service giả lập để kiểm thử, thì không.
 
 **Phase 1 so với phase 2**
 
 | Khía cạnh | Phase 1 | Phase 2 |
 | --- | --- | --- |
 | Đơn vị triển khai | Một ứng dụng Spring Boot và PostgreSQL | Gateway, năm service, PostgreSQL, Redis và Kafka; hai instance sales trong các lần chạy đo |
-| Truy cập dữ liệu | Spring Data JPA, open session in view | `JdbcClient` với SQL viết tay, một schema cho mỗi service |
+| Truy cập dữ liệu | Spring Data JPA, open session in view | `JdbcClient` với SQL viết tay, một schema cho mỗi service có lưu dữ liệu |
 | Quy tắc sở hữu Seat | Đọc, kiểm tra bằng Java, lưu; không có lock hay version (I1 đến I5) | Claim trên dòng Seat, `FOR UPDATE SKIP LOCKED`, update có điều kiện, một Ticket hợp lệ cho mỗi Seat nhờ index |
 | Đọc | Cùng cơ sở dữ liệu với ghi; Seat Map 64,078 B, không cache | Các view của catalogue được cấp dữ liệu từ Kafka; Seat Map 5,204 B gzip, ETag và `304`, micro-cache 1 s |
 | Token xác thực | HS256 với secret đã commit; refresh token stateless 7 ngày | Access token RS256 5 phút được kiểm tra với JWKS; refresh family có phát hiện dùng lại |
 | Rate limiting | Không có | Đăng nhập theo tài khoản và theo IP (Redis); đăng ký và tham gia Waiting Room theo IP (Nginx); Admission được cấp theo nhịp |
-| Khả năng quan sát | Không có health endpoint, metrics hay correlation id | Readiness probe, metrics Prometheus, trace từ gateway xuyên qua mọi service, một dashboard Grafana |
+| Khả năng quan sát | Không có health endpoint, metrics hay correlation id | Readiness probe, metrics Prometheus, trace từ gateway xuyên qua bốn service sản phẩm, một dashboard Grafana |
 | Test | 15 test Mockito hoặc `contextLoads` | 272 test JUnit (197 trên Testcontainers) và ArchUnit; security probe và smoke test trong CI; bộ race I1 đến I13 |
 
 ## Tính sẵn sàng cao
@@ -209,14 +210,14 @@ bash loadtest/faults.sh kill-pg-primary   # also kill-kafka-broker, kill-redis-p
 
 Kết quả khi một node bị kill ([báo cáo](docs/improvement-report.vi.md#high-availability-của-hạ-tầng-adr-0007)):
 
-- **Primary PostgreSQL:** không có thao tác ghi đã xác nhận nào bị mất (mất 0 Paid Order, 0 vi phạm invariant). Việc ghi hoạt
+- **Primary PostgreSQL:** không có thao tác ghi đã xác nhận nào bị mất (mất 0 Order Paid, 0 vi phạm invariant). Việc ghi hoạt
   động trở lại sau 38 s: khoảng 21 s cho việc promote của Patroni, rồi khoảng 13 s để sales kết nối lại.
 - **Node Kafka:** không request nào thất bại.
 - **Primary Redis:** được Sentinel thay thế sau 8.9 s.
 
 **Demo trực tiếp trên Kubernetes / GitOps.** Một repository đi kèm,
-[`strycks/sa-phase-02-deploy`](https://github.com/strycks/sa-phase-02-deploy/tree/feat/k3s-gitops), triển khai chính các image GHCR này lên cụm K3s 3 node trên homelab, để demo trực tiếp kịch
-bản tắt cứng node. Mọi số liệu đo Phase 2 trong repository này vẫn lấy từ Docker Compose.
+[`strycks/sa-phase-02-deploy`](https://github.com/strycks/sa-phase-02-deploy/tree/feat/k3s-gitops), triển khai cùng các image service trên GHCR lên cụm K3s 3 node trên homelab, để demo
+trực tiếp failover khi một node bị tắt cứng. Mọi số liệu đo Phase 2 trong repository này vẫn lấy từ Docker Compose.
 
 - **Triển khai:** Argo CD quản lý cụm (`root` + 10 child Application), cùng Sealed Secrets và Argo CD Image Updater.
 - **Các tầng có trạng thái:** CloudNativePG với synchronous standby `ANY 1`, Strimzi Kafka, Redis Sentinel.
@@ -251,7 +252,7 @@ Transactional Outbox và Idempotent Consumer.
 
 ## Vòng đời của Order
 
-Một Order claim tất cả Seat của nó trong một request. Các thuật ngữ được định nghĩa trong [`GLOSSARY.md`](GLOSSARY.vi.md).
+Một Order claim tất cả Seat của nó trong một request. Các thuật ngữ được định nghĩa trong [`GLOSSARY.vi.md`](GLOSSARY.vi.md).
 
 ![Sơ đồ máy trạng thái vòng đời của Order](docs/diagrams/04-order-lifecycle.svg)
 
@@ -273,7 +274,7 @@ Các câu trả lời có tính ràng buộc của giảng viên, được ghi l
 | Nhóm tự thiết kế phương pháp đánh giá; số liệu của phase 1 chỉ dùng làm tham chiếu xu hướng | [ADR 0005](docs/adr/0005-evaluation-method.vi.md) |
 | CPU Kaggle chỉ dùng để xác minh vấn đề nào của phase 1 là có thật | [`docs/phase-1-verification.md`](docs/phase-1-verification.md): cả 29 phát hiện đều được xác nhận |
 | Sau đó được dùng hạ tầng bất kỳ, miễn là baseline và phase 2 được đo trên cùng một hạ tầng | Homelab cho cả hai, có kiểm tra drift ([Cách đo](#cách-đo)) |
-| Tài liệu trong repo trình bày kiến trúc mới và các cải tiến kèm số liệu | README này, [`docs/improvement-report.md`](docs/improvement-report.vi.md), [`docs/architecture.md`](docs/architecture.vi.md) |
+| Tài liệu trong repo trình bày kiến trúc mới và các cải tiến kèm số liệu | README này, [`docs/improvement-report.vi.md`](docs/improvement-report.vi.md), [`docs/architecture.vi.md`](docs/architecture.vi.md) |
 | Nội dung học phần: các kiểu kiến trúc và các cloud design pattern của Azure | [Các pattern đã áp dụng](#các-pattern-đã-áp-dụng) |
 
 ## Công nghệ
@@ -371,7 +372,7 @@ Các mục tiêu chưa đạt; báo cáo giải thích từng mục ở phần
 | Ceiling bậc thang dưới mục tiêu | `browse`, `book`, `contention` và `login` không đạt mục tiêu ([cách đọc](#cách-đọc-các-ceiling)) |
 | Ceiling của `login` | Một CPU duy nhất của identity chạy BCrypt; bậc đầu tiên đã bị vi phạm |
 | Người mua trong hot sale chờ lâu | 51% người mua không có kết quả trong 120 s; p95 đầu cuối 108 và 109 s |
-| PostgreSQL phục hồi sau crash | Theo quy tắc, p95 không bao giờ trở lại dưới 200 ms; một phút toàn 409 |
+| PostgreSQL phục hồi sau crash | Theo quy tắc, p95 không bao giờ trở lại dưới 200 ms; có một phút xuất hiện các lỗi 409 |
 | Kill một instance sales | 5.7% request thất bại so với 1% |
 | Tỉ lệ bot 19.6% | Trên mục tiêu 15%, kể cả với một chỗ cho mỗi địa chỉ client |
 
@@ -391,10 +392,10 @@ một máy vật lý homelab và một RAID1 array, và chạy Nginx `DaemonSet`
 
 | Tài liệu | Nội dung |
 | --- | --- |
-| [`GLOSSARY.md`](GLOSSARY.vi.md) | Thuật ngữ domain: Event, Seat, Order, Hold, Grace, Waiting Room, Ceiling, Goodput và các thuật ngữ khác |
-| [`docs/improvement-report.md`](docs/improvement-report.vi.md) | Phase 2 so với phase 1, theo từng mục tiêu, với mọi con số và lần chạy của nó |
+| [`GLOSSARY.vi.md`](GLOSSARY.vi.md) | Thuật ngữ domain: Event, Seat, Order, Hold, Grace, Waiting Room, Ceiling, Goodput và các thuật ngữ khác |
+| [`docs/improvement-report.vi.md`](docs/improvement-report.vi.md) | Phase 2 so với phase 1, theo từng mục tiêu, với mọi con số và lần chạy của nó |
 | [`docs/architecture.vi.md`](docs/architecture.vi.md) | Trọn bộ sơ đồ kiến trúc: tổng thể hệ thống, tuần tự hot sale, CQRS/outbox, bảo mật, hexagonal/module, Compose HA và homelab K3s/GitOps |
-| [`strycks/sa-phase-02-deploy`](https://github.com/strycks/sa-phase-02-deploy/tree/feat/k3s-gitops) | Repository triển khai homelab K3s 3 node + Argo CD GitOps đi kèm và kịch bản demo tắt cứng node |
+| [`strycks/sa-phase-02-deploy`](https://github.com/strycks/sa-phase-02-deploy/tree/feat/k3s-gitops) | Repository đi kèm: triển khai homelab K3s 3 node + Argo CD GitOps, và runbook cho demo trực tiếp việc tắt cứng node |
 | [`docs/adr/`](docs/adr/) | Các quyết định kiến trúc 0001 đến 0007 và lý do đưa ra chúng |
 | [`docs/api/openapi.yaml`](docs/api/openapi.yaml) | API công khai đi qua gateway |
 | [`docs/phase-1-findings.md`](docs/phase-1-findings.md) | 29 khiếm khuyết của baseline, theo nhóm |

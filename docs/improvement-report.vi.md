@@ -15,14 +15,16 @@ Báo cáo này so sánh phase 2 với phase 1 (`phase-01-baseline`), theo từng
 
 **Vì sao data integrity đứng đầu.** #1 bắt đầu từ performance; #10 đưa data integrity lên trước, để tốc độ không bao giờ
 được đánh đổi bằng một chủ sở hữu Seat sai. Một Seat Map được cache có thể đã cũ, nhưng database luôn quyết định ai sở hữu
-một Seat. Cũng chính quy tắc này là lý do phase 2 fail fast thay vì chờ một database đang bận, điều khiến nó mất Ceiling ở
-phần dưới (ADR 0003). Deployability không có mục tiêu.
+một Seat. Cũng chính quy tắc này là lý do phase 2 fail fast thay vì chờ một database đang bận, điều làm Ceiling của nó
+thấp hơn trong các kết quả bên dưới (ADR 0003). Deployability không có mục tiêu.
 
-**Các số liệu tải đến từ đâu.** Mọi lần chạy đều trên homelab với cùng ngân sách CPU `sut` (ADR 0005), và lần kiểm tra
-drift không phát hiện drift nào:
+**Các số liệu tải đến từ đâu.** Các lần chạy tải so sánh hai phase đều trên homelab với cùng ngân sách CPU `sut`
+(ADR 0005), và lần kiểm tra drift không phát hiện drift nào:
 
-- Baseline: session 1 (#40, 2026-12-01).
-- Phase 2: session cuối (#43, 2026-12-06) và một lần chạy `bots` sau đó (#104, 2026-12-11).
+- Baseline: phiên 1 (#40, 2026-12-01).
+- Phase 2: phiên cuối (#43, 2026-12-06) và một lần chạy `bots` sau đó (#104, 2026-12-11).
+
+Các lần chạy high availability và các lần chạy race trên Compose không chạy trên homelab; mục của chúng có ghi rõ.
 
 **Xem thêm ở đâu:**
 
@@ -39,7 +41,7 @@ drift không phát hiện drift nào:
 | 3. Availability | phần lớn đạt | Database, Redis hoặc payment stub bị tạm dừng: fail fast, rồi phục hồi; kill một instance sales làm 5.7% thất bại so với mức 1%, và sự cố crash PostgreSQL không đạt quy tắc phục hồi |
 | 4. Security | đạt | S1 đến S9 chuyển sang pass |
 | 5. Fairness | không đạt | Bot nhận 19.6% số Seat so với mức 15%, với một chỗ trong Waiting Room cho mỗi địa chỉ client; 0 lần vượt Seat Cap |
-| 6. Observability | đạt | Readiness probe, metric và trace xuyên qua mọi service |
+| 6. Observability | đạt | Readiness probe, metric, và trace xuyên qua bốn service sản phẩm |
 | 7. Testability | đạt | 272 test; 97.7% line coverage của các package domain (đợt review ngày 2026-12-10) |
 
 **Thuật ngữ:**
@@ -47,7 +49,7 @@ drift không phát hiện drift nào:
 - **it/s:** iteration mỗi giây; một iteration là một lượt chạy qua script của một scenario.
 - **SLO** (service-level objective): các quy tắc bậc của ADR 0005, trong đó có p95 tối đa 200 ms, tối đa 1% lỗi ngoài dự
   kiến và không có iteration nào bị bỏ.
-- **Ceiling** và **Goodput:** được định nghĩa trong [`GLOSSARY.md`](../GLOSSARY.vi.md).
+- **Ceiling** và **Goodput:** được định nghĩa trong [`GLOSSARY.vi.md`](../GLOSSARY.vi.md).
 - **Kết luận:** đạt (met) hoặc không đạt (missed). Một hàng đã cải thiện so với baseline nhưng không đạt mục tiêu thì ghi
   là không đạt.
 
@@ -61,31 +63,31 @@ Các phần dưới đây đưa ra từng con số và lần chạy của nó.
 | --- | --- | --- | --- |
 | 0 vi phạm qua các lần thử race | I1 đến I4 bị vi phạm trong 100 trên 100 vòng, I5 trong 100 trên 100 với 100 lỗi 5xx | I1 đến I13: 0 vi phạm trong 100 trên 100 vòng mỗi loại, không có 5xx, trên homelab và trên Compose | **đạt** |
 | SQL invariant sau race, hot sale và mọi fault | fail sau I1 đến I4 | pass sau mọi lần chạy | **đạt** |
-| 0 Pending Order tồn đọng sau hot sale | 128 và 114 | 0 và 0 | **đạt** |
+| 0 Order Pending tồn đọng sau hot sale | 128 và 114 | 0 và 0 | **đạt** |
 
 Dữ liệu: `results/2026-12-06-phase2-races-run1`, `results/2026-12-02-phase2-races-compose`, `results/2026-12-10-phase2-races-compose`, `results/2026-12-10-phase2-races-compose-final`, `results/2026-12-01-baseline-race-run{1,2}`.
 
 ### Performance, Ceiling theo bậc (ADR 0002, ADR 0005)
 
-Bậc cao nhất giữ được, tính bằng it/s; "none" nghĩa là bậc đầu tiên đã vỡ.
+Bậc cao nhất giữ được, tính bằng it/s; "không có" nghĩa là ngay bậc đầu tiên đã vỡ.
 
 | Scenario | Mục tiêu | Baseline | Phase 2, theo lần chạy | Kết luận |
 | --- | --- | --- | --- | --- |
-| `browse` | >= 5x (2,000) | 400, 400 | 800, none, none, none | **không đạt** |
-| `book` | >= 2x (600) | 300, 300 | 150, none, none | **không đạt** |
+| `browse` | >= 5x (2,000) | 400, 400 | 800, không có, không có, không có | **không đạt** |
+| `book` | >= 2x (600) | 300, 300 | 150, không có, không có | **không đạt** |
 | `contention` | >= 2x (3,200) | 1,600 | 1,200, 1,200 | **không đạt** |
-| `login` | >= 1x (60), cùng BCrypt cost | 60, 60 | none, none | **không đạt** |
-| `book`, `synchronous_commit = on` | báo cáo | 30, 30 | none | báo cáo |
+| `login` | >= 1x (60), cùng BCrypt cost | 60, 60 | không có, không có | **không đạt** |
+| `book`, `synchronous_commit = on` | báo cáo | 30, 30 | không có | báo cáo |
 
 Dữ liệu: `results/2026-12-01-baseline-{browse,book,contention,login}-*`, `results/2026-12-06-phase2-{browse,book,contention,login}-*`.
 
 Không scenario nào đạt mục tiêu; phần "Những mục tiêu chưa đạt, và lý do" bên dưới giải thích từng mục. Ceiling là nơi các
-quy tắc bậc vỡ lần đầu, không phải tốc độ của một request (`GLOSSARY.md`).
+quy tắc bậc vỡ lần đầu, không phải tốc độ của một request (`GLOSSARY.vi.md`).
 
 Hai hàng không so sánh tương đương được:
 
 - Mỗi iteration `book` của phase 2 chờ khoảng 100 ms ở payment stub, thứ mà baseline không gọi.
-- `login` chạy BCrypt trên một CPU của identity, trong khi backend của baseline có chín CPU.
+- `login` chạy BCrypt trên CPU duy nhất của identity, trong khi backend của baseline có chín CPU.
 
 #### Chi phí của việc tách service (ADR 0002)
 
@@ -111,7 +113,7 @@ Bảng này so sánh toàn bộ thiết kế, không chỉ riêng các bước g
 
 ### Performance, hot sale ở 300 arrivals/s (ADR 0003, ADR 0005)
 
-Phase 2 run 3 và 4, sau bản sửa gateway (`b8be15c`); hai lần chạy của baseline trong session 1.
+Phase 2 run 3 và 4, sau bản sửa gateway (`b8be15c`); hai lần chạy của baseline trong phiên 1.
 
 | Mục tiêu | Baseline | Phase 2 | Kết luận |
 | --- | --- | --- | --- |
@@ -160,11 +162,11 @@ tùy chọn `docker-compose.ha.yml` nhân bản chúng (Patroni với một sync
 
 | Fault | Mục tiêu | Đo được |
 | --- | --- | --- |
-| Kill PostgreSQL primary | ghi trở lại trong vòng 30 s; invariant giữ vững; không mất Paid Order nào | 38 s; 11 trên 11 invariant với 0 vi phạm; 0 Paid Order bị mất |
+| Kill PostgreSQL primary | ghi trở lại trong vòng 30 s; invariant giữ vững; không mất Order Paid nào | 38 s; 11 trên 11 invariant với 0 vi phạm; 0 Order Paid bị mất |
 | Kill một node Kafka (active controller) | <= 1% thất bại | 0 trên 1,121 thất bại |
 | Kill Redis primary | login trở lại trong vòng 15 s | Sentinel promote sau 8.9 s, login trở lại sau 9 s; `book`: 0 trên 862 thất bại |
 
-- **Không write nào đã được xác nhận bị mất**, vì một synchronous standby được promote.
+- **Không mất thao tác ghi nào đã được acknowledge**, vì một synchronous standby được promote.
 - **38 s đó** gồm khoảng 21 s để Patroni promote (`ttl` 20 s của nó là mức sàn), rồi khoảng 13 s để sales kết nối lại, và
   vài giây cho đến khi quy tắc phục hồi được thỏa.
 - **Thời gian kết nối lại nằm ở phía client** (suy ra từ log của sales): backoff của Hikari giữa các lần kết nối thất bại
@@ -200,7 +202,7 @@ Dữ liệu: `results/2026-12-06-phase2-bots-run{2,3}`, `results/2026-12-11-phas
 
 | Mục tiêu | Baseline | Phase 2 | Kết luận |
 | --- | --- | --- | --- |
-| Health và readiness, metric, correlation id | không có (A2) | readiness probe, metric Prometheus và trace từ gateway xuyên qua mọi service; dashboard Grafana "Hot sale" | **đạt** (waiting-room chưa có test cho nó) |
+| Health và readiness, metric, correlation id | không có (A2) | readiness probe, metric Prometheus và trace từ gateway xuyên qua bốn service sản phẩm; dashboard Grafana "Hot sale" | **đạt** (waiting-room chưa có test cho nó) |
 
 ### Testability
 
@@ -209,7 +211,8 @@ Dữ liệu: `results/2026-12-06-phase2-bots-run{2,3}`, `results/2026-12-11-phas
 | Một regression test trong CI cho mọi finding có thể test được | 15 method `@Test`, Mockito hoặc một `contextLoads` trơn | 272 JUnit test (197 trên Testcontainers, 75 in-process), ArchUnit, race suite, security probe, smoke | **đạt** trừ các khoảng trống trong traceability matrix |
 | JaCoCo line coverage >= 80% trên domain layer | không có công cụ coverage | 256 trên 262 dòng (97.7%): sales 100%, identity 99.0%, catalogue 100%, waiting-room 89.8% | **đạt** |
 
-Coverage được đo tại đợt review ngày 2026-12-10 (`5c90962`), trước khi PR #124 thêm các kiểu domain cho danh sách Customer.
+Coverage được đo tại đợt review ngày 2026-12-10 (`5c90962`), trước khi PR #124 thêm các kiểu domain cho
+các danh sách Order và Ticket của Customer.
 
 Các package domain nhỏ là do thiết kế. Quyền sở hữu Seat nằm trong các câu lệnh SQL ở adapter (ADR 0001, ADR 0003), được bao
 phủ bởi các test Testcontainers và race suite. #10 không đặt mục tiêu coverage cho adapter.
@@ -325,8 +328,8 @@ breaker mở (ADR 0001, ADR 0003). Một bậc vỡ khi có hơn 1% lỗi hoặc
 
 | Chưa đạt | Vì sao | Số đo | Đổi lại |
 | --- | --- | --- | --- |
-| `login`: không giữ được bậc nào so với 60 it/s | BCrypt chạy trên một CPU của identity; backend của baseline có chín CPU | 106 đến 109% của một core ở 10 it/s | Một cơn bão login không thể lấy CPU của đợt bán vé |
-| `book` với durable commit: vỡ ở 10 it/s (chỉ báo cáo, không có mục tiêu) | Một Paid Order cần khoảng 6 lần commit: 3 ở sales, 1 ở outbox relay, 2 ở catalogue; baseline cần 3 | Ổ đĩa thực hiện 16 đến 25 fsync/s; p95 484 ms | Phía đọc được tách riêng, và không event nào bị mất giữa sales và Kafka |
+| `login`: không giữ được bậc nào so với 60 it/s | BCrypt chạy trên CPU duy nhất của identity; backend của baseline có chín CPU | 106 đến 109% của một core ở 10 it/s | Một cơn bão login không thể lấy CPU của đợt bán vé |
+| `book` với durable commit: vỡ ở 10 it/s (chỉ báo cáo, không có mục tiêu) | Một Order Paid cần khoảng 6 lần commit: 3 ở sales, 1 ở outbox relay, 2 ở catalogue; baseline cần 3 | Ổ đĩa thực hiện 16 đến 25 fsync/s; p95 484 ms | Phía đọc được tách riêng, và không event nào bị mất giữa sales và Kafka |
 
 **Luật của đợt bán vé** (ADR 0003, [`fairness-bot-share.md`](fairness-bot-share.md)).
 
@@ -341,10 +344,10 @@ breaker mở (ADR 0001, ADR 0003). Một bậc vỡ khi có hơn 1% lỗi hoặc
 | --- | --- | --- | --- |
 | Kill một instance sales: 5.7% thất bại so với 1% | Database breaker của instance còn sống mở trong khoảng 3 s | 391 claim nhận 503 | Trở lại dưới SLO 6 s sau khi kill, không Seat nào bị bán hai lần |
 | PostgreSQL crash: p95 không trở lại dưới 200 ms | Lần chạy này dùng durable commit, vốn có p95 trên ngưỡng từ trước khi crash; các Order thất bại trong lúc crash để lại một phút các lỗi 409 | p95 377 ms trước khi crash | SQL invariant pass sau khi crash |
-| Overlay HA, kill primary PostgreSQL: ghi được trở lại sau 38 s so với 30 s | `ttl` 20 s của Patroni đặt mức sàn cho việc promote, sau đó sales kết nối lại | Khoảng 21 s cho việc promote và 13 s cho sales, trên máy của developer | 0 Paid Order bị mất, 0 vi phạm |
+| Overlay HA, kill primary PostgreSQL: ghi được trở lại sau 38 s so với 30 s | `ttl` 20 s của Patroni đặt mức sàn cho việc promote, sau đó sales kết nối lại | Khoảng 21 s cho việc promote và 13 s cho sales, trên máy của developer | 0 Order Paid bị mất, 0 vi phạm |
 
 ## Giới hạn
 
 - Hủy một Event không hoàn tiền cho các Ticket đã bán (#23).
 - Một Admission token được chấp nhận tới 60 s sau khi hết hạn (clock skew mặc định của Spring, #108), nên một Admission 2 phút
-  kéo dài tới 3 phút.
+  có thể kéo dài tối đa 3 phút.

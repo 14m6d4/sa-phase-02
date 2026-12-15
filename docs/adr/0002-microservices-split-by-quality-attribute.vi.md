@@ -15,11 +15,11 @@ Seat đều nằm trong một service và một database. Phase 2 là một bả
 | waiting-room | Waiting Room và Admission cho Gated Event; một số lượng chỗ giới hạn cho mỗi địa chỉ client trên mỗi Event (mặc định là một) |
 | payment-stub | Stub của payment provider với latency và tỉ lệ lỗi cấu hình được |
 
-- **PostgreSQL:** một instance chứa một schema cho mỗi service. Mỗi service đăng nhập bằng role riêng và chỉ đọc dữ
-  liệu của service khác qua API hoặc event của nó.
+- **PostgreSQL:** một instance chứa ba schema riêng cho sales, identity và catalogue. Mỗi service này đăng nhập bằng role
+  riêng, và một service chỉ đọc dữ liệu của service khác qua API hoặc event của nó.
 - **Redis:** chỉ chứa state tạm thời dùng chung (Waiting Room, bộ đếm rate-limit). Không có dữ liệu nghiệp vụ, không
   cache, không Seat lock.
-- **Code:** mỗi service theo kiến trúc hexagonal, với domain core không phụ thuộc framework được ArchUnit canh giữ.
+- **Code:** mỗi service trừ payment-stub theo kiến trúc hexagonal, với domain core không phụ thuộc framework được ArchUnit canh giữ.
   Maven multi-module monorepo có một module cho mỗi service cùng `common-security` và `events`.
 - **CPU:** mọi container trong Docker Compose chạy trên `cpuset` riêng.
 
@@ -59,7 +59,7 @@ Seat đều nằm trong một service và một database. Phase 2 là một bả
 - Access token được identity ký bằng khóa bất đối xứng và được xác minh cục bộ trong từng
   service qua `common-security`, nên không request nào gọi identity trên hot path.
 - Việc tách service làm phần ghi đắt hơn: ở 200 it/s, `book` dùng 275% của một core trên mọi service Java, so với 94%
-  của baseline, và một Paid Order cần khoảng 6 lần commit thay vì 3. Phần đọc thì rẻ hơn: `browse` ở 400 it/s dùng 20%
+  của baseline, và một Order Paid cần khoảng 6 lần commit thay vì 3. Phần đọc thì rẻ hơn: `browse` ở 400 it/s dùng 20%
   so với từ 422% trở lên ("Chi phí của việc tách service" trong `docs/improvement-report.vi.md`).
 
 ## Kết quả
@@ -79,7 +79,7 @@ PostgreSQL trên 9-12, dữ liệu trong `results/`.
 | 4-8 | sales |
 | 9-12 | PostgreSQL |
 
-"Không có" nghĩa là ngay bước đầu tiên đã vỡ.
+"Không có" nghĩa là ngay bậc đầu tiên đã vỡ.
 
 | Stepped run | Ceiling của baseline (it/s) | Ceiling của phase 2 theo run (it/s) |
 | --- | --- | --- |
@@ -91,13 +91,13 @@ PostgreSQL trên 9-12, dữ liệu trong `results/`.
 
 - **Disk stall quyết định ceiling của `book`.** Checkpoint định kỳ của PostgreSQL làm HDD RAID1 của homelab đứng trong
   vài giây. Baseline xếp hàng chờ qua stall đó. Phase 2 fail fast (chờ connection 500 ms, `lock_timeout` 200 ms, rồi
-  đến database breaker), nên stall trở thành một loạt 503 và làm vỡ bước mà nó rơi vào. Độ chênh giữa các run phụ
+  đến database breaker), nên stall trở thành một loạt 503 và làm vỡ bậc mà nó rơi vào. Độ chênh giữa các run phụ
   thuộc vào thời điểm checkpoint rơi vào (ADR 0005).
-- **`login` bị giới hạn bởi một CPU của identity** (BCrypt ở mức 106 đến 109% của một core tại 10 it/s); backend
+- **`login` bị giới hạn bởi CPU duy nhất của identity** (BCrypt ở mức 106 đến 109% của một core tại 10 it/s); backend
   của baseline có chín CPU. Việc chia tách cô lập BCrypt khỏi hot sale với cái giá là năng lực login.
 - **Đường cong scaling không cho thấy xu hướng nào.** Với 1, 2 và 4 sales instance trong cùng năm CPU, `book` giữ được
   100, 150 và 150 it/s và `browse` 75, 800 và 75 it/s, mỗi cấu hình một run. Các giá trị hai instance là tốt nhất
-  trong các run ở trên, mà các run khác không giữ được bước nào. Các khác biệt nằm trong nhiễu của disk stall.
+  trong các run ở trên, mà các run khác không giữ được bậc nào. Các khác biệt nằm trong nhiễu của disk stall.
 - **Kill một sales instance** (#41): 5.7% request thất bại trong fault so với target 1%, phục hồi 6 s
   sau khi kill. Phần lớn lỗi là 391 claim nhận 503 trong khi database breaker của instance còn sống
   mở khoảng 3 s.

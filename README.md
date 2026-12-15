@@ -107,7 +107,7 @@ below comes from [`docs/improvement-report.md`](docs/improvement-report.md), whi
 | 3a. Infrastructure HA (opt-in, [ADR 0007](docs/adr/0007-infrastructure-high-availability.md)) | After killing one node: PostgreSQL writes back within 30 s; Kafka <= 1% failed; Redis login back within 15 s | One PostgreSQL, no replica | PostgreSQL: writes back in 38 s, 0 Paid Orders lost, 0 violations; Kafka: 0 of 1,121 failed; Redis: login back in 9 s | Kafka and Redis within goal; PostgreSQL 38 s against 30 s | Patroni's 20 s `ttl` sets a 21 s promotion floor; sales then needs about 13 s to reconnect | [report](docs/improvement-report.md#infrastructure-high-availability-adr-0007) |
 | 4. Security | S1 to S9 pass | All fail | All pass | **met** | RS256 tokens, refresh families, rate limits | [report](docs/improvement-report.md#security-adr-0006) |
 | 5. Fairness | Bots get <= 15% of the Seats | No Waiting Room | 19.6% with one place per client address (82% and 81% without) | **missed** | Each bot client still joins early and buys the full Seat Cap | [report](docs/improvement-report.md#fairness-42-fairness-bot-sharemd) |
-| 6. Observability | Health, metrics, correlation ids | None (A2) | Readiness probes, Prometheus metrics, traces through every service | **met** | Every service exports Prometheus metrics; one Grafana dashboard shows them | [report](docs/improvement-report.md#observability) |
+| 6. Observability | Health, metrics, correlation ids | None (A2) | Readiness probes, Prometheus metrics, traces through the four product services | **met** | Every service exports Prometheus metrics; one Grafana dashboard shows them | [report](docs/improvement-report.md#observability) |
 | 7. Testability | A CI test for every testable finding; >= 80% domain line coverage | 15 tests, no coverage tool | 272 tests; 97.7% (256 of 262 lines, 2026-12-10 review) | **met** | Testcontainers, ArchUnit, race suite | [report](docs/improvement-report.md#testability) |
 
 Row 3a is not in #10, and it was measured on a developer machine, not the homelab.
@@ -140,7 +140,7 @@ Services are split by the quality attribute that drives each one ([ADR 0002](doc
 | `sales` | Data integrity | Every write: Event, Seat, Order, Ticket. One database decides who owns a Seat, so no write crosses a service |
 | `catalogue` | Performance | Read side: Event list, search and Seat Map, fed by sales' outbox over Kafka; scales apart from the writes |
 | `waiting-room` | Fairness, performance | The line of each Gated Event in Redis, and Admission tokens that sales checks; paces buyers into sales |
-| `payment-stub` | Testability | Stand-in payment provider with set latency and failure rate, for fault and load runs |
+| `payment-stub` | Testability | Stand-in payment provider with configurable latency and failure rate, for fault and load runs |
 
 [`docs/architecture.md`](docs/architecture.md) has the full diagram suite (source `.drawio` + `.svg` in
 [`docs/diagrams/`](docs/diagrams/)):
@@ -167,24 +167,25 @@ Design decisions:
   a little ([ADR 0004](docs/adr/0004-cqrs-catalogue-outbox-kafka.md)).
 - Both versions are measured with the same harness and rules on the same hardware
   ([ADR 0005](docs/adr/0005-evaluation-method.md)).
-- identity signs RS256 tokens that every service verifies locally; refresh tokens live in families that detect
+- identity signs RS256 tokens that sales and waiting-room verify locally; refresh tokens live in families that detect
   reuse; login is rate limited per account and per IP ([ADR 0006](docs/adr/0006-identity-and-security.md)).
 - An opt-in overlay replicates PostgreSQL, Redis and Kafka; the default topology keeps one of each
   ([ADR 0007](docs/adr/0007-infrastructure-high-availability.md)).
-- One PostgreSQL holds one schema per service, and each service logs in as its own role. Each service is
-  hexagonal: `ArchitectureTest` (ArchUnit) keeps Spring out of the domain packages.
+- One PostgreSQL holds one schema each for sales, identity and catalogue, and each of them logs in as its own role.
+- The four product services are hexagonal: `ArchitectureTest` (ArchUnit) keeps Spring out of the domain packages.
+  `payment-stub`, a test stand-in, is not.
 
 **Phase 1 vs phase 2**
 
 | Aspect | Phase 1 | Phase 2 |
 | --- | --- | --- |
 | Deployment units | One Spring Boot application and PostgreSQL | Gateway, five services, PostgreSQL, Redis and Kafka; two sales instances in the measured runs |
-| Data access | Spring Data JPA, open session in view | `JdbcClient` with hand-written SQL, one schema per service |
+| Data access | Spring Data JPA, open session in view | `JdbcClient` with hand-written SQL, one schema per service that stores data |
 | Seat ownership rule | Read, check in Java, save; no lock or version (I1 to I5) | Claim on the Seat row, `FOR UPDATE SKIP LOCKED`, conditional updates, one valid Ticket per Seat by index |
 | Reads | Same database as writes; Seat Map 64,078 B, no cache | catalogue views fed by Kafka; Seat Map 5,204 B gzip, ETag and `304`, 1 s micro-cache |
 | Auth tokens | HS256 with a committed secret; stateless 7-day refresh tokens | RS256 5-minute access tokens checked against a JWKS; refresh families with reuse detection |
 | Rate limiting | None | Login per account and per IP (Redis); register and Waiting Room join per IP (Nginx); paced Admission |
-| Observability | No health endpoint, metrics or correlation ids | Readiness probes, Prometheus metrics, traces from the gateway through every service, a Grafana dashboard |
+| Observability | No health endpoint, metrics or correlation ids | Readiness probes, Prometheus metrics, traces from the gateway through the four product services, a Grafana dashboard |
 | Tests | 15 Mockito or `contextLoads` tests | 272 JUnit tests (197 on Testcontainers) and ArchUnit; security probes and a smoke test in CI; race suite I1 to I13 |
 
 ## High availability

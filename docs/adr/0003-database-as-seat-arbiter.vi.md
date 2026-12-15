@@ -43,7 +43,8 @@ trong
 - **Voider gọi provider bên ngoài transaction của nó (#28).** Nó claim một batch với `FOR UPDATE OF p, o SKIP LOCKED`,
   đặt `payments.voiding_until` (2 phút về sau) và commit, rồi gọi provider và ghi nhận việc void.
   - Giữ row lock xuyên suốt các lời gọi provider sẽ gắn một Hikari connection vào latency của provider.
-  - Việc đặt chỗ giữ các instance khác tránh xa các khoản thu đã được claim, và hết hạn nếu voider crash.
+  - Lease `voiding_until` này ngăn các instance khác xử lý những khoản thu đã được claim, và tự hết hạn nếu voider
+    crash.
 
 ## Các phương án đã cân nhắc
 
@@ -68,7 +69,7 @@ trong
 - Throughput của write path bị giới hạn bởi một PostgreSQL primary. Điều này được chấp nhận:
   toàn vẹn được ưu tiên hơn hiệu năng, và hot sale được Waiting Room gate.
 - Fail fast hạ Ceiling trên một ổ đĩa bị stall, nên `book` kết thúc dưới baseline (ADR 0005). Với `lock_timeout` và thời
-  gian chờ connection 500 ms của ADR 0001, một checkpoint stall vài giây trở thành một loạt 503 làm vỡ bước mà nó rơi
+  gian chờ connection 500 ms của ADR 0001, một checkpoint stall vài giây trở thành một loạt 503 làm vỡ bậc mà nó rơi
   vào; baseline thì xếp hàng chờ qua nó. Điều này được chấp nhận: không request nào chờ một Seat mà Order khác đang giữ.
 - Hiếm khi có 409 sai khi transaction đang giữ một Seat sau đó rollback.
 - Giữa `expires_at` và lúc hết grace, một Order được đọc là Expired mà không cần ghi; trạng thái
@@ -120,7 +121,7 @@ clock; PR #98 sửa harness, không phải sales.
 
 - **Race:** I1 đến I13, 0 vi phạm trong 100 trên 100 vòng mỗi race, không có 5xx, SQL invariant đạt
   (`results/2026-12-06-phase2-races-run1`). Baseline vi phạm I1 đến I5.
-- **`contention`:** 1,200 it/s trong cả hai run, thấp hơn một bước so với 1,600 của baseline. Ở 1,600 it/s, 1.3% và 1.4%
+- **`contention`:** 1,200 it/s trong cả hai run, thấp hơn một bậc so với 1,600 của baseline. Ở 1,600 it/s, 1.3% và 1.4%
   claim thất bại vì 5xx hoặc timeout, và tối đa 29 request chờ connection (ADR 0005).
 - **Hot sale ở 300 arrival/s** (run 3 và 4): 5,000 và 4,999 trên 5,000 Seat được thanh toán, 0 Order Pending tồn đọng,
   SQL invariant đạt. Baseline bán được 1,966 và 2,039 và để lại 128 và 114 Order Pending tồn đọng.

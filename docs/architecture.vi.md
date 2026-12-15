@@ -5,13 +5,13 @@
 Tài liệu này cho thấy hệ thống phase 2 trên `main` được xây dựng ra sao, mỗi mục một sơ đồ. Lý do của từng lựa chọn nằm
 trong [ADR 0001](adr/0001-mvc-virtual-threads-jdbcclient.vi.md) đến
 [ADR 0007](adr/0007-infrastructure-high-availability.vi.md), còn thuật ngữ nằm trong
-[GLOSSARY.md](../GLOSSARY.vi.md).
+[GLOSSARY.vi.md](../GLOSSARY.vi.md).
 
 Mỗi sơ đồ có tệp nguồn `.drawio` chỉnh sửa được, đặt cạnh tệp `.svg` trong [`docs/diagrams/`](diagrams/).
 
 ## 1. Góc nhìn component và triển khai
 
-Khách hàng vào hệ thống qua một cửa duy nhất: Nginx gateway. Phía sau là năm service Spring Boot, một PostgreSQL, một
+Customer vào hệ thống qua một cửa duy nhất: Nginx gateway. Phía sau là năm service Spring Boot, một PostgreSQL, một
 Kafka broker và một Redis.
 
 ![Sơ đồ kiến trúc tổng thể hệ thống bán vé Phase 2](diagrams/01-system-architecture.svg)
@@ -150,7 +150,7 @@ chạy đúng năm image service đó trên K3s. Đây chỉ là demo failover t
 | --- | --- |
 | Cụm | 3 node K3s (`k3s-1` đến `k3s-3`), là VM OpenStack trên một máy chủ HPE DL380 Gen9 |
 | GitOps | Argo CD (`root` + 10 child Application), Bitnami Sealed Secrets, Argo CD Image Updater |
-| Biên | IP ảo `kube-vip` đứng trước mỗi node một Nginx (`DaemonSet`) |
+| Biên | IP ảo `kube-vip` đứng trước các Nginx, mỗi node chạy một Nginx (`DaemonSet`) |
 | Dữ liệu | CloudNativePG (`ANY 1` synchronous standby + 2 operator), Strimzi Kafka (KRaft), Redis Sentinel |
 | Quan sát | Prometheus, Grafana, Jaeger |
 

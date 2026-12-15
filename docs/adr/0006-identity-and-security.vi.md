@@ -163,6 +163,6 @@ Gateway cũng ghi đè `X-Forwarded-For` bằng `$remote_addr` (identity đặt 
 - **S4, S5, S6, S8 và A3** có các kiểm tra được đưa vào trong PR #77 (`1ebff69`) và chạy trên mọi PR trong `preflight` và
   `verify` ([`security-qa-analysis.md`](../security-qa-analysis.md)).
 
-**`login` trên homelab** (phiên cuối #43, ADR 0005; đo tại `5384cd7`): không có Ceiling ở run nào. Bước
-đầu tiên 10 it/s đã vỡ ở p95 634 và 255 ms, so với 60 it/s của baseline. BCrypt giữ một CPU của identity
-ở mức 106 đến 109% của một core; backend của baseline có chín.
+**`login` trên homelab** (phiên cuối #43, ADR 0005; đo tại `5384cd7`): không có Ceiling ở run nào. Bậc
+đầu tiên 10 it/s đã vỡ ở p95 634 và 255 ms, so với 60 it/s của baseline. BCrypt giữ CPU duy nhất của identity
+ở mức 106 đến 109% của một core; backend của baseline có chín CPU.

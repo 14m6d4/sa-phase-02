@@ -28,7 +28,7 @@ Một Event bị Admin hủy. Đây là trạng thái cuối: các Order Pending
 ### Mua vé
 
 **Order**:
-Yêu cầu của một Customer đối với một hoặc nhiều Seat của một Event duy nhất, được tạo trong một bước cho tất cả Seat của nó hoặc không cho Seat nào. Bắt đầu ở trạng thái Pending; trở thành Paid khi đã được thanh toán.
+Quyền giữ (claim) của một Customer đối với một hoặc nhiều Seat của một Event duy nhất, được tạo trong một bước cho tất cả Seat của nó hoặc không cho Seat nào. Bắt đầu ở trạng thái Pending; trở thành Paid khi đã được thanh toán.
 _Tránh dùng_: Booking, reservation, cart
 
 **Hold**:

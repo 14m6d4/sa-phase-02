@@ -15,12 +15,12 @@ baseline stays at tag `phase-01-baseline`.
 | waiting-room | Waiting Room and Admission for Gated Events; a limited number of places per client address per Event (one by default) |
 | payment-stub | Payment provider stub with configurable latency and failure rate |
 
-- **PostgreSQL:** one instance holds one schema per service. Each service logs in as its own role and reads
-  another's data only through its API or events.
+- **PostgreSQL:** one instance holds one schema each for sales, identity and catalogue. Each logs in as its own role, and
+  a service reads another's data only through its API or events.
 - **Redis:** shared ephemeral state only (Waiting Room, rate-limit counters). No business data, no cache, no
   Seat locks.
-- **Code:** each service is hexagonal, with a framework-free domain core that ArchUnit guards. The Maven
-  multi-module monorepo has one module per service plus `common-security` and `events`.
+- **Code:** each service except payment-stub is hexagonal, with a framework-free domain core that ArchUnit guards.
+  The Maven multi-module monorepo has one module per service plus `common-security` and `events`.
 - **CPU:** every container in Docker Compose runs on its own `cpuset`.
 
 ## Considered Options

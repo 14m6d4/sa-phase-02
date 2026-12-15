@@ -10,7 +10,7 @@ Thay đổi một quy tắc làm mất hiệu lực mọi baseline đã đo theo
 
 - 60 s cho mỗi arrival rate cố định, nhân đôi từ 50 it/s, rồi đến điểm giữa. `login` và `book` durable bắt đầu từ 10, vì
   BCrypt và fsync của HDD đặt ceiling baseline của chúng gần 50.
-- Một bước vỡ khi p95 > 200 ms, > 1% lỗi ngoài dự kiến, < 99% check, **bất kỳ** iteration nào bị drop, hoặc < 95% rate mục
+- Một bậc vỡ khi p95 > 200 ms, > 1% lỗi ngoài dự kiến, < 99% check, **bất kỳ** iteration nào bị drop, hoặc < 95% rate mục
   tiêu.
 - Hai run cho mỗi phiên bản; chênh lệch hơn 10% là nhiễu.
 - Token được tạo trong setup, nên login chỉ được đo trong scenario riêng của nó.
@@ -111,19 +111,19 @@ fault **150 it/s**, fault làm crash PostgreSQL **15 it/s** (một nửa ceiling
 | `book`, `synchronous_commit = on` (từ 10) | 30, 30 | 40: p95 302 và 211 ms, drop |
 
 - **Xung nhịp.** Lần thử đầu tiên bị hủy bỏ (`results/2026-12-01-slow-clock/`). Firmware của server (HPE Power Regulator,
-  Dynamic Power Savings) giữ các core tải nhẹ ở 1.2 GHz, bất kể Linux governor nói gì, làm các bước thấp trông chậm.
+  Dynamic Power Savings) giữ các core tải nhẹ ở 1.2 GHz, bất kể Linux governor nói gì, làm các bậc thấp trông chậm.
   - Với Static High Performance, một vòng lặp mất cùng thời gian sau một lần tạm dừng như khi không có (`clockRatio` 0.99
     đến 1.02 trong mọi run).
   - `homelab.py` từ chối chạy khi trên 1.15.
 - **Baseline của `contention`: 1,600 it/s**, là giá trị mà target của #10 so sánh với. Hai trong ba run kết thúc ở đó, và đó
   là ceiling thấp hơn, như với rate của `book`; 2,400 it/s chỉ giữ được một lần.
   - Run 1 và 2 chênh nhau hơn 10%, nên có run thứ ba.
-  - Ở 2,400 it/s, connection pool xếp hàng trong 0, 11 và 45 giây của bước ở run 1 đến 3.
+  - Ở 2,400 it/s, connection pool xếp hàng trong 0, 11 và 45 giây của bậc ở run 1 đến 3.
 - **Ceiling của `book`: 300 it/s** theo các quy tắc trên, và không phải giới hạn CPU. Cả hai run đều vỡ theo cùng cách ở
   400 it/s.
-  - Bước đó chạy nhẹ trong 38 đến 40 s, rồi PostgreSQL dùng cả bốn CPU của nó trong 13 đến 20 s, cho đến khi hàng đợi
+  - Bậc đó chạy nhẹ trong 38 đến 40 s, rồi PostgreSQL dùng cả bốn CPU của nó trong 13 đến 20 s, cho đến khi hàng đợi
     được xả trong khi tải vẫn tiếp tục.
-  - Truy vấn đếm Seat Cap chiếm phần lớn thời gian SQL của bước: trung bình 6.3 và 4.7 ms, so với 0.5 ms ở 300 it/s.
+  - Truy vấn đếm Seat Cap chiếm phần lớn thời gian SQL của bậc: trung bình 6.3 và 4.7 ms, so với 0.5 ms ở 300 it/s.
     Nguyên nhân chưa được tách riêng thêm.
 - **Hot sale ở 300 arrival/s, hai run:** 1,966 và 2,039 trên 5,000 Seat được bán, không bao giờ bán hết.
   - 77% người mua không có kết quả trong 120 s; 128 và 114 Order Pending tồn đọng; SQL invariant đạt.
@@ -166,8 +166,8 @@ vỡ ở 400, như cả hai run của phiên 1: chênh lệch 0%. Các số li�
 
 - Payment stub trả lời sau 100 ms; baseline không gọi provider nào.
 - Waiting Room admit 50 người mua/s.
-- Mọi người mua k6 đều đến từ `load`, một địa chỉ. Vì vậy các run này nâng các giới hạn theo địa chỉ: giới hạn join của
-  gateway và số chỗ theo địa chỉ của waiting-room.
+- Mọi người mua k6 đều đến từ `load`, một địa chỉ. Vì vậy các run này bỏ các giới hạn theo địa chỉ: giới hạn join của
+  gateway và giới hạn số chỗ theo địa chỉ của waiting-room.
 - Giới hạn số chỗ (#18) được thêm vào sau phiên, nên code có giới hạn đó chạy các scenario này như phiên đã chạy.
 - `bots` giữ cả hai giới hạn, vì nó đo chúng.
 
@@ -191,7 +191,7 @@ Khi bật tracing (span gửi tới Jaeger trên `load`), `book` giữ được 
 
 - **Disk stall quyết định ceiling của `book`.** Trên ổ đĩa này, một ceiling `book` của phase 2 nói lên thời điểm checkpoint
   rơi vào nhiều hơn là năng lực.
-  - Checkpoint định kỳ của PostgreSQL (mỗi 5 phút) làm HDD RAID1 không có write cache đứng trong vài giây. Một bước vỡ bất
+  - Checkpoint định kỳ của PostgreSQL (mỗi 5 phút) làm HDD RAID1 không có write cache đứng trong vài giây. Một bậc vỡ bất
     cứ khi nào một stall rơi vào nó; đó là nguyên nhân của chênh lệch giữa các run.
   - Phase 2 fail fast theo thiết kế (Hikari chờ connection 500 ms, `lock_timeout` 200 ms, socket timeout 3 s, rồi đến
     database breaker), nên một stall trở thành một loạt 503. Baseline thì xếp hàng chờ qua stall đó.
@@ -200,23 +200,23 @@ Khi bật tracing (span gửi tới Jaeger trên `load`), `book` giữ được 
   - Khác biệt giữa 1, 2 và 4 instance và giữa bật và tắt tracing nằm trong nhiễu đó, nên đường cong không cho thấy xu
     hướng scaling nào.
   - Đo nguyên trạng: writeback cache và thư mục dữ liệu tmpfs đã bị loại ở trên.
-- **`browse` drop iteration khi các service đang rảnh.** Trong các bước vỡ ở 50 đến 100 it/s, p95 vẫn dưới 20 ms và chỉ các
+- **`browse` drop iteration khi các service đang rảnh.** Trong các bậc vỡ ở 50 đến 100 it/s, p95 vẫn dưới 20 ms và chỉ các
   iteration bị drop làm vỡ chúng. Nguyên nhân chưa được tách riêng thêm.
   - Trong run 2 đến 4, iowait lên tới 12 đến 19% đúng những giây tải tụt xuống, trong khi connection pool của sales gần
     như rảnh. Gateway ghi file của micro-cache và access log xuống cùng ổ đĩa đó.
-  - Run 1, không có stall ở các bước thấp, giữ được 800 it/s, gấp đôi baseline.
+  - Run 1, không có stall ở các bậc thấp, giữ được 800 it/s, gấp đôi baseline.
   - Run 4, sau bản sửa gateway, vỡ ở 50 it/s theo cùng cách, nên giới hạn open-file không phải nguyên nhân.
 - **`book` có latency sàn khoảng 105 ms** ở p50: 100 ms của payment stub.
-- **`contention` giữ được 1,200 it/s trong cả hai run**, thấp hơn một bước so với 1,600 của baseline.
+- **`contention` giữ được 1,200 it/s trong cả hai run**, thấp hơn một bậc so với 1,600 của baseline.
   - Ở 1,200 it/s, 0.7% và 0.6% claim thất bại, dưới quy tắc 1%.
   - Ở 1,600 it/s, 1.3% và 1.4% claim thất bại: phần lớn nhận 5xx, còn 220 và 73 claim bị timeout.
   - p95 là 12 và 10 ms, nhưng p99 là 12.8 và 16.9 s.
   - Pool 10 connection bị đầy nhiều lần trong mỗi run, với tối đa 29 và 16 request chờ. Nguyên nhân chưa được tách riêng
     thêm.
-- **`login` bị giới hạn bởi một CPU của identity**, trong khi backend của baseline có chín: BCrypt giữ nó ở mức 106 đến 109%
+- **`login` bị giới hạn bởi CPU duy nhất của identity**, trong khi backend của baseline có chín CPU: BCrypt giữ nó ở mức 106 đến 109%
   của một core tại 10 it/s.
 - **`book` durable vỡ ở 10 it/s**, so với 30 của baseline. `pg_test_fsync` cho 16 đến 25 fsync/s trong run này.
-  - Theo số lần chạy câu lệnh của bước đó, một Paid Order cần khoảng 6 lần commit: 3 ở sales (đặt, bắt đầu và hoàn tất
+  - Theo số lần chạy câu lệnh của bậc đó, một Order Paid cần khoảng 6 lần commit: 3 ở sales (đặt, bắt đầu và hoàn tất
     Payment), 1 ở outbox relay và 2 ở projection của catalogue.
   - Baseline cần 3 (hold, order, pay).
   - Phần đóng góp của từng loại vào độ trễ chưa được tách riêng thêm.
