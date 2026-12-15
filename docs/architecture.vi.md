@@ -2,81 +2,179 @@
 
 [English](architecture.md) | Tiếng Việt
 
-Tài liệu này mô tả kiến trúc Phase 2 qua bảy góc nhìn — component & triển khai, luồng tuần tự hot sale, luồng dữ liệu CQRS/outbox, bảo mật & ranh giới tin cậy, cấu trúc hexagonal & module, overlay high availability trên Compose, và triển khai homelab K3s/GitOps — như đã hiện thực trên `main` (xem [ADR 0001](adr/0001-mvc-virtual-threads-jdbcclient.vi.md) đến [ADR 0007](adr/0007-infrastructure-high-availability.vi.md) và [GLOSSARY.md](../GLOSSARY.vi.md)). Mọi sơ đồ đều lưu dưới dạng tệp nguồn `.drawio` chỉnh sửa được đi kèm tệp xuất `.svg` trong [`docs/diagrams/`](diagrams/).
+Tài liệu này cho thấy hệ thống phase 2 trên `main` được xây dựng ra sao, mỗi mục một sơ đồ. Lý do của từng lựa chọn nằm
+trong [ADR 0001](adr/0001-mvc-virtual-threads-jdbcclient.vi.md) đến
+[ADR 0007](adr/0007-infrastructure-high-availability.vi.md), còn thuật ngữ nằm trong
+[GLOSSARY.md](../GLOSSARY.vi.md).
+
+Mỗi sơ đồ có tệp nguồn `.drawio` chỉnh sửa được, đặt cạnh tệp `.svg` trong [`docs/diagrams/`](diagrams/).
 
 ## 1. Góc nhìn component và triển khai
 
-Nginx gateway (`nginx:1.29-alpine-otel`) là điểm vào HTTP công khai duy nhất (`${GATEWAY_PORT:-8080}:8080`, listener HTTP thuần; TLS termination bên ngoài nằm ngoài stack này). Mọi container ứng dụng backend chạy dưới user không phải root `USER app` (`uid 10001`), giữ cổng API (`8080`) nội bộ trong mạng Compose, chỉ publish cổng quản trị Actuator (`8081`) trên `${PRIVATE_IP:-127.0.0.1}`, và được gắn vào một `cpuset` tường minh. PostgreSQL phục vụ một database `ticket` duy nhất, chia thành một role và một schema cho mỗi service sở hữu (`sales`, `identity`, `catalogue`).
+Khách hàng vào hệ thống qua một cửa duy nhất: Nginx gateway. Phía sau là năm service Spring Boot, một PostgreSQL, một
+Kafka broker và một Redis.
 
 ![Sơ đồ kiến trúc tổng thể hệ thống bán vé Phase 2](diagrams/01-system-architecture.svg)
 
+- **Mạng:** chỉ gateway publish cổng công khai, dùng HTTP thuần; TLS kết thúc bên ngoài stack này. Các service giữ cổng
+  API trong mạng Compose.
+- **Quản trị:** mỗi service chỉ publish cổng Actuator trên `${PRIVATE_IP:-127.0.0.1}`.
+- **Container:** các service chạy bằng user không phải root (`uid 10001`), và mọi container được gắn vào `cpuset` riêng.
+- **Dữ liệu:** PostgreSQL giữ một database `ticket`, với một role và một schema cho mỗi service `sales`, `identity` và
+  `catalogue`.
+
 ### Danh mục runtime (`docker-compose.yml` và `gateway/nginx.conf`)
 
-| Component | Image / Build | `cpuset` mặc định | Cổng (public / `PRIVATE_IP` / internal) | Schema sở hữu / Lưu trữ | Trách nhiệm |
-| --- | --- | --- | --- | --- | --- |
-| `gateway` | `nginx:1.29-alpine-otel` | `GATEWAY_CPUS:-0` | Public `${GATEWAY_PORT:-8080}:8080` | Cache in-memory + `/var/cache/nginx/catalogue` (`100m`) | `worker_connections 4096`; `limit_req` (`register` `10r/m burst=5`, `join` `1r/s burst=5`); `1s` micro-cache (`proxy_cache_lock`, `proxy_cache_use_stale`, `gzip`); `GET` `proxy_next_upstream`; loại bỏ `X-Customer-Id`, ghi đè `X-Forwarded-For` |
-| `sales` | `Dockerfile` (`SERVICE=sales`, `USER app`) | `SALES_CPUS:-1-2` | `${PRIVATE_IP:-127.0.0.1}:${SALES_MANAGEMENT_PORTS:-9110-9119}:8081`; API `:8080` | `postgres` schema `sales` (`Flyway` `V1`–`V8`) | Các write có thẩm quyền cho `Event`, `Seat`, `Order`, `Ticket`, `payments` và `outbox`; `OutboxRelay`, expiry sweeper, `Payments.voidOrphanCharges`; OTLP HTTP traces `:4318` |
-| `identity` | `Dockerfile` (`SERVICE=identity`, `USER app`) | `IDENTITY_CPUS:-0` | `${PRIVATE_IP:-127.0.0.1}:${IDENTITY_MANAGEMENT_PORT:-9103-9109}:8081`; API `:8080` | `postgres` schema `identity`; `identity-keys` (`/var/lib/identity/keys`); `redis` ZSET | Đăng ký, BCrypt login + Redis sliding-window rate limiter (`10/min`), refresh token family có trạng thái, access token RS256 5 phút & JWKS; OTLP HTTP traces `:4318` |
-| `catalogue` | `Dockerfile` (`SERVICE=catalogue`, `USER app`) | `CATALOGUE_CPUS:-0` | `${PRIVATE_IP:-127.0.0.1}:${CATALOGUE_MANAGEMENT_PORTS:-9120-9129}:8081`; API `:8080` | `postgres` schema `catalogue` | Kafka consumer idempotent (`catalogue`) chiếu các view `Event`, Seat Map và `Order`; `REPEATABLE READ` queries + SHA-256 `ETag`; OTLP HTTP traces `:4318` |
-| `waiting-room` | `Dockerfile` (`SERVICE=waiting-room`, `USER app`) | `WAITING_ROOM_CPUS:-0` | `${PRIVATE_IP:-127.0.0.1}:${WAITING_ROOM_MANAGEMENT_PORTS:-9130-9139}:8081`; API `:8080` | Cấu trúc Lua trên `redis`; `waiting-room-keys` (`/var/lib/waiting-room/keys`) | Đọc `EventSnapshot` từ Kafka; điều tốc các Admission của Gated Event trong Redis (`WAITING_ROOM_ADMISSIONS_PER_SECOND:-50` admission/s); ký `admissionToken` 2 phút; fail closed `503` khi không có Redis; OTLP HTTP traces `:4318` |
-| `payment-stub` | `Dockerfile` (`SERVICE=payment-stub`, `USER app`) | `PAYMENT_STUB_CPUS:-0` | `${PRIVATE_IP:-127.0.0.1}:${PAYMENT_STUB_MANAGEMENT_PORT:-9140}:8081`; API `:8080` | Map charge concurrent in-memory | Payment provider mô phỏng với `STUB_LATENCY` (`100ms`) và `STUB_FAILURE_RATE` (`0`) cấu hình được; metric Prometheus `:8081` (không có OTLP trace exporter) |
-| `postgres` | `postgres:18` | `POSTGRES_CPUS:-3` | `${PRIVATE_IP:-127.0.0.1}:${POSTGRES_PORT:-5432}:5432` | Volume `postgres-data` (`/var/lib/postgresql`) | Một DB `ticket` duy nhất (`shared_preload_libraries=pg_stat_statements`), các role riêng `sales`, `identity`, `catalogue` |
-| `kafka` | `apache/kafka:4.2.2` | `KAFKA_CPUS:-3` | Nội bộ `:9092` (PLAINTEXT), `:9093` (CONTROLLER) | Volume `kafka-data` (`/var/lib/kafka/data`) | Broker KRaft một node (`KAFKA_AUTO_CREATE_TOPICS_ENABLE="false"`, `KAFKA_MESSAGE_MAX_BYTES=16777216`), topic `ticket.sales.events.v1` (`6` partitions, RF `1`, `retention.ms=-1`, `retention.bytes=-1`), được tạo lúc khởi động bởi `SalesTopicProvisioner` (thư viện `events`) trong catalogue và waiting-room; không có container `kafka-init` |
-| `redis` | `redis:7-alpine` | `REDIS_CPUS:-0` | Nội bộ `:6379` | RAM tạm thời | Các cửa sổ rate-limit cho login thất bại (`identity`) và line / tốc độ token-bucket của Waiting Room (`waiting-room`) |
+| Component | Trách nhiệm | Lưu trữ | Cổng public |
+| --- | --- | --- | --- |
+| `gateway` (Nginx 1.29) | Định tuyến request, giới hạn tốc độ theo IP, cache và nén các lượt đọc từ catalogue | Cache 1 s cho response của catalogue | `8080` |
+| `sales` | Mọi lượt ghi: Event, Seat, Order, Ticket và thanh toán | PostgreSQL schema `sales` | không có |
+| `identity` | Đăng ký, đăng nhập, refresh token; ký Access token RS256 sống 5 phút | PostgreSQL schema `identity`; Redis; volume khóa ký | không có |
+| `catalogue` | Danh sách Event, tìm kiếm và Seat Map, dựng từ event Kafka | PostgreSQL schema `catalogue` | không có |
+| `waiting-room` | Giữ hàng đợi của từng Gated Event và ký Admission token sống 2 phút | Redis; volume khóa ký | không có |
+| `payment-stub` | Payment provider dùng để thử, cấu hình được độ trễ và tỷ lệ lỗi | Bộ nhớ | không có |
+| `postgres` (18) | Database `ticket`: một role và một schema cho mỗi service sở hữu | Volume `postgres-data` | không có |
+| `kafka` (4.2.2, KRaft) | Chuyển event của sales trên topic `ticket.sales.events.v1` | Volume `kafka-data`, giữ vĩnh viễn | không có |
+| `redis` (7) | Bộ đếm đăng nhập thất bại và hàng đợi của Waiting Room | Chỉ trong bộ nhớ | không có |
+
+Ba hành vi cần biết:
+
+- **Nhịp của Waiting Room:** mặc định cho 50 Customer vào mỗi giây. Khi không có Redis, nó trả `503` và không cho ai vào.
+- **Tạo topic:** catalogue và waiting-room tạo topic lúc khởi động (`SalesTopicProvisioner`), với 6 partition. Broker
+  không bao giờ tự tạo topic.
+- **Trace:** bốn product service gửi trace qua OTLP; `payment-stub` chỉ cung cấp metric.
+
+Cổng, giá trị `cpuset` và biến môi trường chính xác nằm trong [`docker-compose.yml`](../docker-compose.yml). Route, giới
+hạn tốc độ và quy tắc cache nằm trong [`gateway/nginx.conf`](../gateway/nginx.conf).
 
 ## 2. Luồng tuần tự của hot sale (từ Waiting Room tới Seat arbiter `sales` và payment compensation)
 
+Trong hot sale, đám đông chờ ở Redis, còn chỉ riêng PostgreSQL quyết định ai có được Seat.
+
 ![Sơ đồ tuần tự luồng hot sale](diagrams/02-hot-sale-sequence.svg)
+
+1. **Vào hàng.** Customer vào Waiting Room của một Gated Event. Gateway giới hạn mỗi IP một lượt vào hàng mỗi giây.
+2. **Cho vào.** waiting-room cho Customer vào theo nhịp cố định. Customer được vào sẽ nhận Admission token.
+3. **Giữ chỗ.** Customer gửi một Order chứa tất cả Seat của mình. sales kiểm tra cả hai token tại chỗ, rồi claim toàn bộ
+   Seat trong một transaction, hoặc không claim Seat nào.
+4. **Bắt đầu thanh toán.** Một transaction ngắn ghi nhận payment trước khi gọi provider, và chỉ khi Hold còn hiệu lực.
+5. **Thu tiền.** sales gọi provider khi không mở transaction nào, nên provider chậm không giữ khóa hay kết nối database.
+6. **Hoàn tất.** Transaction thứ hai chuyển Order sang Paid và phát một Ticket cho mỗi Seat.
+7. **Bù trừ.** Nếu Order không thể thành Paid nữa, khoản thu được void. Một tiến trình nền void nốt các khoản thu còn treo
+   do timeout hoặc crash.
+
+Seat không cần ai dọn mới trống trở lại: khi claim đã hết hạn, Order kế tiếp có thể lấy Seat đó. Sweeper chỉ đóng Order
+cũ. Các quy tắc nằm trong [ADR 0003](adr/0003-database-as-seat-arbiter.vi.md).
 
 ## 3. Luồng dữ liệu CQRS (transactional outbox của Sales tới Kafka, projection của Catalogue và micro-cache của Nginx)
 
+Lượt ghi đi vào sales, lượt đọc đi vào catalogue; Kafka là liên kết duy nhất giữa hai bên.
+
 ![Sơ đồ luồng dữ liệu CQRS, outbox và cache](diagrams/03-cqrs-outbox-dataflow.svg)
 
-Với `GET /api/v1/events/{eventId}/seats`, `JdbcCatalogue` chạy `2` truy vấn SQL chỉ đọc (`SELECT_EVENT_ZONES` và `SELECT_SEATS`) bên trong `REPEATABLE READ`, đánh giá các Hold đã hết hạn theo `statement_timestamp()` của PostgreSQL mà không ghi vào bảng nào (chỉ thêm `SELECT_REVISION` khi `catalogue.freshness.enabled=true`).
+1. **Ghi.** sales đổi trạng thái và thêm một dòng outbox trong cùng transaction, nên không thể có cái này mà thiếu cái kia.
+2. **Relay.** Mỗi instance sales đọc outbox 50 ms một lần. Mỗi lần nó lấy một Event và publish các dòng của Event đó theo
+   thứ tự.
+3. **Vận chuyển.** Event id là key của Kafka, nên các thay đổi của một Event nằm trong một partition, đúng thứ tự.
+4. **Chiếu.** catalogue cập nhật view rồi mới acknowledge record. Record lặp hoặc cũ hơn không làm thay đổi gì.
+5. **Đọc.** Seat Map cần 2 truy vấn SQL trong một snapshot `REPEATABLE READ`. Đồng hồ của database quyết định Hold nào đã
+   hết hạn, và không có gì được ghi.
+6. **Trả về.** Nginx nén response và cache trong 1 s. Seat Map không đổi được trả `304` nhờ `ETag`.
+
+Vì vậy Seat Map có thể trễ một chút; chỉ việc đặt Order mới quyết định ai có Seat. Chi tiết nằm trong
+[ADR 0004](adr/0004-cqrs-catalogue-outbox-kafka.vi.md).
 
 ## 4. Bảo mật và ranh giới tin cậy
 
-Các cơ chế bảo mật được áp dụng theo chiều sâu từ biên Nginx xuống tới các role PostgreSQL cô lập và container non-root ([ADR 0006](adr/0006-identity-and-security.vi.md), [`docs/security-qa-analysis.md`](security-qa-analysis.md)). Cả hai endpoint JWKS (Access token của `identity` và Admission token của `waiting-room`) đều chỉ tồn tại trong mạng nội bộ vì `gateway` chỉ định tuyến `/api/v1/*`; `sales` và `waiting-room` xác minh token cục bộ qua `common-security`, còn `catalogue` phục vụ dữ liệu đọc công khai không cần token. Cả chín lỗi bảo mật của Phase 1 (`S1`–`S9`) đều vượt qua các bài probe tấn công tự động ([`docs/security-attack-results.md`](security-attack-results.md)).
+Bảo mật được áp dụng ở mọi lớp: biên Nginx, từng service, các role của database và container.
 
 ![Sơ đồ bảo mật và ranh giới tin cậy](diagrams/06-security-trust-boundaries.svg)
 
+- **Biên:** gateway chỉ định tuyến `/api/v1/*`, nên cả hai endpoint JWKS (Access token của `identity`, Admission token của
+  `waiting-room`) không lộ ra ngoài.
+- **Service:** `sales` và `waiting-room` xác minh token tại chỗ bằng `common-security`. `catalogue` phục vụ dữ liệu đọc
+  công khai nên không cần token.
+- **Dữ liệu và container:** `sales`, `identity` và `catalogue` đăng nhập PostgreSQL bằng role riêng, và mọi service chạy
+  bằng user không phải root.
+
+Cả chín lỗi bảo mật của phase 1 (`S1` đến `S9`) đã được sửa. Các probe tấn công tự động kiểm tra `S1`, `S2`, `S3` và `S7`
+([kết quả](security-attack-results.md)); các test trong CI kiểm tra những lỗi còn lại
+([phân tích](security-qa-analysis.md)). Các quyết định nằm trong [ADR 0006](adr/0006-identity-and-security.vi.md).
+
 ## 5. Cấu trúc hexagonal và module
 
-Mọi product service (`sales`, `identity`, `catalogue`, `waiting-room`) tách bạch package `..domain..` thuần Java khỏi `..adapter..` và gắn bean tường minh trong `adapter/Wiring.java`, được kiểm tra tự động ở mỗi lần build bởi bộ `ArchitectureTest` dùng ArchUnit ([ADR 0001](adr/0001-mvc-virtual-threads-jdbcclient.vi.md), [ADR 0002](adr/0002-microservices-split-by-quality-attribute.vi.md)). `payment-stub` là stand-in phục vụ kiểm thử nên không áp dụng phân lớp Hexagonal. Ba thư viện dùng chung (`common-security`, `common-web`, `events`) tránh lặp mã mà không tạo phụ thuộc biên dịch giữa các service, và một `Dockerfile` tham số hóa dùng chung để build cả năm image.
+Quy tắc nghiệp vụ của mỗi product service (`sales`, `identity`, `catalogue`, `waiting-room`) là Java thuần, không dính
+framework nào.
 
 ![Sơ đồ kiến trúc hexagonal và các module Maven](diagrams/05-hexagonal-modules.svg)
 
+- **Phân lớp:** quy tắc nằm trong `..domain..`; Spring, SQL và HTTP nằm trong `..adapter..`. `adapter/Wiring.java` nối hai
+  phần lại.
+- **Kiểm soát:** `ArchitectureTest` (ArchUnit) trong mỗi service này làm build thất bại khi domain import framework.
+- **Ngoại lệ:** `payment-stub` là stand-in phục vụ kiểm thử nên không theo phân lớp này.
+- **Mã dùng chung:** ba thư viện (`common-security`, `common-web`, `events`) tránh lặp mã. Không service nào phụ thuộc
+  service khác lúc biên dịch.
+- **Build:** một `Dockerfile` có tham số build cả năm image.
+
+Xem [ADR 0001](adr/0001-mvc-virtual-threads-jdbcclient.vi.md) và
+[ADR 0002](adr/0002-microservices-split-by-quality-attribute.vi.md).
+
 ## 6. Overlay high availability (`docker-compose.ha.yml`)
 
-Tùy chọn bật, được quyết định trong [ADR 0007](adr/0007-infrastructure-high-availability.vi.md): `COMPOSE_FILE=docker-compose.yml:docker-compose.ha.yml`
-(với `COMPOSE_PATH_SEPARATOR=:`). Topology mặc định ở trên, CI và các lần chạy homelab không dùng nó.
+Overlay nhân bản PostgreSQL, Redis và Kafka, nên mỗi tầng này chịu được việc mất một container. Nó phải được bật chủ
+động: topology mặc định ở trên, CI và các lần chạy homelab không dùng nó.
 
 ![Sơ đồ overlay high availability trên Docker Compose](diagrams/07-ha-compose-overlay.svg)
 
 | Tầng | Node | Failover |
 | --- | --- | --- |
-| PostgreSQL | Patroni 4.1.5: 1 primary, 2 replicas, 3 etcd; `synchronous_node_count` 1, không strict | Patroni promote synchronous standby khi leader key hết hạn (`ttl` 20 s); pgjdbc tự tìm primary mới, không cần proxy |
+| PostgreSQL | Patroni 4.1.5: 1 primary, 2 replica, 3 etcd; `synchronous_node_count` 1, không strict | Patroni promote synchronous standby khi leader key hết hạn (`ttl` 20 s); pgjdbc tự tìm primary mới, không cần proxy |
 | Redis | 1 primary, 1 replica, 3 Sentinel, trên địa chỉ IP cố định | Sentinel promote replica (`down-after-milliseconds` 3000); Lettuce đi theo |
 | Kafka | 3 node KRaft, mỗi node vừa là broker vừa là controller | Replication factor 3, `min.insync.replicas` 2: có thể mất một node |
 | Gateway | 1 Nginx, stateless | Không được bao phủ: hai instance cần một VIP bên ngoài stack |
 
-Mọi node vẫn chạy trên một Docker host, nên overlay bao phủ việc mất một container, không phải mất cả máy.
+Mọi node vẫn chạy trên một Docker host, nên overlay không bao phủ việc mất cả máy.
+
+Để bật, đặt `COMPOSE_FILE=docker-compose.yml:docker-compose.ha.yml` và `COMPOSE_PATH_SEPARATOR=:`. Quyết định và các
+lần failover đã đo nằm trong [ADR 0007](adr/0007-infrastructure-high-availability.vi.md).
 
 ## 7. Triển khai homelab K3s và GitOps
 
-Repository triển khai đi kèm [`strycks/sa-phase-02-deploy`](https://github.com/strycks/sa-phase-02-deploy/tree/feat/k3s-gitops) chạy đúng năm image GHCR trên cụm K3s 3 VM (`k3s-1`–`k3s-3`, các VM OpenStack trên cùng một máy chủ homelab HPE DL380 Gen9) do Argo CD đồng bộ tự động (`root` + 10 child Application, Bitnami Sealed Secrets và Argo CD Image Updater). Cụm bổ sung địa chỉ IP ảo `kube-vip` đứng trước Nginx `DaemonSet` trên từng node, CloudNativePG (`ANY 1` synchronous standby + 2 operator), Strimzi Kafka KRaft, Redis Sentinel và Prometheus/Grafana/Jaeger cho kịch bản demo tắt cứng VM (`0` vi phạm trên cả 11 SQL invariant). Cụm này chỉ là môi trường demo vận hành và failover trực tiếp: mọi số liệu benchmark Phase 2 trong [`docs/improvement-report.vi.md`](improvement-report.vi.md) vẫn lấy từ Docker Compose.
+Repository đi kèm [`strycks/sa-phase-02-deploy`](https://github.com/strycks/sa-phase-02-deploy/tree/feat/k3s-gitops)
+chạy đúng năm image service đó trên K3s. Đây chỉ là demo failover trực tiếp: mọi số benchmark trong
+[báo cáo cải tiến](improvement-report.vi.md) đều lấy từ Docker Compose.
 
 ![Sơ đồ triển khai homelab K3s và GitOps](diagrams/08-homelab-k3s-gitops.svg)
 
+| Lớp | Chạy những gì |
+| --- | --- |
+| Cụm | 3 node K3s (`k3s-1` đến `k3s-3`), là VM OpenStack trên một máy chủ HPE DL380 Gen9 |
+| GitOps | Argo CD (`root` + 10 child Application), Bitnami Sealed Secrets, Argo CD Image Updater |
+| Biên | IP ảo `kube-vip` đứng trước mỗi node một Nginx (`DaemonSet`) |
+| Dữ liệu | CloudNativePG (`ANY 1` synchronous standby + 2 operator), Strimzi Kafka (KRaft), Redis Sentinel |
+| Quan sát | Prometheus, Grafana, Jaeger |
+
+Buổi demo tắt cứng một VM rồi theo dõi cụm tự phục hồi. Ba VM dùng chung một máy chủ, nên demo không bao phủ việc mất
+máy chủ đó.
+
 ## 8. Vận hành
 
-- Giám sát: `docker compose -f deploy/observability/compose.yml up -d` khởi động Jaeger
-  (http://localhost:16686), Prometheus và Grafana (http://localhost:3000, dashboard "Hot sale");
-  thêm `-f deploy/observability/exporters.yml` vào lệnh `docker compose` của hệ thống để có exporter của PostgreSQL
-  và container. Trên homelab chúng chạy trên `load` và `sut` (`SUT_HOST`, `LOAD_HOST`,
-  `PRIVATE_IP`); các UI chỉ lắng nghe trên 127.0.0.1, truy cập chúng qua SSH tunnel (phần đầu của `compose.yml`).
-- Các volume cơ sở dữ liệu đã có sẵn cần role và schema `catalogue` từ
-  [ADR 0004](adr/0004-cqrs-catalogue-outbox-kafka.vi.md) trước lần khởi động catalogue đầu tiên; volume mới nhận chúng
-  từ `deploy/postgres/init.sql`. Khi nâng cấp một stack cũ có volume `identity-keys` / `waiting-room-keys` được tạo
-  bằng root, hãy tạo lại chúng bằng `docker compose down -v` để user runtime không phải root (`uid 10001`) sở hữu
-  các tệp khóa.
+**Giám sát.** Lệnh này khởi động Jaeger (http://localhost:16686), Prometheus và Grafana (http://localhost:3000,
+dashboard "Hot sale"):
+
+```sh
+PRIVATE_IP=127.0.0.1 GRAFANA_ADMIN_PASSWORD=<password> \
+  docker compose -f deploy/observability/compose.yml up -d
+```
+
+- Để có metric của PostgreSQL và container, thêm `-f deploy/observability/exporters.yml` vào lệnh `docker compose` của hệ
+  thống.
+- Trên homelab, phần giám sát chạy trên `load`, còn các exporter chạy trên `sut` (`SUT_HOST`, `LOAD_HOST`, `PRIVATE_IP`).
+- Các UI chỉ lắng nghe trên 127.0.0.1; truy cập chúng qua SSH tunnel (xem phần đầu của `compose.yml`).
+
+**Nâng cấp một stack cũ.** Volume mới không cần làm gì. Volume có sẵn có thể cần hai bước:
+
+- **Volume database:** tạo role và schema `catalogue` theo [ADR 0004](adr/0004-cqrs-catalogue-outbox-kafka.vi.md) trước lần
+  khởi động catalogue đầu tiên. Với volume mới, `deploy/postgres/init.sql` đã làm việc này.
+- **Volume khóa** (`identity-keys`, `waiting-room-keys`) được tạo bằng root: user không phải root (`uid 10001`) phải sở
+  hữu các tệp khóa. Tạo lại volume bằng `docker compose down -v`, lệnh này cũng xóa luôn dữ liệu.

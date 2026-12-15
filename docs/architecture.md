@@ -2,54 +2,130 @@
 
 English | [Tiếng Việt](architecture.vi.md)
 
-This document captures the Phase 2 architecture across seven views—component & deployment, hot-sale sequence, CQRS/outbox data flow, security & trust boundaries, hexagonal & module structure, Compose high availability, and the homelab K3s/GitOps deployment—as implemented on `main` (see [ADR 0001](adr/0001-mvc-virtual-threads-jdbcclient.md) through [ADR 0007](adr/0007-infrastructure-high-availability.md) and [GLOSSARY.md](../GLOSSARY.md)). Every diagram is stored as an editable `.drawio` source alongside its rendered `.svg` under [`docs/diagrams/`](diagrams/).
+This document shows how the phase 2 system on `main` is built, one diagram per section. The reasons behind each choice
+are in [ADR 0001](adr/0001-mvc-virtual-threads-jdbcclient.md) to
+[ADR 0007](adr/0007-infrastructure-high-availability.md), and the terms are in [GLOSSARY.md](../GLOSSARY.md).
+
+Every diagram has an editable `.drawio` source next to its `.svg` in [`docs/diagrams/`](diagrams/).
 
 ## 1. Component and deployment view
 
-The Nginx gateway (`nginx:1.29-alpine-otel`) is the only public HTTP entry point (`${GATEWAY_PORT:-8080}:8080`, plain HTTP listener; external TLS termination sits outside this stack). Every backend application container runs as non-root `USER app` (`uid 10001`), keeps its API port (`8080`) internal to the Compose network, publishes only its Actuator management port (`8081`) on `${PRIVATE_IP:-127.0.0.1}`, and is pinned to an explicit `cpuset`. PostgreSQL serves a single `ticket` database split into one role and schema per owning service (`sales`, `identity`, `catalogue`).
+Customers reach the system through one door: the Nginx gateway. Behind it run five Spring Boot services, one
+PostgreSQL, one Kafka broker and one Redis.
 
 ![Event ticketing master system architecture](diagrams/01-system-architecture.svg)
 
+- **Network:** only the gateway publishes a public port, over plain HTTP; TLS ends outside this stack. The services
+  keep their API port inside the Compose network.
+- **Management:** each service publishes its Actuator port on `${PRIVATE_IP:-127.0.0.1}` only.
+- **Containers:** the services run as a non-root user (`uid 10001`), and every container is pinned to its own `cpuset`.
+- **Data:** PostgreSQL holds one `ticket` database, with one role and one schema for each of `sales`, `identity` and
+  `catalogue`.
+
 ### Runtime inventory (`docker-compose.yml` and `gateway/nginx.conf`)
 
-| Component | Image / Build | `cpuset` default | Ports (public / `PRIVATE_IP` / internal) | Owning schema / Storage | Responsibility |
-| --- | --- | --- | --- | --- | --- |
-| `gateway` | `nginx:1.29-alpine-otel` | `GATEWAY_CPUS:-0` | Public `${GATEWAY_PORT:-8080}:8080` | In-memory cache + `/var/cache/nginx/catalogue` (`100m`) | `worker_connections 4096`; `limit_req` (`register` `10r/m burst=5`, `join` `1r/s burst=5`); `1s` micro-cache (`proxy_cache_lock`, `proxy_cache_use_stale`, `gzip`); `GET` `proxy_next_upstream`; strips `X-Customer-Id`, overwrites `X-Forwarded-For` |
-| `sales` | `Dockerfile` (`SERVICE=sales`, `USER app`) | `SALES_CPUS:-1-2` | `${PRIVATE_IP:-127.0.0.1}:${SALES_MANAGEMENT_PORTS:-9110-9119}:8081`; API `:8080` | `postgres` schema `sales` (`Flyway` `V1`–`V8`) | Authoritative writes for `Event`, `Seat`, `Order`, `Ticket`, `payments`, and `outbox`; `OutboxRelay`, expiry sweeper, `Payments.voidOrphanCharges`; OTLP HTTP traces `:4318` |
-| `identity` | `Dockerfile` (`SERVICE=identity`, `USER app`) | `IDENTITY_CPUS:-0` | `${PRIVATE_IP:-127.0.0.1}:${IDENTITY_MANAGEMENT_PORT:-9103-9109}:8081`; API `:8080` | `postgres` schema `identity`; `identity-keys` (`/var/lib/identity/keys`); `redis` ZSET | Registration, BCrypt login + Redis sliding-window rate limiter (`10/min`), stateful refresh token families, RS256 5-min access tokens & JWKS; OTLP HTTP traces `:4318` |
-| `catalogue` | `Dockerfile` (`SERVICE=catalogue`, `USER app`) | `CATALOGUE_CPUS:-0` | `${PRIVATE_IP:-127.0.0.1}:${CATALOGUE_MANAGEMENT_PORTS:-9120-9129}:8081`; API `:8080` | `postgres` schema `catalogue` | Kafka idempotent consumer (`catalogue`) projecting `Event`, Seat Map, and `Order` views; `REPEATABLE READ` queries + SHA-256 `ETag`; OTLP HTTP traces `:4318` |
-| `waiting-room` | `Dockerfile` (`SERVICE=waiting-room`, `USER app`) | `WAITING_ROOM_CPUS:-0` | `${PRIVATE_IP:-127.0.0.1}:${WAITING_ROOM_MANAGEMENT_PORTS:-9130-9139}:8081`; API `:8080` | `redis` Lua structures; `waiting-room-keys` (`/var/lib/waiting-room/keys`) | Reads `EventSnapshot` from Kafka; paces Gated Event Admissions in Redis (`WAITING_ROOM_ADMISSIONS_PER_SECOND:-50` admissions/s); signs 2-min `admissionToken`; fails closed `503` without Redis; OTLP HTTP traces `:4318` |
-| `payment-stub` | `Dockerfile` (`SERVICE=payment-stub`, `USER app`) | `PAYMENT_STUB_CPUS:-0` | `${PRIVATE_IP:-127.0.0.1}:${PAYMENT_STUB_MANAGEMENT_PORT:-9140}:8081`; API `:8080` | In-memory concurrent charge map | Simulated payment provider with configurable `STUB_LATENCY` (`100ms`) and `STUB_FAILURE_RATE` (`0`); Prometheus `:8081` metrics (no OTLP trace exporter) |
-| `postgres` | `postgres:18` | `POSTGRES_CPUS:-3` | `${PRIVATE_IP:-127.0.0.1}:${POSTGRES_PORT:-5432}:5432` | Volume `postgres-data` (`/var/lib/postgresql`) | Single DB `ticket` (`shared_preload_libraries=pg_stat_statements`), separate roles `sales`, `identity`, `catalogue` |
-| `kafka` | `apache/kafka:4.2.2` | `KAFKA_CPUS:-3` | Internal `:9092` (PLAINTEXT), `:9093` (CONTROLLER) | Volume `kafka-data` (`/var/lib/kafka/data`) | Single-node KRaft broker (`KAFKA_AUTO_CREATE_TOPICS_ENABLE="false"`, `KAFKA_MESSAGE_MAX_BYTES=16777216`), topic `ticket.sales.events.v1` (`6` partitions, RF `1`, `retention.ms=-1`, `retention.bytes=-1`), created on startup by `SalesTopicProvisioner` (`events` library) in catalogue and waiting-room; there is no `kafka-init` container |
-| `redis` | `redis:7-alpine` | `REDIS_CPUS:-0` | Internal `:6379` | Ephemeral RAM | Login failure rate-limit windows (`identity`) and Waiting Room lines / token-bucket pace (`waiting-room`) |
+| Component | Responsibility | Storage | Public port |
+| --- | --- | --- | --- |
+| `gateway` (Nginx 1.29) | Routes requests, limits rates per IP, caches and compresses catalogue reads | 1 s cache of catalogue responses | `8080` |
+| `sales` | Every write: Event, Seat, Order, Ticket and payment | PostgreSQL schema `sales` | none |
+| `identity` | Registration, login, refresh tokens; signs RS256 Access tokens that live 5 minutes | PostgreSQL schema `identity`; Redis; signing key volume | none |
+| `catalogue` | Event list, search and Seat Map, built from Kafka events | PostgreSQL schema `catalogue` | none |
+| `waiting-room` | Keeps the line of each Gated Event and signs Admission tokens that live 2 minutes | Redis; signing key volume | none |
+| `payment-stub` | Test payment provider with configurable latency and failure rate | Memory | none |
+| `postgres` (18) | The `ticket` database: one role and one schema per owning service | Volume `postgres-data` | none |
+| `kafka` (4.2.2, KRaft) | Carries sales' events on topic `ticket.sales.events.v1` | Volume `kafka-data`, kept forever | none |
+| `redis` (7) | Failed-login counters and Waiting Room lines | Memory only | none |
+
+Three behaviours are worth knowing:
+
+- **Waiting Room pace:** it admits 50 Customers a second by default. Without Redis it answers `503` and admits nobody.
+- **Topic creation:** catalogue and waiting-room create the topic at startup (`SalesTopicProvisioner`), with 6
+  partitions. The broker never creates one by itself.
+- **Traces:** the four product services send traces over OTLP; `payment-stub` exposes metrics only.
+
+Exact ports, `cpuset` values and environment variables are in [`docker-compose.yml`](../docker-compose.yml). Routes,
+rate limits and cache rules are in [`gateway/nginx.conf`](../gateway/nginx.conf).
 
 ## 2. Hot-sale sequence flow (Waiting Room to `sales` Seat arbiter and payment compensation)
 
+During a hot sale the crowd waits in Redis, and PostgreSQL alone decides who gets a Seat.
+
 ![Hot-sale sequence flow](diagrams/02-hot-sale-sequence.svg)
+
+1. **Join.** The Customer joins the Waiting Room of a Gated Event. The gateway limits joins to one a second per IP.
+2. **Admit.** waiting-room admits Customers at a fixed pace. An admitted Customer gets an Admission token.
+3. **Claim.** The Customer sends one Order with all its Seats. sales checks both tokens locally, then claims every Seat
+   in one transaction, or none.
+4. **Start the payment.** A short transaction records the payment before the provider is called, and only while the
+   Hold runs.
+5. **Charge.** sales calls the provider with no transaction open, so a slow provider holds no lock and no database
+   connection.
+6. **Finish.** A second transaction makes the Order Paid and issues one Ticket per Seat.
+7. **Compensate.** If the Order can no longer become Paid, the charge is voided. A background voider catches charges
+   left open by a timeout or a crash.
+
+A Seat needs no clean-up to become free: once its claim has lapsed, the next Order may take it. The sweeper only closes
+the old Order. The rules are in [ADR 0003](adr/0003-database-as-seat-arbiter.md).
 
 ## 3. CQRS data flow (Sales transactional outbox to Kafka, Catalogue projection, and Nginx micro-cache)
 
+Writes go to sales and reads go to catalogue; Kafka is the only link between them.
+
 ![CQRS, outbox and caching data flow](diagrams/03-cqrs-outbox-dataflow.svg)
 
-On `GET /api/v1/events/{eventId}/seats`, `JdbcCatalogue` runs `2` read-only SQL queries (`SELECT_EVENT_ZONES` and `SELECT_SEATS`) inside `REPEATABLE READ`, evaluating expired Holds against PostgreSQL `statement_timestamp()` without writing to any table (adding `SELECT_REVISION` only when `catalogue.freshness.enabled=true`).
+1. **Write.** sales changes its state and adds an outbox row in the same transaction, so neither can exist without the
+   other.
+2. **Relay.** Every sales instance polls the outbox every 50 ms. It takes one Event at a time and publishes its rows in
+   order.
+3. **Transport.** The Event id is the Kafka key, so the changes of one Event stay in one partition, in order.
+4. **Project.** catalogue updates its views and only then acknowledges the record. Repeated or older records change
+   nothing.
+5. **Read.** The Seat Map takes 2 SQL queries in one `REPEATABLE READ` snapshot. The database clock decides which Holds
+   have lapsed, and nothing is written.
+6. **Deliver.** Nginx compresses the response and caches it for 1 s. An unchanged map answers `304` through its `ETag`.
+
+The Seat Map may therefore lag a little; only placing an Order decides who gets a Seat. Details are in
+[ADR 0004](adr/0004-cqrs-catalogue-outbox-kafka.md).
 
 ## 4. Security and trust boundaries
 
-Security controls are enforced in depth from the Nginx edge down to isolated PostgreSQL login roles and non-root containers ([ADR 0006](adr/0006-identity-and-security.md), [`docs/security-qa-analysis.md`](security-qa-analysis.md)). Both JWKS endpoints (`identity` Access tokens and `waiting-room` Admission tokens) stay inside the private network because `gateway` only routes `/api/v1/*`; `sales` and `waiting-room` verify tokens locally via `common-security`, while `catalogue` serves public reads without a token. All nine Phase 1 security findings (`S1`–`S9`) pass automated attack probes ([`docs/security-attack-results.md`](security-attack-results.md)).
+Security is enforced at every layer: the Nginx edge, each service, the database roles and the containers.
 
 ![Security and trust boundaries](diagrams/06-security-trust-boundaries.svg)
 
+- **Edge:** the gateway routes only `/api/v1/*`, so both JWKS endpoints (Access tokens of `identity`, Admission tokens
+  of `waiting-room`) stay private.
+- **Services:** `sales` and `waiting-room` verify tokens locally with `common-security`. `catalogue` serves public reads
+  and needs no token.
+- **Data and containers:** `sales`, `identity` and `catalogue` each log in to PostgreSQL with their own role, and every
+  service runs as a non-root user.
+
+All nine phase 1 security findings (`S1` to `S9`) are fixed. Automated attack probes check `S1`, `S2`, `S3` and `S7`
+([results](security-attack-results.md)); tests in CI check the others ([analysis](security-qa-analysis.md)). The
+decisions are in [ADR 0006](adr/0006-identity-and-security.md).
+
 ## 5. Hexagonal and module structure
 
-Every product service (`sales`, `identity`, `catalogue`, `waiting-room`) separates framework-free Java `..domain..` packages from `..adapter..` packages and explicit bean wiring in `adapter/Wiring.java`, enforced on every build by ArchUnit `ArchitectureTest` suites ([ADR 0001](adr/0001-mvc-virtual-threads-jdbcclient.md), [ADR 0002](adr/0002-microservices-split-by-quality-attribute.md)). `payment-stub` is a test stand-in exempt from Hexagonal layering. Three shared libraries (`common-security`, `common-web`, `events`) avoid code duplication without creating cross-service compile dependencies, and one parameterized `Dockerfile` builds all five service images.
+The business rules of each product service (`sales`, `identity`, `catalogue`, `waiting-room`) are plain Java, free of any
+framework.
 
 ![Hexagonal and module architecture](diagrams/05-hexagonal-modules.svg)
 
+- **Layers:** rules live in `..domain..`; Spring, SQL and HTTP live in `..adapter..`. `adapter/Wiring.java` connects them.
+- **Enforcement:** an ArchUnit `ArchitectureTest` in each of these services fails the build when the domain imports a
+  framework.
+- **Exception:** `payment-stub` is a test stand-in and does not follow the layers.
+- **Shared code:** three libraries (`common-security`, `common-web`, `events`) avoid duplication. No service depends on
+  another service at compile time.
+- **Build:** one parameterized `Dockerfile` builds all five service images.
+
+See [ADR 0001](adr/0001-mvc-virtual-threads-jdbcclient.md) and
+[ADR 0002](adr/0002-microservices-split-by-quality-attribute.md).
+
 ## 6. High-availability overlay (`docker-compose.ha.yml`)
 
-Opt-in, decided in [ADR 0007](adr/0007-infrastructure-high-availability.md): `COMPOSE_FILE=docker-compose.yml:docker-compose.ha.yml`
-(with `COMPOSE_PATH_SEPARATOR=:`). The default topology above, CI and the homelab runs do not use it.
+The overlay replicates PostgreSQL, Redis and Kafka, so each of them survives the loss of one container. It is opt-in:
+the default topology above, CI and the homelab runs do not use it.
 
 ![Compose high-availability overlay](diagrams/07-ha-compose-overlay.svg)
 
@@ -60,23 +136,48 @@ Opt-in, decided in [ADR 0007](adr/0007-infrastructure-high-availability.md): `CO
 | Kafka | 3 KRaft nodes, each broker and controller | Replication factor 3, `min.insync.replicas` 2: one node may go |
 | Gateway | 1 Nginx, stateless | Not covered: two instances need a VIP outside the stack |
 
-Every node still runs on one Docker host, so the overlay covers the loss of a container, not of the machine.
+Every node still runs on one Docker host, so the overlay does not cover the loss of the machine.
+
+To turn it on, set `COMPOSE_FILE=docker-compose.yml:docker-compose.ha.yml` and `COMPOSE_PATH_SEPARATOR=:`. The decision
+and the measured failovers are in [ADR 0007](adr/0007-infrastructure-high-availability.md).
 
 ## 7. Homelab K3s and GitOps deployment
 
-A companion deployment repository, [`strycks/sa-phase-02-deploy`](https://github.com/strycks/sa-phase-02-deploy/tree/feat/k3s-gitops), runs the exact same five GHCR service images on a 3-VM K3s cluster (`k3s-1`–`k3s-3`, OpenStack VMs on one HPE DL380 Gen9 homelab server) reconciled by Argo CD (`root` + 10 child Applications, Bitnami Sealed Secrets, and Argo CD Image Updater). It adds a `kube-vip` virtual IP in front of a per-node Nginx `DaemonSet`, CloudNativePG (`ANY 1` synchronous standby + 2 operators), Strimzi Kafka KRaft, Redis Sentinel, and Prometheus/Grafana/Jaeger for rehearsed hard VM power-off demos (`0` violations across all 11 SQL invariants). This cluster is a live operability and failover demo stage only: all measured Phase 2 benchmarks in [`docs/improvement-report.md`](improvement-report.md) come from Docker Compose.
+The companion repository [`strycks/sa-phase-02-deploy`](https://github.com/strycks/sa-phase-02-deploy/tree/feat/k3s-gitops)
+runs the same five service images on K3s. It is a live failover demo only: every benchmark in the
+[improvement report](improvement-report.md) comes from Docker Compose.
 
 ![Homelab K3s and GitOps deployment](diagrams/08-homelab-k3s-gitops.svg)
 
+| Layer | What it runs |
+| --- | --- |
+| Cluster | 3 K3s nodes (`k3s-1` to `k3s-3`), OpenStack VMs on one HPE DL380 Gen9 server |
+| GitOps | Argo CD (`root` + 10 child Applications), Bitnami Sealed Secrets, Argo CD Image Updater |
+| Edge | A `kube-vip` virtual IP in front of one Nginx per node (`DaemonSet`) |
+| Data | CloudNativePG (`ANY 1` synchronous standby + 2 operators), Strimzi Kafka (KRaft), Redis Sentinel |
+| Observability | Prometheus, Grafana, Jaeger |
+
+The demo powers off a VM and watches the cluster recover. The 3 VMs share one server, so it does not cover the loss of
+that server.
+
 ## 8. Operations
 
-- Monitoring: `docker compose -f deploy/observability/compose.yml up -d` starts Jaeger
-  (http://localhost:16686), Prometheus and Grafana (http://localhost:3000, dashboard "Hot sale");
-  add `-f deploy/observability/exporters.yml` to the system's `docker compose` for the PostgreSQL and
-  container exporters. On the homelab they run on `load` and `sut` (`SUT_HOST`, `LOAD_HOST`,
-  `PRIVATE_IP`); the UIs listen on 127.0.0.1 only, reach them over an SSH tunnel (`compose.yml` header).
-- Existing database volumes need the `catalogue` role and schema from
-  [ADR 0004](adr/0004-cqrs-catalogue-outbox-kafka.md) before the first catalogue start; fresh volumes get them
-  from `deploy/postgres/init.sql`. When upgrading an older stack whose `identity-keys` / `waiting-room-keys` volumes
-  were created as root, recreate them with `docker compose down -v` so the non-root runtime user (`uid 10001`) owns
-  the key files.
+**Monitoring.** This command starts Jaeger (http://localhost:16686), Prometheus and Grafana (http://localhost:3000,
+dashboard "Hot sale"):
+
+```sh
+PRIVATE_IP=127.0.0.1 GRAFANA_ADMIN_PASSWORD=<password> \
+  docker compose -f deploy/observability/compose.yml up -d
+```
+
+- For PostgreSQL and container metrics, add `-f deploy/observability/exporters.yml` to the system's `docker compose`.
+- On the homelab the monitoring runs on `load` and the exporters on `sut` (`SUT_HOST`, `LOAD_HOST`, `PRIVATE_IP`).
+- The UIs listen on 127.0.0.1 only; reach them over an SSH tunnel (see the header of `compose.yml`).
+
+**Upgrading an older stack.** Fresh volumes need nothing. Existing ones may need two steps:
+
+- **Database volume:** create the `catalogue` role and schema from
+  [ADR 0004](adr/0004-cqrs-catalogue-outbox-kafka.md) before the first catalogue start. On a fresh volume
+  `deploy/postgres/init.sql` does it.
+- **Key volumes** (`identity-keys`, `waiting-room-keys`) created as root: the non-root user (`uid 10001`) must own the
+  key files. Recreate the volumes with `docker compose down -v`, which also wipes the data.
