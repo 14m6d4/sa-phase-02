@@ -2,9 +2,9 @@
 
 English | [Tiếng Việt](0002-microservices-split-by-quality-attribute.vi.md)
 
-Phase 2 is a rewrite on the structure of `se-phase-01`; the baseline stays at tag
-`phase-01-baseline`. The system is split into services by the quality attribute that drives
-each one, and every write that contends for a Seat stays inside one service and one database:
+The system is split into services by the quality attribute that drives each one. Every write that contends for
+a Seat stays inside one service and one database. Phase 2 is a rewrite on the structure of `se-phase-01`; the
+baseline stays at tag `phase-01-baseline`.
 
 | Service | Role |
 |---|---|
@@ -15,20 +15,20 @@ each one, and every write that contends for a Seat stays inside one service and 
 | waiting-room | Waiting Room and Admission for Gated Events; a limited number of places per client address per Event (one by default) |
 | payment-stub | Payment provider stub with configurable latency and failure rate |
 
-One PostgreSQL holds one schema per service; each service logs in as its own role and reads
-another's data only through its API or events. Redis holds shared ephemeral state only (Waiting
-Room, rate-limit counters): no business data, no cache, no Seat locks. Each service is hexagonal,
-with a framework-free domain core that ArchUnit guards, in a Maven multi-module monorepo with one
-module per service plus `common-security` and `events`. Every container in Docker Compose runs
-on its own `cpuset`.
+- **PostgreSQL:** one instance holds one schema per service. Each service logs in as its own role and reads
+  another's data only through its API or events.
+- **Redis:** shared ephemeral state only (Waiting Room, rate-limit counters). No business data, no cache, no
+  Seat locks.
+- **Code:** each service is hexagonal, with a framework-free domain core that ArchUnit guards. The Maven
+  multi-module monorepo has one module per service plus `common-security` and `events`.
+- **CPU:** every container in Docker Compose runs on its own `cpuset`.
 
 ## Considered Options
 
-- **Modular monolith**: rejected. Login (BCrypt), browse and the hot-sale write path need
-  different scaling and isolation. In one process a login storm takes CPU from `book`; login was
-  phase 1's first bottleneck (20 logins/s on Kaggle in `docs/phase-1-verification.md`; 60 it/s on the
-  homelab, ADR 0005), and the login bulkhead target needs a separate
-  process and cpuset.
+- **Modular monolith**: rejected. Login (BCrypt), browse and the hot-sale write path need different scaling
+  and isolation. In one process a login storm takes CPU from `book`, and the login bulkhead target needs a
+  separate process and cpuset. Login was phase 1's first bottleneck: 20 logins/s on Kaggle
+  (`docs/phase-1-verification.md`), 60 it/s on the homelab (ADR 0005).
 - **Space-based architecture** (in-memory data grid owns the Seats): rejected. Seat ownership
   would move out of PostgreSQL, and integrity outranks performance in our priority order.
 - **A split that cuts through Seat contention** (separate Order and inventory services):
@@ -52,23 +52,34 @@ on its own `cpuset`.
 - payment-stub is a test stand-in for the payment provider, not part of the product: it is
   exempt from the hexagonal split and has no domain core, schema or ArchUnit rule.
 - The Waiting Room limits places per client address (#18, `docs/fairness-bot-share.md`): a bot client running
-  many accounts from one address gets one place, not one per account. People behind one address (a household,
-  carrier NAT) share that place too; a bot spread over many addresses is not stopped. Load tests from one address
-  set `WAITING_ROOM_PLACES_PER_ADDRESS=0`.
+  many accounts from one address gets one place, not one per account.
+  - People behind one address (a household, carrier NAT) share that place too.
+  - A bot spread over many addresses is not stopped.
+  - Load tests from one address set `WAITING_ROOM_PLACES_PER_ADDRESS=0`.
 - Access tokens are signed by identity with an asymmetric key and verified locally in each
   service through `common-security`, so no request calls identity on the hot path.
-- The split costs CPU and commits. At 200 it/s, `book` uses 275% of a core across the Java services, against 94% for the
-  baseline, and a paid Order takes about 6 commits instead of 3. Reads get cheaper: `browse` at 400 it/s uses 20%
-  against 422% and more ("Cost of the split" in `docs/improvement-report.md`).
+- The split makes writes dearer: at 200 it/s, `book` uses 275% of a core across the Java services, against 94%
+  for the baseline, and a paid Order takes about 6 commits instead of 3. Reads get cheaper: `browse` at
+  400 it/s uses 20% against 422% and more ("Cost of the split" in `docs/improvement-report.md`).
 
 ## Results
 
 **Baseline**, homelab session 1 (#40, ADR 0005): `phase-01-baseline`, one backend instance on cpuset 0-8,
 PostgreSQL on 9-12, data in `results/`.
 
-**Phase 2**, final session (#43, ADR 0005; measured at `5384cd7`, a few runs at `3323b8c` or `b8be15c`): two sales instances, services split over `sut`'s CPUs (gateway 0,
-identity 1, Waiting Room, Redis and payment stub 2, catalogue and Kafka 3, sales 4-8, PostgreSQL 9-12), data in
-`results/2026-12-06-*`. "None" means the first step already broke.
+**Phase 2**, final session (#43, ADR 0005): two sales instances, data in `results/2026-12-06-*`, measured at
+`5384cd7` (a few runs at `3323b8c` or `b8be15c`). The services are split over `sut`'s CPUs:
+
+| CPUs | Containers |
+| --- | --- |
+| 0 | gateway |
+| 1 | identity |
+| 2 | Waiting Room, Redis, payment stub |
+| 3 | catalogue, Kafka |
+| 4-8 | sales |
+| 9-12 | PostgreSQL |
+
+"None" means the first step already broke.
 
 | Stepped run | Baseline ceiling (it/s) | Phase 2 ceilings by run (it/s) |
 | --- | --- | --- |
@@ -79,14 +90,14 @@ identity 1, Waiting Room, Redis and payment stub 2, catalogue and Kafka 3, sales
 | `book`, `synchronous_commit = on` | 30 | none (p95 484 ms at 10) |
 
 - **Disk stalls decide the `book` ceilings.** PostgreSQL's timed checkpoint stalls the homelab's HDD RAID1 for
-  seconds; phase 2 fails fast (500 ms connection wait, 200 ms `lock_timeout`, then the database breaker), so a
-  stall becomes a burst of 503s and breaks the step it lands in. The baseline queues through the same stall.
-  The spread between runs follows when the checkpoint fell (ADR 0005).
+  seconds. The baseline queues through the stall. Phase 2 fails fast (500 ms connection wait, 200 ms
+  `lock_timeout`, then the database breaker), so the stall becomes a burst of 503s and breaks the step it lands
+  in. The spread between runs follows when the checkpoint fell (ADR 0005).
 - **`login` is bound by identity's one CPU** (BCrypt at 106 to 109% of a core at 10 it/s); the baseline's
   backend had nine. The split isolates BCrypt from the hot sale at the cost of login capacity.
-- **Scaling curve:** `book` 100, 150 and 150 it/s and `browse` 75, 800 and 75 it/s with 1, 2 and 4 sales
-  instances in the same five CPUs, one run each; the two-instance values are the best of the runs above, whose
-  other runs held no step. The differences lie inside the disk-stall noise, so the curve shows no trend.
+- **The scaling curve shows no trend.** With 1, 2 and 4 sales instances in the same five CPUs, `book` held 100,
+  150 and 150 it/s and `browse` 75, 800 and 75 it/s, one run each. The two-instance values are the best of the
+  runs above, whose other runs held no step. The differences lie inside the disk-stall noise.
 - **Kill one sales instance** (#41): 5.7% of requests failed in the fault against the 1% target, recovered 6 s
   after the kill. Most of the failures are 391 claims that got 503 while the surviving instance's database breaker
   was open for about 3 s.

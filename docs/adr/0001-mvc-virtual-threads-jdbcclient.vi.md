@@ -4,11 +4,18 @@
 
 Mọi service đều là Spring Boot 4.1 trên Java 25: Spring MVC blocking với virtual threads được bật
 (`spring.threads.virtual.enabled=true`). Truy cập dữ liệu dùng `JdbcClient` của Spring cùng Flyway.
-Chúng tôi không dùng JPA/Hibernate, WebFlux hay R2DBC. Các quy tắc toàn vẹn của chúng tôi là SQL thuần: `UPDATE ... WHERE status = 'PENDING' AND expires_at > now()` có điều kiện, partial unique index,
-các sweeper `FOR UPDATE SKIP LOCKED`, và một outbox row được ghi trong cùng transaction. Dirty checking
-và thứ tự flush của ORM che giấu các câu lệnh này thay vì làm chúng dễ viết hơn.
-Reactive I/O không mang lại gì thêm khi giới hạn thực sự là connection pool của PostgreSQL. Nó
-còn buộc phải viết lại trên R2DBC và bỏ Flyway JDBC.
+Chúng tôi không dùng JPA/Hibernate, WebFlux hay R2DBC.
+
+**Vì sao không dùng ORM.** Các quy tắc toàn vẹn của chúng tôi là SQL thuần, còn dirty checking và thứ tự flush của ORM
+che giấu các câu lệnh này thay vì làm chúng dễ viết hơn:
+
+- update có điều kiện như `UPDATE ... WHERE status = 'PENDING' AND expires_at > now()`
+- partial unique index
+- các sweeper `FOR UPDATE SKIP LOCKED`
+- một outbox row được ghi trong cùng transaction
+
+**Vì sao không dùng reactive I/O.** Nó không mang lại gì thêm khi giới hạn thực sự là connection pool của PostgreSQL.
+Nó còn buộc phải viết lại trên R2DBC và bỏ Flyway JDBC.
 
 ## Các phương án đã cân nhắc
 

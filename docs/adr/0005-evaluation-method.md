@@ -6,42 +6,67 @@ Every before/after number comes from the same k6 harness (`loadtest/`) run again
 baseline (tag `phase-01-baseline`) and phase 2, on the same hardware, under the same rules.
 Changing a rule invalidates every baseline measured under the old one.
 
-- **Stepped runs** (`browse`, `book`, `contention`, `login`) keep `se-phase-01` ADR 0007: 60 s
-  per constant arrival rate, doubling from 50 it/s (`login` and durable `book` from 10: BCrypt and the
-  HDD's fsync put their baseline ceilings near 50), then the midpoint. A step breaks on
-  p95 > 200 ms, > 1% unexpected failures, < 99% checks, **any** dropped iteration, or < 95% of
-  the target rate. Two runs per version; more than 10% spread is noise. Tokens are minted in
-  setup, so login is measured only in its own scenario.
-- **Hot sale**: one Event, 5,000 Seats, 1-minute Holds, arrivals ramp in ~10 s to a fixed spike
-  rate; 80% poll the Seat Map, 20% buy in a small best-Seats area, 10% of buyers abandon. Ends at
-  sell-out or 10 min. Measured end to end per buyer, Waiting Room included. No break criterion.
-- **Race scripts** I1 to I13, SQL invariants after each script, after the hot sale and after each
-  availability fault. Security, footprint (Seat Map bytes, SQL per request) and coverage run
-  locally or in CI, not on the homelab.
-- **Fixed rates.** Spike and background rates are absolute it/s taken once from the baseline's
-  `book` run on the homelab and reused unchanged for phase 2.
+**Stepped runs** (`browse`, `book`, `contention`, `login`) keep `se-phase-01` ADR 0007:
 
-**Infrastructure.** All before/after measurements run on the homelab (DL380 Gen9) in two pinned
-VMs (`hw:cpu_policy=dedicated`, one NUMA node each): `sut` (14 vCPU, 20 GB) runs the system
-under Docker Compose with one cpuset per container; `load` (14 vCPU, 16 GB) runs k6,
-Prometheus and Grafana. Both versions get all of `sut`, and every result states the cpuset
-split. PostgreSQL runs on HDD RAID1 with no write cache, so stepped, spike and race runs and
-faults that do not crash PostgreSQL use `synchronous_commit = off`, identically for both
-versions; tests that crash PostgreSQL or its VM use `on`. Each run's rate comes from a `book` run
-under the same setting, plus one fully durable `book` run per version. Kaggle is used only for
-the baseline verification (`docs/phase-1-verification.md`).
+- 60 s per constant arrival rate, doubling from 50 it/s, then the midpoint. `login` and durable `book` start
+  from 10, because BCrypt and the HDD's fsync put their baseline ceilings near 50.
+- A step breaks on p95 > 200 ms, > 1% unexpected failures, < 99% checks, **any** dropped iteration, or < 95% of
+  the target rate.
+- Two runs per version; more than 10% spread is noise.
+- Tokens are minted in setup, so login is measured only in its own scenario.
 
-**Hardware**, read from the server on 2026-12-01 (corrects #4): 2x Xeon E5-2660 v4 (14 cores and
-28 threads each, one NUMA node per socket); 2x 32 GB DDR4-2133 LRDIMM, one DIMM per socket, so
-each node has a single memory channel and about 31.3 GiB; 2x 1 TB HDD (Toshiba DT01ACA100 at
-7200 rpm, Seagate ST1000VX005 at 5900 rpm) in mdadm RAID1, drive write caches off. `sut` is
-20 GB, not the 32 GB of #9: that does not fit on one node, and OpenStack's own processes use
-about 7 GB of node 0.
+**Hot sale:** one Event, 5,000 Seats, 1-minute Holds.
 
-**Repeatability.** One script per run: build by git SHA or tag with images pinned by digest,
-`docker compose down -v`, fixed seed, 30 s discarded warm-up, then results with their metadata
-(SHA, CPU, kernel, disk, `pg_test_fsync`, cpuset split, `synchronous_commit`) committed under
-`results/<date>-<version>-<scenario>[-durable]-run<n>/`. The final session re-runs the baseline as a drift check.
+- Arrivals ramp in ~10 s to a fixed spike rate.
+- 80% poll the Seat Map, 20% buy in a small best-Seats area, 10% of buyers abandon.
+- It ends at sell-out or 10 min, and has no break criterion.
+- It is measured end to end per buyer, Waiting Room included.
+
+**Race scripts** run I1 to I13. SQL invariants are checked after each script, after the hot sale and after each
+availability fault.
+
+**Fixed rates.** Spike and background rates are absolute it/s taken once from the baseline's `book` run on the
+homelab and reused unchanged for phase 2.
+
+**Not on the homelab:** security, footprint (Seat Map bytes, SQL per request) and coverage run locally or in CI.
+Kaggle is used only for the baseline verification (`docs/phase-1-verification.md`).
+
+**Infrastructure.** All before/after measurements run on the homelab (DL380 Gen9) in two pinned VMs
+(`hw:cpu_policy=dedicated`, one NUMA node each):
+
+| VM | Size | Runs |
+| --- | --- | --- |
+| `sut` | 14 vCPU, 20 GB | The system under Docker Compose, one cpuset per container |
+| `load` | 14 vCPU, 16 GB | k6, Prometheus and Grafana |
+
+Both versions get all of `sut`, and every result states the cpuset split.
+
+**`synchronous_commit`.** PostgreSQL runs on HDD RAID1 with no write cache, so the setting decides what is
+measured. It is identical for both versions:
+
+- `off` for stepped, spike and race runs, and for faults that do not crash PostgreSQL.
+- `on` for tests that crash PostgreSQL or its VM, plus one fully durable `book` run per version.
+- Each run's rate comes from a `book` run under the same setting.
+
+**Hardware**, read from the server on 2026-12-01 (corrects #4):
+
+| Part | Detail |
+| --- | --- |
+| CPU | 2x Xeon E5-2660 v4: 14 cores and 28 threads each, one NUMA node per socket |
+| Memory | 2x 32 GB DDR4-2133 LRDIMM, one DIMM per socket: a single memory channel and about 31.3 GiB per node |
+| Disk | 2x 1 TB HDD in mdadm RAID1, drive write caches off: Toshiba DT01ACA100 (7200 rpm), Seagate ST1000VX005 (5900 rpm) |
+
+`sut` is 20 GB, not the 32 GB of #9: that does not fit on one node, and OpenStack's own processes use about 7 GB
+of node 0.
+
+**Repeatability.** One script per run:
+
+1. Build by git SHA or tag, with images pinned by digest.
+2. `docker compose down -v`, fixed seed, 30 s discarded warm-up.
+3. Commit the results under `results/<date>-<version>-<scenario>[-durable]-run<n>/` with their metadata: SHA, CPU,
+   kernel, disk, `pg_test_fsync`, cpuset split, `synchronous_commit`.
+
+The final session re-runs the baseline as a drift check.
 
 ## Considered Options
 
@@ -85,21 +110,25 @@ faults **150 it/s**, faults that crash PostgreSQL **15 it/s** (half the durable 
 | `login` (from 10) | 60, 60 | 80: p95 1,105 and 295 ms |
 | `book`, `synchronous_commit = on` (from 10) | 30, 30 | 40: p95 302 and 211 ms, dropped |
 
-- **Clock.** The first attempt ran on a server whose firmware (HPE Power Regulator, Dynamic Power Savings)
-  kept lightly loaded cores at 1.2 GHz, whatever the Linux governor said. It made low steps look slow and is void
-  (`results/2026-12-01-slow-clock/`). With Static High Performance a loop takes the same time after a pause as
-  without one (`clockRatio` 0.99 to 1.02 in every run); `homelab.py` refuses to run above 1.15.
-- **`contention` is noisy near its ceiling.** Runs 1 and 2 differ by more than 10%, so there is a third. At
-  2,400 it/s the connection pool queued for 0, 11 and 45 seconds of the step in runs 1 to 3. Decided:
-  **1,600 it/s** is the baseline that #10's target compares against: two of the three runs end there, and it
-  is the lower ceiling, as for the `book` rate. 2,400 it/s held only once.
-- **`book` at 400 it/s** runs lightly for 38 to 40 s, then PostgreSQL uses all four of its CPUs for 13 to
-  20 s, until the queue drains while the load goes on. The Seat Cap count query dominates the SQL time of the step: 6.3 and 4.7 ms
-  mean, against 0.5 ms at 300 it/s. The cause was not isolated further. Both runs broke the same way, so 300 it/s is the ceiling by the
-  rules above, and not a CPU limit.
-- **Hot sale at 300 arrivals/s, two runs:** 1,966 and 2,039 of 5,000 Seats sold, never sold out; 77% of buyers
-  had no outcome in 120 s; 128 and 114 stale Pending Orders; SQL invariants pass. k6 reached its 4,000 VU
-  limit and could not start about 127,000 arrivals per run, so the offered rate is below 300/s from then on.
+- **Clock.** The first attempt is void (`results/2026-12-01-slow-clock/`). The server's firmware (HPE Power
+  Regulator, Dynamic Power Savings) kept lightly loaded cores at 1.2 GHz, whatever the Linux governor said, which
+  made low steps look slow.
+  - With Static High Performance a loop takes the same time after a pause as without one (`clockRatio` 0.99 to
+    1.02 in every run).
+  - `homelab.py` refuses to run above 1.15.
+- **`contention` baseline: 1,600 it/s**, which #10's target compares against. Two of the three runs end there,
+  and it is the lower ceiling, as for the `book` rate; 2,400 it/s held only once.
+  - Runs 1 and 2 differ by more than 10%, so there is a third.
+  - At 2,400 it/s the connection pool queued for 0, 11 and 45 seconds of the step in runs 1 to 3.
+- **`book` ceiling: 300 it/s** by the rules above, and not a CPU limit. Both runs broke the same way at 400 it/s.
+  - The step runs lightly for 38 to 40 s, then PostgreSQL uses all four of its CPUs for 13 to 20 s, until the
+    queue drains while the load goes on.
+  - The Seat Cap count query dominates the SQL time of the step: 6.3 and 4.7 ms mean, against 0.5 ms at 300 it/s.
+    The cause was not isolated further.
+- **Hot sale at 300 arrivals/s, two runs:** 1,966 and 2,039 of 5,000 Seats sold, never sold out.
+  - 77% of buyers had no outcome in 120 s; 128 and 114 stale Pending Orders; SQL invariants pass.
+  - k6 reached its 4,000 VU limit and could not start about 127,000 arrivals per run, so the offered rate is
+    below 300/s from then on.
 - **Races, two runs:** I1 to I4 violated in 100 of 100 rounds and the SQL invariants fail. I5 violated in 100 of
   100 rounds with 100 5xx responses, and its SQL invariants pass.
 - **Disk:** `pg_test_fsync` (`fdatasync`) ranged from 5 to 51 ops/s (median 33) over 15 runs on the idle disk, so
@@ -108,21 +137,40 @@ faults **150 it/s**, faults that crash PostgreSQL **15 it/s** (half the durable 
 
 ### Final session (#43, 2026-12-06)
 
-Phase 2 and its harness at `5384cd7`. The second `crash-postgres` run, the third `browse` and `book` runs and the
-second `bots` run are at `3323b8c`, which only changes `faults.sh`. The third `bots` run, the third and fourth hot
-sales and the fourth `browse` run are at `b8be15c`, which fixes the gateway's open-file limit (below). The host
-settings are those of session 1 (`clockRatio` 0.98 to 1.02); the server was rebooted in between. Data in
-`results/2026-12-06-*`.
+Phase 2 was measured at three commits, with the data in `results/2026-12-06-*`:
 
-**Drift check** (`results/drift-check.json`): the baseline `book` re-run held 300 it/s and broke at 400, as both session 1
-runs did: 0% spread, **no drift**. Session 1's baseline numbers and locked rates stand.
+| Commit | What it changes | Runs |
+| --- | --- | --- |
+| `5384cd7` | Phase 2 and its harness | All runs not listed below |
+| `3323b8c` | Only `faults.sh` | `crash-postgres` run 2; `browse` and `book` run 3; `bots` run 2 |
+| `b8be15c` | The gateway's open-file limit (below) | `bots` run 3; hot sale runs 3 and 4; `browse` run 4 |
 
-**Cpuset split of `sut` for phase 2:** gateway 0, identity 1, Waiting Room, Redis and payment stub 2, catalogue and
-Kafka 3, sales 4-8 (shared by every instance), PostgreSQL 9-12, exporters 13. Two sales instances unless stated. The
-bench settings are in each `meta.json`: the payment stub answers after 100 ms (the baseline calls no provider), and the
-Waiting Room admits 50 buyers/s. Runs from one address (every k6 buyer comes from `load`) lift the Waiting Room's
-per-address limits, the gateway's join limit and waiting-room's places per address (#18, added after the session), so
-code with that limit runs these scenarios as the session did; `bots` keeps both, since it measures them.
+The host settings are those of session 1 (`clockRatio` 0.98 to 1.02); the server was rebooted in between.
+
+**Drift check** (`results/drift-check.json`): **no drift**. The baseline `book` re-run held 300 it/s and broke at
+400, as both session 1 runs did: 0% spread. Session 1's baseline numbers and locked rates stand.
+
+**Cpuset split of `sut` for phase 2:**
+
+| CPUs | Containers |
+| --- | --- |
+| 0 | gateway |
+| 1 | identity |
+| 2 | Waiting Room, Redis, payment stub |
+| 3 | catalogue, Kafka |
+| 4-8 | sales, shared by every instance (two unless stated) |
+| 9-12 | PostgreSQL |
+| 13 | exporters |
+
+**Bench settings** are in each `meta.json`:
+
+- The payment stub answers after 100 ms; the baseline calls no provider.
+- The Waiting Room admits 50 buyers/s.
+- Every k6 buyer comes from `load`, one address. These runs therefore lift the per-address limits: the gateway's
+  join limit and waiting-room's places per address.
+- The places limit (#18) was added after the session, so code with that limit runs these scenarios as the session
+  did.
+- `bots` keeps both limits, since it measures them.
 
 | Stepped run | Baseline (session 1) | Phase 2 ceilings by run (it/s) | Broke by |
 | --- | --- | --- | --- |
@@ -142,30 +190,38 @@ code with that limit runs these scenarios as the session did; `bots` keeps both,
 
 With tracing on (spans sent to Jaeger on `load`), `book` held 200 it/s.
 
-- **Disk stalls decide the `book` ceilings.** PostgreSQL's timed checkpoint (every 5 minutes) stalls the
-  write-cache-less HDD RAID1 for seconds. Phase 2 fails fast by design (Hikari waits 500 ms for a connection,
-  `lock_timeout` 200 ms, a 3 s socket timeout, then the database breaker), so a stall becomes a burst of 503s. Orders
-  whose payment failed in it stay Pending until their Hold ends, and their Customers get 409 on their next claim.
-  The baseline queues through the same stall instead. A step breaks whenever a stall lands in it, so on this disk a
-  phase 2 `book` ceiling says more about when the checkpoint fell than about capacity. That causes the spread between runs.
-  The differences between 1, 2 and 4 instances and between tracing on and off are inside that noise, so the curve
-  shows no scaling trend. Measured as is: the writeback cache and the tmpfs data directory are rejected above.
-- **`browse` drops iterations with idle services.** In the steps that broke at 50 to 100 it/s, p95 stayed under 20 ms
-  and only dropped iterations broke them. In runs 2 to 4, iowait peaked at 12 to 19% in the seconds the load dipped,
-  while sales' connection pool was almost idle. The gateway writes the micro-cache's files and the access log to the same
-  disk. The cause was not isolated further. Run 1, with no stall in its low steps, held 800 it/s, twice the baseline.
-  Run 4, after the gateway fix, broke at 50 it/s the same way, so the open-file limit is not the cause.
+- **Disk stalls decide the `book` ceilings.** On this disk a phase 2 `book` ceiling says more about when the
+  checkpoint fell than about capacity.
+  - PostgreSQL's timed checkpoint (every 5 minutes) stalls the write-cache-less HDD RAID1 for seconds. A step
+    breaks whenever a stall lands in it, which causes the spread between runs.
+  - Phase 2 fails fast by design (Hikari waits 500 ms for a connection, `lock_timeout` 200 ms, a 3 s socket
+    timeout, then the database breaker), so a stall becomes a burst of 503s. The baseline queues through it.
+  - Orders whose payment failed in the stall stay Pending until their Hold ends, and their Customers get 409 on
+    their next claim.
+  - The differences between 1, 2 and 4 instances and between tracing on and off are inside that noise, so the
+    curve shows no scaling trend.
+  - Measured as is: the writeback cache and the tmpfs data directory are rejected above.
+- **`browse` drops iterations with idle services.** In the steps that broke at 50 to 100 it/s, p95 stayed under
+  20 ms and only dropped iterations broke them. The cause was not isolated further.
+  - In runs 2 to 4, iowait peaked at 12 to 19% in the seconds the load dipped, while sales' connection pool was
+    almost idle. The gateway writes the micro-cache's files and the access log to the same disk.
+  - Run 1, with no stall in its low steps, held 800 it/s, twice the baseline.
+  - Run 4, after the gateway fix, broke at 50 it/s the same way, so the open-file limit is not the cause.
 - **`book` has a latency floor of about 105 ms** at p50: the payment stub's 100 ms.
-- **`contention` held 1,200 it/s in both runs**, one step below the baseline's 1,600. At 1,600 it/s, 1.3% and 1.4% of
-  claims failed: most got a 5xx, and 220 and 73 of them timed out. p95 was 12 and 10 ms, but p99 12.8 and 16.9 s. The
-  pool of 10 connections filled several times in each run, with up to 29 and 16 requests waiting. The cause was not
-  isolated further. At 1,200 it/s, 0.7% and 0.6% failed, under the 1% rule.
+- **`contention` held 1,200 it/s in both runs**, one step below the baseline's 1,600.
+  - At 1,200 it/s, 0.7% and 0.6% of claims failed, under the 1% rule.
+  - At 1,600 it/s, 1.3% and 1.4% of claims failed: most got a 5xx, and 220 and 73 of them timed out.
+  - p95 was 12 and 10 ms, but p99 12.8 and 16.9 s.
+  - The pool of 10 connections filled several times in each run, with up to 29 and 16 requests waiting. The cause
+    was not isolated further.
 - **`login` is bound by identity's one CPU**, where the baseline's backend had nine: BCrypt keeps it at 106 to 109%
   of a core at 10 it/s.
 - **Durable `book` broke at 10 it/s**, against 30 for the baseline. `pg_test_fsync` gave 16 to 25 fsyncs/s in this
-  run. By the statement counts of that step, a paid Order takes about 6 commits: 3 in sales (place, start and complete
-  the Payment), 1 in the outbox relay and 2 in catalogue's projection. The baseline takes 3 (hold, order, pay). The
-  share of each in the latency was not isolated further.
+  run.
+  - By the statement counts of that step, a paid Order takes about 6 commits: 3 in sales (place, start and
+    complete the Payment), 1 in the outbox relay and 2 in catalogue's projection.
+  - The baseline takes 3 (hold, order, pay).
+  - The share of each in the latency was not isolated further.
 - **Hot sale at 300 arrivals/s**, two runs after the gateway fix (runs 3 and 4):
   - Buyers paid for 5,000 and 4,999 of the 5,000 Seats during the run, against 1,966 and 2,039 for the baseline.
   - The last Seats were paid near the end, so no buyer saw the sell-out before the run stopped, and there is no
@@ -200,10 +256,11 @@ With tracing on (spans sent to Jaeger on `load`), `book` held 200 it/s.
 - **Fault warm-ups:** each starts with the payment breaker open for up to about 15 s on the cold stack. This lies
   outside the fault window, so it does not count.
 - **The gateway ran out of files.** A container's soft limit is 1,024 open files, and nginx kept it for workers
-  set to 4,096 connections. In `bots` run 2, 1,754 upstream connects and 290 micro-cache opens failed with "No file
-  descriptors available", and the gateway answered 500. Stepped runs do not keep the gateway's log; hot sale run 1
-  logged 1,975 connection resets, likely the same cause. `b8be15c` sets `worker_rlimit_nofile`, and the runs
-  after it measure the fixed gateway.
+  set to 4,096 connections. `b8be15c` sets `worker_rlimit_nofile`, and the runs after it measure the fixed gateway.
+  - In `bots` run 2, 1,754 upstream connects and 290 micro-cache opens failed with "No file descriptors
+    available", and the gateway answered 500.
+  - Hot sale run 1 logged 1,975 connection resets, likely the same cause. Stepped runs do not keep the gateway's
+    log.
 - **Bots** (#42):
   - Run 1 is void: a setup login got 503 in a disk stall, k6 stopped, and no Seat was sold.
   - Run 2 (before the gateway fix): sold out, bots got 410 of 500 Seats, **82%** against the 15% target;

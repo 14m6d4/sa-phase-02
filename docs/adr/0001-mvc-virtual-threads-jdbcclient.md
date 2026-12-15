@@ -4,11 +4,17 @@ English | [Tiếng Việt](0001-mvc-virtual-threads-jdbcclient.vi.md)
 
 Every service is Spring Boot 4.1 on Java 25: blocking Spring MVC with virtual threads enabled
 (`spring.threads.virtual.enabled=true`). Data access uses Spring's `JdbcClient` with Flyway.
-We do not use JPA/Hibernate, WebFlux or R2DBC. Our integrity rules are plain SQL: conditional
-`UPDATE ... WHERE status = 'PENDING' AND expires_at > now()`, partial unique indexes,
-`FOR UPDATE SKIP LOCKED` sweepers, and an outbox row written in the same transaction. An ORM's
-dirty checking and flush order hide these statements instead of making them easier to write.
-Reactive I/O gives nothing extra when the real limit is the PostgreSQL connection pool. It
+We do not use JPA/Hibernate, WebFlux or R2DBC.
+
+**Why no ORM.** Our integrity rules are plain SQL, and an ORM's dirty checking and flush order hide these
+statements instead of making them easier to write:
+
+- conditional updates such as `UPDATE ... WHERE status = 'PENDING' AND expires_at > now()`
+- partial unique indexes
+- `FOR UPDATE SKIP LOCKED` sweepers
+- an outbox row written in the same transaction
+
+**Why no reactive I/O.** It gives nothing extra when the real limit is the PostgreSQL connection pool. It
 would also force a rewrite onto R2DBC and drop JDBC Flyway.
 
 ## Considered Options

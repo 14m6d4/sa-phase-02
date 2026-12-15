@@ -3,38 +3,47 @@
 [English](0003-database-as-seat-arbiter.md) | Tiếng Việt
 
 Chỉ một mình PostgreSQL quyết định ai sở hữu một Seat. Mọi quy tắc toàn vẹn nằm trong một constraint, một partial
-unique index hoặc một `UPDATE ... WHERE` có điều kiện viết bằng tay (ADR 0001), và chỉ đồng hồ của
-database quyết định thời gian. Các câu lệnh chính xác là resolution của #23, được #28 tinh chỉnh ở những chỗ có ghi chú; ADR này ghi lại lý do.
-Các câu lệnh nằm trong
+unique index hoặc một `UPDATE ... WHERE` có điều kiện viết bằng tay (ADR 0001), và chỉ đồng hồ của database quyết định
+thời gian.
+
+ADR này ghi lại lý do. Các câu lệnh chính xác là resolution của #23, được #28 tinh chỉnh ở những chỗ có ghi chú, và nằm
+trong
 [`JdbcOrders.java`](../../sales/src/main/java/com/example/ticket/sales/adapter/persistence/JdbcOrders.java).
 
-- **Seat claim nằm trên Seat row.** `seats.order_id` và `claimed_until` (`expires_at + grace`
-  khi Pending, `'infinity'` khi đã Paid), với `CHECK ((order_id IS NULL) = (claimed_until IS NULL))`.
-  Một cột chứa một chủ sở hữu, nên "nhiều nhất một Order còn hiệu lực claim một Seat" được đảm bảo về mặt cấu trúc. Một Seat
-  có thể claim khi `order_id IS NULL OR claimed_until < now()`: một Hold hết hạn giải phóng các Seat của nó mà
-  không cần ghi. Partial unique index `tickets(seat_id) WHERE status = 'VALID'` là tuyến phòng thủ cuối cùng.
+- **Seat claim nằm trên Seat row.** Một cột chứa một chủ sở hữu, nên "nhiều nhất một Order còn hiệu lực claim một Seat"
+  được đảm bảo về mặt cấu trúc.
+  - `seats.order_id` chỉ ra chủ sở hữu. `claimed_until` là `expires_at + grace` khi Pending và `'infinity'` khi đã Paid,
+    với `CHECK ((order_id IS NULL) = (claimed_until IS NULL))`.
+  - Một Seat có thể claim khi `order_id IS NULL OR claimed_until < now()`: một Hold hết hạn giải phóng các Seat của nó mà
+    không cần ghi.
+  - Partial unique index `tickets(seat_id) WHERE status = 'VALID'` là tuyến phòng thủ cuối cùng.
 - **Fail fast, không bao giờ chờ Seat.** Claim chọn các Seat `ORDER BY id FOR UPDATE SKIP
   LOCKED`; ít row hơn số yêu cầu nghĩa là rollback và 409. Không thể có deadlock và không
   Hikari connection nào chờ row lock. Mọi write transaction đặt `lock_timeout = '200ms'`.
-- **Tạo Order ở READ COMMITTED**: expire Order Pending đã hết hạn của chính Customer đó, chiếm
-  Pending slot (`INSERT ... ON CONFLICT DO NOTHING` trên một partial unique index, Event đang On Sale
-  và chưa bắt đầu), kiểm tra Seat Cap (được tuần tự hóa bởi slot), claim các Seat sau cùng, ghi
-  outbox row.
-- **Thanh toán.** Một row `payments` được commit trước khi gọi provider; Order id là
-  idempotency key của provider. Sau khi capture, một transaction gồm các update có điều kiện chuyển
-  Order sang Paid, biến các Seat claim thành vĩnh viễn và các Ticket thành hợp lệ; nếu bất kỳ điều kiện nào thất bại thì khoản thu
-  bị void ngay (Compensating Transaction). Một orphan-charge voider và expiry sweeper
-  chạy trên mọi instance với `FOR UPDATE SKIP LOCKED`, nên không cần leader election.
-- **Bắt đầu thanh toán và hủy (#28).** Bắt đầu thanh toán lấy `FOR SHARE` trên Order row; hủy
-  lấy `FOR UPDATE` trên đó, rồi kiểm tra `payments` trong một câu lệnh sau. Không có Order
-  lock, `NOT EXISTS` của thao tác hủy không thể thấy một row `payments` chưa commit ở READ COMMITTED, nên
-  cả hai đều commit và Customer bị trừ tiền rồi được hoàn tiền. Lock nằm trên Order của chính một Customer,
-  nên nó không thêm tranh chấp nào trong hot sale, khác với `FOR SHARE` trên Event row (bị loại ở dưới).
-- **Voider gọi provider bên ngoài transaction của nó (#28).** Nó claim một batch với
-  `FOR UPDATE OF p, o SKIP LOCKED`, đặt `payments.voiding_until` (2 phút về sau) và commit,
-  rồi gọi provider và ghi nhận việc void. Giữ row lock xuyên suốt các lời gọi provider
-  sẽ gắn một Hikari connection vào latency của provider; việc đặt chỗ giữ các instance khác tránh xa
-  các khoản thu đã được claim, và hết hạn nếu voider crash.
+- **Tạo Order ở READ COMMITTED** chạy theo thứ tự:
+  1. Expire Order Pending đã hết hạn của chính Customer đó.
+  2. Chiếm Pending slot: `INSERT ... ON CONFLICT DO NOTHING` trên một partial unique index, Event đang On Sale và chưa
+     bắt đầu.
+  3. Kiểm tra Seat Cap (được tuần tự hóa bởi slot).
+  4. Claim các Seat sau cùng.
+  5. Ghi outbox row.
+- **Thanh toán.** Mọi khoản thu của provider đều kết thúc bằng việc bị void hoặc Order của nó Paid.
+  1. Một row `payments` được commit trước khi gọi provider; Order id là idempotency key của provider.
+  2. Sau khi capture, một transaction gồm các update có điều kiện chuyển Order sang Paid, biến các Seat claim thành vĩnh
+     viễn và các Ticket thành hợp lệ.
+  3. Nếu bất kỳ điều kiện nào thất bại thì khoản thu bị void ngay (Compensating Transaction).
+- **Các tác vụ nền không cần leader election.** Một orphan-charge voider và expiry sweeper chạy trên mọi instance với
+  `FOR UPDATE SKIP LOCKED`.
+- **Bắt đầu thanh toán và hủy (#28).** Bắt đầu thanh toán lấy `FOR SHARE` trên Order row; hủy lấy `FOR UPDATE` trên đó,
+  rồi kiểm tra `payments` trong một câu lệnh sau.
+  - Không có Order lock, `NOT EXISTS` của thao tác hủy không thể thấy một row `payments` chưa commit ở READ COMMITTED,
+    nên cả hai đều commit và Customer bị trừ tiền rồi được hoàn tiền.
+  - Lock nằm trên Order của chính một Customer, nên nó không thêm tranh chấp nào trong hot sale, khác với `FOR SHARE`
+    trên Event row (bị loại ở dưới).
+- **Voider gọi provider bên ngoài transaction của nó (#28).** Nó claim một batch với `FOR UPDATE OF p, o SKIP LOCKED`,
+  đặt `payments.voiding_until` (2 phút về sau) và commit, rồi gọi provider và ghi nhận việc void.
+  - Giữ row lock xuyên suốt các lời gọi provider sẽ gắn một Hikari connection vào latency của provider.
+  - Việc đặt chỗ giữ các instance khác tránh xa các khoản thu đã được claim, và hết hạn nếu voider crash.
 
 ## Các phương án đã cân nhắc
 
@@ -58,10 +67,9 @@ Các câu lệnh nằm trong
 
 - Throughput của write path bị giới hạn bởi một PostgreSQL primary. Điều này được chấp nhận:
   toàn vẹn được ưu tiên hơn hiệu năng, và hot sale được Waiting Room gate.
-- Fail fast hạ Ceiling trên một ổ đĩa bị stall: với `lock_timeout` và thời gian chờ connection 500 ms
-  của ADR 0001, một checkpoint stall vài giây trở thành một loạt 503 làm vỡ bước mà nó rơi vào,
-  trong khi baseline xếp hàng chờ qua nó, nên `book` kết thúc dưới baseline (ADR 0005). Điều này
-  được chấp nhận: không request nào chờ một Seat mà Order khác đang giữ.
+- Fail fast hạ Ceiling trên một ổ đĩa bị stall, nên `book` kết thúc dưới baseline (ADR 0005). Với `lock_timeout` và thời
+  gian chờ connection 500 ms của ADR 0001, một checkpoint stall vài giây trở thành một loạt 503 làm vỡ bước mà nó rơi
+  vào; baseline thì xếp hàng chờ qua nó. Điều này được chấp nhận: không request nào chờ một Seat mà Order khác đang giữ.
 - Hiếm khi có 409 sai khi transaction đang giữ một Seat sau đó rollback.
 - Giữa `expires_at` và lúc hết grace, một Order được đọc là Expired mà không cần ghi; trạng thái
   được lưu chỉ thay đổi khi grace đã qua.
@@ -71,12 +79,14 @@ Các câu lệnh nằm trong
 
 ## Kết quả
 
-**Race trên Docker Compose (#30, PR #92, #95).** `loadtest/races.sh` chạy I1 đến I13 trên phase 2, mỗi race 100 vòng
-với 20 client đồng thời, một sales instance, Grace 1 s và provider latency 1.2 s (`loadtest/races.yml`,
-để các vòng chạm ranh giới Grace). Run ngày 2026-12-02 trên máy của developer (WSL2 Docker, 8 vCPU) từ một
-`main` sạch, được commit trong `results/2026-12-02-phase2-races-compose/`; `meta.json` của nó ghi `42557be`,
-có bao gồm bản sửa voider bên dưới (`61eed96`). Một lần chạy lại trước đó trên `df595bb` thất bại ở I6 và I7 vì
-harness thức dậy sớm sau khi WSL2 lùi wall clock; PR #98 sửa harness, không phải sales.
+**Race trên Docker Compose (#30, PR #92, #95).** Phase 2 qua I1 đến I13 không có vi phạm nào. `loadtest/races.sh` chạy
+mỗi race 100 vòng với 20 client đồng thời trên một sales instance. Grace là 1 s và provider latency 1.2 s
+(`loadtest/races.yml`), để các vòng chạm ranh giới Grace.
+
+Bảng dưới là run ngày 2026-12-02 trên máy của developer (WSL2 Docker, 8 vCPU) từ một `main` sạch, được commit trong
+`results/2026-12-02-phase2-races-compose/`. `meta.json` của nó ghi `42557be`, có bao gồm bản sửa voider bên dưới
+(`61eed96`). Một lần chạy lại trước đó trên `df595bb` thất bại ở I6 và I7 vì harness thức dậy sớm sau khi WSL2 lùi wall
+clock; PR #98 sửa harness, không phải sales.
 
 | Race | Baseline, homelab (ADR 0005) | Phase 2, Docker Compose |
 | --- | --- | --- |
@@ -84,23 +94,24 @@ harness thức dậy sớm sau khi WSL2 lùi wall clock; PR #98 sửa harness, k
 | I5 | 100/100 trong cả hai run, 100 5xx, SQL invariant đạt | 0/100, không có 5xx, SQL invariant đạt |
 | I6 đến I13 | không chạy (harness của baseline chỉ chạy I1 đến I5) | 0/100 mỗi race, không có 5xx, SQL invariant đạt |
 
-- **Chạy lại sau khi refactor vòng đời Order (#115, #109).** Cùng thiết lập (100 vòng, 20 client, một
-  sales instance, Grace 1 s, provider latency 1.2 s) trên cùng máy tại `57f548a`, bản đặt tên cho các predicate Hold
-  và Grace của `JdbcOrders` (#113): I1 đến I13 0/100 mỗi race, không có 5xx, SQL invariant đạt, nên mọi
-  khoản thu của provider đều bị void hoặc Order của nó đã Paid; được commit trong `results/2026-12-10-phase2-races-compose/`. Các
-  bản sửa từ code review sau đó viết lại `LAPSED`, đặt tên `STILL_CLAIMED` và thêm kiểm tra khởi động `sales.grace`,
-  nên run được lặp lại tại `319475e`, code cuối cùng: cùng kết quả, trong
-  `results/2026-12-10-phase2-races-compose-final/`. Đó là phép đo cuối cùng. Các số liệu homelab bên dưới
-  có trước lần refactor đó và giữ commit của chúng.
-- **Các quy tắc khác với baseline.** I1 chỉ tính là vi phạm khi một thanh toán và một lần hủy đều thành công,
-  vì thanh toán lặp lại cùng một Order trả về 200 theo thiết kế. I11 được hiểu như đã thống nhất trên #23 (comment ngày
-  2026-11-30): không Order nào trở thành Paid sau khi hủy Event, và không còn Order Pending nào sau một chu kỳ
-  sweeper; các Order đã Paid trước khi hủy vẫn Paid.
-- **I9 tìm ra một bug, đã sửa trong `61eed96`.** Với virtual threads, mọi task `@Scheduled` fixed-delay dùng chung
-  một scheduler thread. Sau khi sales bị kill với 100 thanh toán đang thực hiện, orphan-charge voider void một
-  khoản thu cho mỗi lời gọi provider và chặn sweeper suốt thời gian đó: 39 Order Pending quá Grace của chúng. Voider
-  giờ chạy ở fixed rate trên virtual thread riêng; các lượt chồng lấn void các khoản thu khác nhau, mỗi khoản dưới
-  lease `voiding_until` riêng.
+- **Chạy lại sau khi refactor vòng đời Order (#115, #109).** Kết quả không đổi: I1 đến I13 0/100 mỗi race, không có 5xx,
+  SQL invariant đạt, nên mọi khoản thu của provider đều bị void hoặc Order của nó đã Paid. Thiết lập và máy giữ nguyên.
+  - Run đầu tại `57f548a`, bản đặt tên cho các predicate Hold và Grace của `JdbcOrders` (#113):
+    `results/2026-12-10-phase2-races-compose/`.
+  - Run cuối tại `319475e`, code cuối cùng, sau khi các bản sửa từ code review viết lại `LAPSED`, đặt tên
+    `STILL_CLAIMED` và thêm kiểm tra khởi động `sales.grace`: `results/2026-12-10-phase2-races-compose-final/`.
+  - Các số liệu homelab bên dưới có trước lần refactor đó và giữ commit của chúng.
+- **Các quy tắc khác với baseline.**
+  - I1 chỉ tính là vi phạm khi một thanh toán và một lần hủy đều thành công, vì thanh toán lặp lại cùng một Order trả về
+    200 theo thiết kế.
+  - I11 được hiểu như đã thống nhất trên #23 (comment ngày 2026-11-30): không Order nào trở thành Paid sau khi hủy
+    Event, và không còn Order Pending nào sau một chu kỳ sweeper. Các Order đã Paid trước khi hủy vẫn Paid.
+- **I9 tìm ra một bug, đã sửa trong `61eed96`.** Sau khi sales bị kill với 100 thanh toán đang thực hiện, 39 Order
+  Pending quá Grace của chúng.
+  - Nguyên nhân: với virtual threads, mọi task `@Scheduled` fixed-delay dùng chung một scheduler thread. Orphan-charge
+    voider void một khoản thu cho mỗi lời gọi provider và chặn sweeper suốt thời gian đó.
+  - Bản sửa: voider giờ chạy ở fixed rate trên virtual thread riêng. Các lượt chồng lấn void các khoản thu khác nhau,
+    mỗi khoản dưới lease `voiding_until` riêng.
 - **Giới hạn đã biết.** Hủy một Event không hoàn tiền các Ticket đã bán; việc đó cần một luồng hoàn tiền
   qua provider, nằm ngoài phạm vi phase 2 (#23).
 
