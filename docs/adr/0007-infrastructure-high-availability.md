@@ -85,12 +85,12 @@ kill, at most 1% failed requests when a Kafka node goes, login back within 15 s 
 
 | Fault | Goal | Measured | Note |
 | --- | --- | --- | --- |
-| Kill the PostgreSQL primary | writes back within 30 s; invariants hold; no Paid Order lost | writes back after 38 s; 12 of 12 invariants with 0 violations; 0 Paid Orders lost | Promotion about 21 s, then about 13 s for sales to reconnect (below) |
+| Kill the PostgreSQL primary | writes back within 30 s; invariants hold; no Paid Order lost | writes back after 38 s; 11 of 11 invariants with 0 violations; 0 Paid Orders lost | Promotion about 21 s, then about 13 s for sales to reconnect (below) |
 | Kill a Kafka node (the active KRaft controller) | <= 1% failed | 0 of 1,121 requests failed | recovered 1 s after the kill |
 | Kill the Redis primary | login back within 15 s | Sentinel promoted the replica after 8.9 s; login back after 9 s | the `book` load: 0 of 862 requests failed |
 
 **PostgreSQL primary killed** (`kill-pg-primary-run2`). What held: the invariants after the settle show 0
-violations in all 12 checks, and every Order whose payment k6 saw succeed is Paid in the database (0 lost; 912 Paid
+violations in all 11 checks, and every Order whose payment k6 saw succeed is Paid in the database (0 lost; 912 Paid
 Orders in the Event). The synchronous standby was promoted, so no acknowledged write was lost. Writes came back
 38 s after the kill, against the 30 s goal. The time splits into:
 

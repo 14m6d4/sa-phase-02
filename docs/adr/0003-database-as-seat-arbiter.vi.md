@@ -66,7 +66,7 @@ Các câu lệnh nằm trong
 - Giữa `expires_at` và lúc hết grace, một Order được đọc là Expired mà không cần ghi; trạng thái
   được lưu chỉ thay đổi khi grace đã qua.
 - Các race test I8 đến I13 (deadlock, crash giữa capture và Paid, ranh giới grace, hủy Event,
-  thanh toán song song, sweeper so với thanh toán) bổ sung vào I1 đến I7, được kiểm tra bằng `sql/invariants.sql` cùng "mọi
+  thanh toán song song, sweeper so với thanh toán) bổ sung vào I1 đến I7, được kiểm tra bằng `sql/invariants-v2.sql` cùng "mọi
   khoản thu của provider đều bị void hoặc Order của nó đã Paid".
 
 ## Kết quả

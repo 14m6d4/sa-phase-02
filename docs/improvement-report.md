@@ -34,7 +34,7 @@ its fix and tests.
 | 4. Security | met | S1 to S9 flip to pass (S4 on the lists built) |
 | 5. Fairness | missed | Bots get 19.6% of the Seats against 15%, with one Waiting Room place per client address; 0 Seat Cap overruns |
 | 6. Observability | met, drill not run | Readiness probes, metrics and traces through every service; the 2-minute drill has no result |
-| 7. Testability | met | 268 tests; 97.7% line coverage of the domain packages |
+| 7. Testability | met | 272 tests; 97.7% line coverage of the domain packages (2026-12-10 review) |
 
 Rates are in it/s, iterations per second: one iteration is one pass through a scenario's script. The SLO
 (service-level objective) is set by the step rules of ADR 0005, among them p95 at most 200 ms, at most 1%
@@ -102,7 +102,7 @@ Data: `results/2026-12-01-baseline-hot-sale-run{1,2}`, `results/2026-12-06-phase
 
 | Target | Baseline | Phase 2 | Verdict |
 | --- | --- | --- | --- |
-| 1,000-Seat Map <= 16 KB on the wire | 64,078 B, no compression | 5,204 B gzip | **met** |
+| 1,000-Seat Map <= 16 KB on the wire | 64,078 B, no compression | 5,204 B gzip (`catalogue-replay.sh`; 5,183 B in [`footprint.json`](../results/2026-12-11-phase2-footprint/footprint.json)) | **met** |
 | `304` on revalidation with `If-None-Match` | no ETag | `304`, plus a 1 s gateway micro-cache | **met** |
 | `GET /orders/my`, `GET /tickets/my`: <= 3 SQL statements | 14 statements, 13 touching data (`/tickets/my` fails, 400) ([`footprint.json`](../results/2026-12-11-baseline-footprint/footprint.json)) | 2.0 each, all touching data, on a page of 10 ([`footprint.json`](../results/2026-12-11-phase2-footprint/footprint.json)) | **met** |
 | Seat Map lag from commit p99 <= 1 s | n/a (no read side) | no freshness run | **not measured** |
@@ -134,7 +134,7 @@ sales instances; the goals were set with the overlay.
 
 | Fault | Goal | Measured | Note |
 | --- | --- | --- | --- |
-| Kill the PostgreSQL primary | writes back within 30 s; invariants hold; no Paid Order lost | 38 s; 12 of 12 invariants with 0 violations; 0 Paid Orders lost | Patroni promotion about 21 s (its 20 s `ttl` is the floor), then about 13 s for sales to reconnect |
+| Kill the PostgreSQL primary | writes back within 30 s; invariants hold; no Paid Order lost | 38 s; 11 of 11 invariants with 0 violations; 0 Paid Orders lost | Patroni promotion about 21 s (its 20 s `ttl` is the floor), then about 13 s for sales to reconnect |
 | Kill a Kafka node (the active controller) | <= 1% failed | 0 of 1,121 failed | |
 | Kill the Redis primary | login back within 15 s | Sentinel promoted after 8.9 s, login back after 9 s | `book`: 0 of 862 failed |
 
@@ -178,8 +178,8 @@ Data: `results/2026-12-06-phase2-bots-run{2,3}`, `results/2026-12-11-phase2-bots
 
 | Target | Baseline | Phase 2 | Verdict |
 | --- | --- | --- | --- |
-| A regression test in CI for every testable finding | 15 `@Test` methods, Mockito or a bare `contextLoads` | 268 JUnit tests (193 on Testcontainers, 75 in-process), ArchUnit, race suite, security probes, smoke | **met** except the gaps in the traceability matrix |
-| JaCoCo line coverage >= 80% on the domain layer | no coverage tool | 256 of 262 lines (97.7%): sales 100%, identity 99.0%, catalogue 100%, waiting-room 89.8% | **met** |
+| A regression test in CI for every testable finding | 15 `@Test` methods, Mockito or a bare `contextLoads` | 272 JUnit tests (197 on Testcontainers, 75 in-process), ArchUnit, race suite, security probes, smoke | **met** except the gaps in the traceability matrix |
+| JaCoCo line coverage >= 80% on the domain layer | no coverage tool | 256 of 262 lines (97.7%, measured at the 2026-12-10 review `5c90962`, before PR #124 added Customer list domain types): sales 100%, identity 99.0%, catalogue 100%, waiting-room 89.8% | **met** |
 
 The domain packages are small by design: Seat ownership lives in SQL statements in the adapters (ADR 0001, ADR 0003),
 which the Testcontainers tests and the race suite cover; #10 sets no coverage target for adapters.
@@ -214,7 +214,7 @@ In-process tests grow by only 4 on purpose: the Admission token (+9), Event (+3)
 off Docker, while `Payments` moved onto PostgreSQL (-12 in-process, +10 Docker-backed) because a fake of the Order
 lifecycle adapter had drifted from its SQL (#109). Docker-backed tests grow by 4 although `GatedOrderTest` lost 8
 cases; one of them is a new `RedisLineTest` case for how long an Admission lasts. Both runs were on Windows, where two key-file tests that need POSIX file permissions error; they pass in CI and
-are counted above.
+are counted above. Later PRs added 4 more Docker-backed tests — `CustomerListsTest` (+3, PR #124) and `SalesTopicProvisionerTest` (+1, PR #129) — bringing `main` to 272 tests (197 Docker-backed, 75 in-process).
 
 **Race rerun.** The predicates sit on the measured write path, so `loadtest/races.sh` ran I1 to I13 again on Docker
 Compose at `57f548a`, the commit that lands #113, with the settings of the clean rerun in ADR 0003 (100 rounds,

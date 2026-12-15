@@ -34,7 +34,7 @@ another team, rebuilt as microservices to improve its quality attributes, with b
 - **Data integrity:** races I1 to I13 found 0 violations in 100 of 100 rounds each; phase 1 broke I1 to I5 in every round.
 - **Hot sale:** phase 2 sold all 5,000 Seats (phase 1: about 2,000) with 2.6x the Goodput.
 - **Security:** S1 to S9 all pass; all failed in phase 1.
-- **Testability:** 15 tests became 268, with 97.7% line coverage of the domain.
+- **Testability:** 15 tests became 272, with 97.7% line coverage of the domain.
 - **Below target, with the cause measured:** the stepped Ceilings (fail fast meets the homelab's disk stalls, by
   design: [why](#why-the-ceilings-are-lower)), killing one instance (5.7% failed against 1%) and the bot share
   (19.6% against 15%).
@@ -107,7 +107,7 @@ number below comes from [`docs/improvement-report.md`](docs/improvement-report.m
 | 4. Security | S1 to S9 pass | All fail | All pass (S4 on the lists built) | **met** | RS256 tokens, refresh families, rate limits | [report](docs/improvement-report.md#security-adr-0006) |
 | 5. Fairness | Bots get <= 15% of the Seats | No Waiting Room | 19.6% with one place per client address (82% and 81% without) | **missed** | Each bot client still joins early and buys the full Seat Cap | [report](docs/improvement-report.md#fairness-42-fairness-bot-sharemd) |
 | 6. Observability | Health, metrics, correlation ids; failing tier named in 2 minutes | None (A2) | Readiness probes, Prometheus metrics, traces through every service | **met**; drill **not measured** | The 2-minute drill was not run | [report](docs/improvement-report.md#observability) |
-| 7. Testability | A CI test for every testable finding; >= 80% domain line coverage | 15 tests, no coverage tool | 268 tests; 97.7% (256 of 262 lines) | **met** | Testcontainers, ArchUnit, race suite | [report](docs/improvement-report.md#testability) |
+| 7. Testability | A CI test for every testable finding; >= 80% domain line coverage | 15 tests, no coverage tool | 272 tests; 97.7% (256 of 262 lines, 2026-12-10 review) | **met** | Testcontainers, ArchUnit, race suite | [report](docs/improvement-report.md#testability) |
 
 ### Why the Ceilings are lower
 
@@ -184,7 +184,7 @@ Design decisions:
 | Auth tokens | HS256 with a committed secret; stateless 7-day refresh tokens | RS256 5-minute access tokens checked against a JWKS; refresh families with reuse detection |
 | Rate limiting | None | Login per account and per IP (Redis); register and Waiting Room join per IP (Nginx); paced Admission |
 | Observability | No health endpoint, metrics or correlation ids | Readiness probes, Prometheus metrics, traces from the gateway through every service, a Grafana dashboard |
-| Tests | 15 Mockito or `contextLoads` tests | 268 JUnit tests (193 on Testcontainers) and ArchUnit; security probes and a smoke test in CI; race suite I1 to I13 |
+| Tests | 15 Mockito or `contextLoads` tests | 272 JUnit tests (197 on Testcontainers) and ArchUnit; security probes and a smoke test in CI; race suite I1 to I13 |
 
 ## High availability
 
@@ -233,7 +233,7 @@ Transactional Outbox and Idempotent Consumer.
 | Gateway Routing | Maintainability | One entry point routes each path to its service ([`gateway/nginx.conf`](gateway/nginx.conf)) | [ADR 0002](docs/adr/0002-microservices-split-by-quality-attribute.md) |
 | Gateway Offloading | Performance, security | gzip, 1 s micro-cache, per-IP limits and header clean-up in Nginx | [ADR 0002](docs/adr/0002-microservices-split-by-quality-attribute.md) |
 | Federated Identity | Security | identity issues tokens; `common-security` verifies them against its JWKS | [ADR 0006](docs/adr/0006-identity-and-security.md) |
-| Health Endpoint Monitoring | Availability, observability | `/actuator/health/readiness` in every service; Compose waits on it | #41 |
+| Health Endpoint Monitoring | Availability, observability | `/actuator/health/readiness` in every service; Compose waits on it (`GET /health` for `payment-stub`) | #41 |
 
 ## Order lifecycle
 
@@ -331,8 +331,8 @@ bash gateway/test.sh         # gateway config against stub upstreams
 bash deploy/lint.sh          # repository guardrails
 ```
 
-- 268 JUnit tests: 193 on Testcontainers (PostgreSQL, Redis or Kafka) and 75 in-process, ArchUnit rules included.
-- JaCoCo line coverage of the domain packages: 256 of 262 lines (97.7%).
+- 272 JUnit tests: 197 on Testcontainers (PostgreSQL, Redis or Kafka) and 75 in-process, ArchUnit rules included.
+- JaCoCo line coverage of the domain packages: 256 of 262 lines (97.7%, measured at the 2026-12-10 review).
 - CI also runs the security probes (`deploy/security-tests.sh`) and a smoke test (`deploy/smoke.sh`). The race suite
   I1 to I13 (`loadtest/races.sh`) runs on Docker Compose or the homelab.
 

@@ -85,12 +85,12 @@ tối đa 1% request thất bại khi một Kafka node mất, login trở lại 
 
 | Fault | Mục tiêu | Đo được | Ghi chú |
 | --- | --- | --- | --- |
-| Kill PostgreSQL primary | ghi trở lại trong vòng 30 s; invariant giữ nguyên; không mất Paid Order nào | ghi trở lại sau 38 s; 12 trên 12 invariant với 0 vi phạm; 0 Paid Order bị mất | Promote mất khoảng 21 s, rồi khoảng 13 s để sales kết nối lại (bên dưới) |
+| Kill PostgreSQL primary | ghi trở lại trong vòng 30 s; invariant giữ nguyên; không mất Paid Order nào | ghi trở lại sau 38 s; 11 trên 11 invariant với 0 vi phạm; 0 Paid Order bị mất | Promote mất khoảng 21 s, rồi khoảng 13 s để sales kết nối lại (bên dưới) |
 | Kill một Kafka node (KRaft controller đang active) | <= 1% thất bại | 0 trên 1,121 request thất bại | phục hồi 1 s sau khi kill |
 | Kill Redis primary | login trở lại trong vòng 15 s | Sentinel promote replica sau 8.9 s; login trở lại sau 9 s | tải `book`: 0 trên 862 request thất bại |
 
 **Kill PostgreSQL primary** (`kill-pg-primary-run2`). Những gì giữ vững: các invariant sau khi ổn định cho thấy 0
-vi phạm ở cả 12 kiểm tra, và mọi Order mà k6 thấy thanh toán thành công đều Paid trong database (0 bị mất; 912 Order
+vi phạm ở cả 11 kiểm tra, và mọi Order mà k6 thấy thanh toán thành công đều Paid trong database (0 bị mất; 912 Order
 Paid trong Event). Synchronous standby được promote, nên không thao tác ghi đã được acknowledge nào bị mất. Thao tác ghi trở lại
 38 s sau khi kill, so với mục tiêu 30 s. Thời gian đó chia thành:
 

@@ -35,7 +35,7 @@ kèm số liệu đo trước và sau.
 - **Toàn vẹn dữ liệu:** các race I1 đến I13 có 0 vi phạm trong 100 trên 100 vòng mỗi race; phase 1 vi phạm I1 đến I5 ở mọi vòng.
 - **Hot sale:** phase 2 bán hết 5,000 Seat (phase 1: khoảng 2,000) với Goodput gấp 2.6 lần.
 - **Bảo mật:** S1 đến S9 đều đạt; tất cả đều trượt ở phase 1.
-- **Khả năng kiểm thử:** từ 15 test lên 268 test, với 97.7% line coverage của domain.
+- **Khả năng kiểm thử:** từ 15 test lên 272 test, với 97.7% line coverage của domain.
 - **Dưới mục tiêu, có đo nguyên nhân:** các Ceiling bậc thang (fail fast gặp các lần nghẽn đĩa của homelab, theo thiết
   kế: [lý do](#vì-sao-ceiling-thấp-hơn)), kill một instance (5.7% thất bại so với 1%) và tỉ lệ bot
   (19.6% so với 15%).
@@ -108,7 +108,7 @@ trong `results/`.
 | 4. Bảo mật | S1 đến S9 đạt | Tất cả trượt | Tất cả đạt (S4 trên các danh sách đã xây dựng) | **đạt** | Token RS256, refresh family, rate limit | [báo cáo](docs/improvement-report.vi.md#security-adr-0006) |
 | 5. Công bằng | Bot lấy <= 15% số Seat | Không có Waiting Room | 19.6% với một chỗ cho mỗi địa chỉ client (82% và 81% khi không giới hạn) | **không đạt** | Mỗi client bot vẫn vào sớm và mua đủ Seat Cap | [báo cáo](docs/improvement-report.vi.md#fairness-42-fairness-bot-sharemd) |
 | 6. Khả năng quan sát | Health, metrics, correlation id; chỉ ra tầng bị lỗi trong 2 phút | Không có (A2) | Readiness probe, metrics Prometheus, trace xuyên qua mọi service | **đạt**; diễn tập **chưa đo** | Buổi diễn tập 2 phút chưa được chạy | [báo cáo](docs/improvement-report.vi.md#observability) |
-| 7. Khả năng kiểm thử | Một test CI cho mọi phát hiện kiểm thử được; >= 80% line coverage của domain | 15 test, không có công cụ đo coverage | 268 test; 97.7% (256 trên 262 dòng) | **đạt** | Testcontainers, ArchUnit, bộ race | [báo cáo](docs/improvement-report.vi.md#testability) |
+| 7. Khả năng kiểm thử | Một test CI cho mọi phát hiện kiểm thử được; >= 80% line coverage của domain | 15 test, không có công cụ đo coverage | 272 test; 97.7% (256 trên 262 dòng, đợt review ngày 2026-12-10) | **đạt** | Testcontainers, ArchUnit, bộ race | [báo cáo](docs/improvement-report.vi.md#testability) |
 
 ### Vì sao Ceiling thấp hơn
 
@@ -185,7 +185,7 @@ Các quyết định thiết kế:
 | Token xác thực | HS256 với secret đã commit; refresh token stateless 7 ngày | Access token RS256 5 phút được kiểm tra với JWKS; refresh family có phát hiện dùng lại |
 | Rate limiting | Không có | Đăng nhập theo tài khoản và theo IP (Redis); đăng ký và tham gia Waiting Room theo IP (Nginx); Admission được cấp theo nhịp |
 | Khả năng quan sát | Không có health endpoint, metrics hay correlation id | Readiness probe, metrics Prometheus, trace từ gateway xuyên qua mọi service, một dashboard Grafana |
-| Test | 15 test Mockito hoặc `contextLoads` | 268 test JUnit (193 trên Testcontainers) và ArchUnit; security probe và smoke test trong CI; bộ race I1 đến I13 |
+| Test | 15 test Mockito hoặc `contextLoads` | 272 test JUnit (197 trên Testcontainers) và ArchUnit; security probe và smoke test trong CI; bộ race I1 đến I13 |
 
 ## Tính sẵn sàng cao
 
@@ -234,7 +234,7 @@ Transactional Outbox và Idempotent Consumer.
 | Gateway Routing | Khả năng bảo trì | Một điểm vào duy nhất định tuyến mỗi path tới service của nó ([`gateway/nginx.conf`](gateway/nginx.conf)) | [ADR 0002](docs/adr/0002-microservices-split-by-quality-attribute.vi.md) |
 | Gateway Offloading | Hiệu năng, bảo mật | gzip, micro-cache 1 s, giới hạn theo IP và dọn header trong Nginx | [ADR 0002](docs/adr/0002-microservices-split-by-quality-attribute.vi.md) |
 | Federated Identity | Bảo mật | identity phát hành token; `common-security` xác minh chúng với JWKS của nó | [ADR 0006](docs/adr/0006-identity-and-security.vi.md) |
-| Health Endpoint Monitoring | Tính sẵn sàng, khả năng quan sát | `/actuator/health/readiness` trong mọi service; Compose chờ endpoint này | #41 |
+| Health Endpoint Monitoring | Tính sẵn sàng, khả năng quan sát | `/actuator/health/readiness` trong mọi service; Compose chờ endpoint này (`GET /health` cho `payment-stub`) | #41 |
 
 ## Vòng đời của Order
 
@@ -332,8 +332,8 @@ bash gateway/test.sh         # gateway config against stub upstreams
 bash deploy/lint.sh          # repository guardrails
 ```
 
-- 268 test JUnit: 193 trên Testcontainers (PostgreSQL, Redis hoặc Kafka) và 75 chạy in-process, kể cả các rule ArchUnit.
-- JaCoCo line coverage của các package domain: 256 trên 262 dòng (97.7%).
+- 272 test JUnit: 197 trên Testcontainers (PostgreSQL, Redis hoặc Kafka) và 75 chạy in-process, kể cả các rule ArchUnit.
+- JaCoCo line coverage của các package domain: 256 trên 262 dòng (97.7%, đo tại đợt review ngày 2026-12-10).
 - CI cũng chạy các security probe (`deploy/security-tests.sh`) và một smoke test (`deploy/smoke.sh`). Bộ race
   I1 đến I13 (`loadtest/races.sh`) chạy trên Docker Compose hoặc homelab.
 

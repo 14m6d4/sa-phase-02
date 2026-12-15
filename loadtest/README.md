@@ -334,12 +334,15 @@ it names instead of `docker-compose.yml`.
 creates a fresh Event and puts a book load (`k6/fault.js`, `RATE`/s) on it. After `WARMUP` seconds it
 injects one fault, then keeps the load on for `COOLDOWN` seconds:
 
-| Fault | What happens | Target (#10) |
+| Fault | What happens | Target (#10 / ADR 0007) |
 | --- | --- | --- |
 | `kill-sales` | SIGKILL one of two sales instances, start it again after `FAULT` s | <= 1% failed in the window, p95 under SLO within 10 s of the kill |
 | `pause-postgres` | PostgreSQL hangs for `FAULT` s | failures are 503 within 1 s; recovered within 10 s of its return |
 | `crash-postgres` | PostgreSQL SIGKILLed (`synchronous_commit=on`) and started again | as above, crash recovery included |
 | `pause-redis`, `pause-stub` | Redis / the payment provider hang for `FAULT` s | recovered within 10 s |
+| `kill-pg-primary` *(HA overlay)* | SIGKILL the Patroni primary (`synchronous_commit=on`), start it again once the load ends | writes back within 30 s, invariants hold, 0 Paid Orders lost (ADR 0007) |
+| `kill-kafka-broker` *(HA overlay)* | SIGKILL the active KRaft controller node, start it again after `FAULT` s | <= 1% failed in the window (ADR 0007) |
+| `kill-redis-primary` *(HA overlay)* | SIGKILL the Redis primary, start it again after `FAULT` s; a probe logs in twice a second | login back within 15 s (ADR 0007) |
 
 "Recovered" means three consecutive seconds, each with requests, no failure (no response or 5xx) and
 p95 under 200 ms. Once the Orders of the fault window are past their 1-minute Hold and the grace

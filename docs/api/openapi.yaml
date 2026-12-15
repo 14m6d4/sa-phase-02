@@ -4,7 +4,7 @@ info:
   version: 2.0.0
   description: |
     The public API through the gateway. It keeps the paths and payloads of the phase 1 baseline
-    (docs/archive/phase-1/openapi.yaml at tag phase-01-baseline) so one k6 harness measures both,
+    (docs/openapi.yaml at tag phase-01-baseline) so one k6 harness measures both,
     with two changes:
 
     - An Order claims all its Seats in one request: POST /api/v1/orders {eventId, seatIds}. The

@@ -66,7 +66,7 @@ The statements live in
 - Between `expires_at` and the end of grace an Order reads as Expired without a write; the
   stored status changes only once grace has passed.
 - Race tests I8 to I13 (deadlock, crash between capture and Paid, grace boundary, Event cancel,
-  parallel pays, sweeper vs pay) join I1 to I7, checked by `sql/invariants.sql` plus "every
+  parallel pays, sweeper vs pay) join I1 to I7, checked by `sql/invariants-v2.sql` plus "every
   provider charge is voided or its Order is Paid".
 
 ## Results

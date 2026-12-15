@@ -29,12 +29,12 @@ bản sửa và các test của nó.
 | Thuộc tính chất lượng | Kết luận | Tóm gọn một dòng |
 | --- | --- | --- |
 | 1. Data integrity | đạt | Các race I1 đến I13: 0 vi phạm trong 100 trên 100 vòng mỗi loại; baseline vi phạm I1 đến I5 ở mọi vòng |
-| 2. Performance | lẫn lộn | Hot sale: Goodput gấp 2.6x baseline và cả 5,000 Seat được thanh toán ở run 3; Seat Map từ 64,078 B xuống 5,204 B; mọi Ceiling theo bậc đều dưới mục tiêu |
+| 2. Performance | đạt một phần | Hot sale: Goodput gấp 2.6x baseline và cả 5,000 Seat được thanh toán ở run 3; Seat Map từ 64,078 B xuống 5,204 B; mọi Ceiling theo bậc đều dưới mục tiêu |
 | 3. Availability | phần lớn đạt | Database, Redis hoặc payment stub bị tạm dừng: fail fast, rồi phục hồi; kill một instance sales làm 5.7% thất bại so với mức 1%, và sự cố crash PostgreSQL không đạt quy tắc phục hồi |
 | 4. Security | đạt | S1 đến S9 chuyển sang pass (S4 trên các danh sách đã xây dựng) |
 | 5. Fairness | không đạt | Bot nhận 19.6% số Seat so với mức 15%, với một chỗ trong Waiting Room cho mỗi địa chỉ client; 0 lần vượt Seat Cap |
 | 6. Observability | đạt, drill chưa chạy | Readiness probe, metric và trace xuyên qua mọi service; drill 2 phút chưa có kết quả |
-| 7. Testability | đạt | 268 test; 97.7% line coverage của các package domain |
+| 7. Testability | đạt | 272 test; 97.7% line coverage của các package domain (đợt review ngày 2026-12-10) |
 
 Tốc độ tính bằng it/s, iteration mỗi giây: một iteration là một lượt chạy qua script của một scenario. SLO
 (service-level objective) được đặt bởi các quy tắc bậc của ADR 0005, trong đó có p95 tối đa 200 ms, tối đa 1%
@@ -102,7 +102,7 @@ Dữ liệu: `results/2026-12-01-baseline-hot-sale-run{1,2}`, `results/2026-12-0
 
 | Mục tiêu | Baseline | Phase 2 | Kết luận |
 | --- | --- | --- | --- |
-| Seat Map 1,000 Seat <= 16 KB trên đường truyền | 64,078 B, không nén | 5,204 B gzip | **đạt** |
+| Seat Map 1,000 Seat <= 16 KB trên đường truyền | 64,078 B, không nén | 5,204 B gzip (`catalogue-replay.sh`; 5,183 B trong [`footprint.json`](../results/2026-12-11-phase2-footprint/footprint.json)) | **đạt** |
 | `304` khi revalidate với `If-None-Match` | không có ETag | `304`, cộng một micro-cache 1 s ở gateway | **đạt** |
 | `GET /orders/my`, `GET /tickets/my`: <= 3 câu lệnh SQL | 14 câu lệnh, 13 câu chạm dữ liệu (`/tickets/my` lỗi, 400) ([`footprint.json`](../results/2026-12-11-baseline-footprint/footprint.json)) | 2.0 mỗi endpoint, tất cả đều chạm dữ liệu, trên một trang 10 phần tử ([`footprint.json`](../results/2026-12-11-phase2-footprint/footprint.json)) | **đạt** |
 | Độ trễ Seat Map so với commit p99 <= 1 s | n/a (không có read side) | không có lần chạy đo độ tươi | **chưa đo** |
@@ -134,7 +134,7 @@ instance sales; các mục tiêu được đặt cùng với overlay.
 
 | Fault | Mục tiêu | Đo được | Ghi chú |
 | --- | --- | --- | --- |
-| Kill PostgreSQL primary | ghi trở lại trong vòng 30 s; invariant giữ vững; không mất Paid Order nào | 38 s; 12 trên 12 invariant với 0 vi phạm; 0 Paid Order bị mất | Patroni promote mất khoảng 21 s (`ttl` 20 s của nó là mức sàn), rồi khoảng 13 s để sales kết nối lại |
+| Kill PostgreSQL primary | ghi trở lại trong vòng 30 s; invariant giữ vững; không mất Paid Order nào | 38 s; 11 trên 11 invariant với 0 vi phạm; 0 Paid Order bị mất | Patroni promote mất khoảng 21 s (`ttl` 20 s của nó là mức sàn), rồi khoảng 13 s để sales kết nối lại |
 | Kill một node Kafka (active controller) | <= 1% thất bại | 0 trên 1,121 thất bại | |
 | Kill Redis primary | login trở lại trong vòng 15 s | Sentinel promote sau 8.9 s, login trở lại sau 9 s | `book`: 0 trên 862 thất bại |
 
@@ -178,8 +178,8 @@ Dữ liệu: `results/2026-12-06-phase2-bots-run{2,3}`, `results/2026-12-11-phas
 
 | Mục tiêu | Baseline | Phase 2 | Kết luận |
 | --- | --- | --- | --- |
-| Một regression test trong CI cho mọi finding có thể test được | 15 method `@Test`, Mockito hoặc một `contextLoads` trơn | 268 JUnit test (193 trên Testcontainers, 75 in-process), ArchUnit, race suite, security probe, smoke | **đạt** trừ các khoảng trống trong traceability matrix |
-| JaCoCo line coverage >= 80% trên domain layer | không có công cụ coverage | 256 trên 262 dòng (97.7%): sales 100%, identity 99.0%, catalogue 100%, waiting-room 89.8% | **đạt** |
+| Một regression test trong CI cho mọi finding có thể test được | 15 method `@Test`, Mockito hoặc một `contextLoads` trơn | 272 JUnit test (197 trên Testcontainers, 75 in-process), ArchUnit, race suite, security probe, smoke | **đạt** trừ các khoảng trống trong traceability matrix |
+| JaCoCo line coverage >= 80% trên domain layer | không có công cụ coverage | 256 trên 262 dòng (97.7%, đo tại đợt review ngày 2026-12-10 `5c90962`, trước khi PR #124 thêm các kiểu domain cho danh sách Customer): sales 100%, identity 99.0%, catalogue 100%, waiting-room 89.8% | **đạt** |
 
 Các package domain nhỏ là do thiết kế: quyền sở hữu Seat nằm trong các câu lệnh SQL ở adapter (ADR 0001, ADR 0003),
 được bao phủ bởi các test Testcontainers và race suite; #10 không đặt mục tiêu coverage cho adapter.
@@ -214,7 +214,7 @@ Test in-process chỉ tăng 4 là có chủ đích: các quy tắc của Admissi
 ra khỏi Docker, trong khi `Payments` được chuyển sang PostgreSQL (-12 in-process, +10 chạy trên Docker) vì một bản fake của adapter vòng đời
 Order đã lệch khỏi SQL của nó (#109). Test chạy trên Docker tăng 4 mặc dù `GatedOrderTest` mất 8
 case; một trong số đó là case `RedisLineTest` mới cho thời gian một Admission tồn tại. Cả hai lần chạy đều trên Windows, nơi hai test về key file cần quyền file POSIX bị lỗi; chúng pass trong CI và
-được tính ở trên.
+được tính ở trên. Các PR sau đó bổ sung thêm 4 test chạy trên Docker — `CustomerListsTest` (+3, PR #124) và `SalesTopicProvisionerTest` (+1, PR #129) — đưa tổng trên `main` lên 272 test (197 chạy trên Docker, 75 in-process).
 
 **Chạy lại race.** Các predicate nằm trên đường ghi đã được đo, nên `loadtest/races.sh` chạy lại I1 đến I13 trên Docker
 Compose tại `57f548a`, commit đưa #113 vào, với các thiết lập của lần chạy lại sạch trong ADR 0003 (100 vòng,
