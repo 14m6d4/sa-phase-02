@@ -91,11 +91,12 @@ stale, but the database always decides who owns a Seat.
 
 ## Results
 
-Measured on the same homelab with the same harness for both versions ([How it was measured](#how-it-was-measured)).
-A [Ceiling](GLOSSARY.md#measurement) is the highest stepped load rate, in it/s (iterations per second), at which
-every step rule still holds; [Goodput](GLOSSARY.md#measurement) is paid Orders per second of a hot sale. Every
-number below comes from [`docs/improvement-report.md`](docs/improvement-report.md), which links its run in
-`results/`.
+Both versions were measured on the same homelab with the same harness ([How it was measured](#how-it-was-measured)). Every number
+below comes from [`docs/improvement-report.md`](docs/improvement-report.md), which links its run in `results/`.
+
+- **[Ceiling](GLOSSARY.md#measurement):** the highest stepped load rate, in it/s (iterations per second), at which every step rule
+  still holds.
+- **[Goodput](GLOSSARY.md#measurement):** paid Orders per second of a hot sale.
 
 | Quality attribute | Target | Phase 1 | Phase 2 | Verdict | Why | Details |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -103,21 +104,27 @@ number below comes from [`docs/improvement-report.md`](docs/improvement-report.m
 | 2a. Performance: stepped Ceilings | `browse` 5x, `book` and `contention` 2x, `login` 1x | 400, 300, 1,600, 60 it/s | 800 (one of four runs), 150, 1,200, none | **missed** | `book`: sales refuses early instead of queuing; `login`: identity has one CPU (all four below) | [stepped](docs/improvement-report.md#performance-stepped-ceilings-adr-0002-adr-0005) |
 | 2b. Performance: hot sale | All 5,000 Seats sold | 1,966 and 2,039 Seats; Goodput 3.0 and 3.1 | 5,000 and 4,999 Seats; Goodput 7.9 and 7.8 (2.6x) | **met** in run 3, one Seat short in run 4 | The Waiting Room paces buyers, and a Seat claim never waits on a lock | [hot sale](docs/improvement-report.md#performance-hot-sale-at-300-arrivalss-adr-0003-adr-0005) |
 | 3. Availability | Kill one instance: <= 1% failed; database down: 503 within 1 s, recovery within 10 s | One instance, no fault runs | Kill: 5.7% failed, back in 6 s; database paused: 92% failed fast (p95 11 ms), recovered at once | **missed** | The surviving instance's database breaker opened for about 3 s | [report](docs/improvement-report.md#availability-41-adr-0005) |
-| 3a. Infrastructure HA (opt-in, [ADR 0007](docs/adr/0007-infrastructure-high-availability.md)) | Not in #10; measured on a developer machine, not the homelab; goals: writes back within 30 s of a PostgreSQL primary kill, <= 1% failed when a Kafka node goes, login back within 15 s of a Redis primary kill | One PostgreSQL, no replica | PostgreSQL: writes back in 38 s, 0 Paid Orders lost, 0 violations; Kafka: 0 of 1,121 failed; Redis: login back in 9 s | Kafka and Redis within goal; PostgreSQL 38 s against 30 s | Patroni's 20 s `ttl` sets a 21 s promotion floor; sales then needs about 13 s to reconnect | [report](docs/improvement-report.md#infrastructure-high-availability-adr-0007) |
+| 3a. Infrastructure HA (opt-in, [ADR 0007](docs/adr/0007-infrastructure-high-availability.md)) | After killing one node: PostgreSQL writes back within 30 s; Kafka <= 1% failed; Redis login back within 15 s | One PostgreSQL, no replica | PostgreSQL: writes back in 38 s, 0 Paid Orders lost, 0 violations; Kafka: 0 of 1,121 failed; Redis: login back in 9 s | Kafka and Redis within goal; PostgreSQL 38 s against 30 s | Patroni's 20 s `ttl` sets a 21 s promotion floor; sales then needs about 13 s to reconnect | [report](docs/improvement-report.md#infrastructure-high-availability-adr-0007) |
 | 4. Security | S1 to S9 pass | All fail | All pass | **met** | RS256 tokens, refresh families, rate limits | [report](docs/improvement-report.md#security-adr-0006) |
 | 5. Fairness | Bots get <= 15% of the Seats | No Waiting Room | 19.6% with one place per client address (82% and 81% without) | **missed** | Each bot client still joins early and buys the full Seat Cap | [report](docs/improvement-report.md#fairness-42-fairness-bot-sharemd) |
 | 6. Observability | Health, metrics, correlation ids | None (A2) | Readiness probes, Prometheus metrics, traces through every service | **met** | Every service exports Prometheus metrics; one Grafana dashboard shows them | [report](docs/improvement-report.md#observability) |
 | 7. Testability | A CI test for every testable finding; >= 80% domain line coverage | 15 tests, no coverage tool | 272 tests; 97.7% (256 of 262 lines, 2026-12-10 review) | **met** | Testcontainers, ArchUnit, race suite | [report](docs/improvement-report.md#testability) |
 
+Row 3a is not in #10, and it was measured on a developer machine, not the homelab.
+
 ### How to read the Ceilings
 
 A Ceiling says where the step rules first break, not how fast a request is. At 400 it/s, `browse` answers in 0.74 ms at
-the median (run 1, the only one to reach that rate), against 11 ms in phase 1, and in the hot sale phase 2 sells all 5,000 Seats with 2.6x the Goodput.
+the median (run 1, the only one to reach that rate), against 11 ms in phase 1. In the hot sale phase 2 sells all 5,000
+Seats with 2.6x the Goodput.
 
-The stepped Ceilings still miss their targets. In `book`, sales refuses early instead of queuing (ADR 0001, ADR 0003),
-so a disk stall shows up as 503s, and more than 1% failures breaks a step. BCrypt runs on identity's own CPU, which caps `login`
-but keeps it from slowing a sale. The report has
-[each target missed, and why](docs/improvement-report.md#targets-missed-and-why), and
+The stepped Ceilings still miss their targets:
+
+- **`book`:** sales refuses early instead of queuing (ADR 0001, ADR 0003), so a disk stall shows up as 503s, and more than
+  1% failures breaks a step.
+- **`login`:** BCrypt runs on identity's own CPU, which caps `login` but keeps it from slowing a sale.
+
+The report has [each target missed, and why](docs/improvement-report.md#targets-missed-and-why), and
 [the cost of the split](docs/improvement-report.md#cost-of-the-split-adr-0002) at equal load.
 
 ## Architecture
@@ -135,7 +142,16 @@ Services are split by the quality attribute that drives each one ([ADR 0002](doc
 | `waiting-room` | Fairness, performance | The line of each Gated Event in Redis, and Admission tokens that sales checks; paces buyers into sales |
 | `payment-stub` | Testability | Stand-in payment provider with set latency and failure rate, for fault and load runs |
 
-[`docs/architecture.md`](docs/architecture.md) contains the full diagram suite (source `.drawio` + `.svg` in [`docs/diagrams/`](docs/diagrams/)): [component & deployment view](docs/architecture.md#1-component-and-deployment-view), [hot-sale sequence](docs/architecture.md#2-hot-sale-sequence-flow-waiting-room-to-sales-seat-arbiter-and-payment-compensation), [CQRS & outbox data flow](docs/architecture.md#3-cqrs-data-flow-sales-transactional-outbox-to-kafka-catalogue-projection-and-nginx-micro-cache), [security & trust boundaries](docs/architecture.md#4-security-and-trust-boundaries), [hexagonal & module structure](docs/architecture.md#5-hexagonal-and-module-structure), [Compose HA overlay](docs/architecture.md#6-high-availability-overlay-docker-composehayml), and [homelab K3s & GitOps deployment](docs/architecture.md#7-homelab-k3s-and-gitops-deployment).
+[`docs/architecture.md`](docs/architecture.md) has the full diagram suite (source `.drawio` + `.svg` in
+[`docs/diagrams/`](docs/diagrams/)):
+
+- [Component & deployment view](docs/architecture.md#1-component-and-deployment-view)
+- [Hot-sale sequence](docs/architecture.md#2-hot-sale-sequence-flow-waiting-room-to-sales-seat-arbiter-and-payment-compensation)
+- [CQRS & outbox data flow](docs/architecture.md#3-cqrs-data-flow-sales-transactional-outbox-to-kafka-catalogue-projection-and-nginx-micro-cache)
+- [Security & trust boundaries](docs/architecture.md#4-security-and-trust-boundaries)
+- [Hexagonal & module structure](docs/architecture.md#5-hexagonal-and-module-structure)
+- [Compose HA overlay](docs/architecture.md#6-high-availability-overlay-docker-composehayml)
+- [Homelab K3s & GitOps deployment](docs/architecture.md#7-homelab-k3s-and-gitops-deployment)
 
 Design decisions:
 
@@ -190,18 +206,22 @@ bash deploy/smoke.sh
 bash loadtest/faults.sh kill-pg-primary   # also kill-kafka-broker, kill-redis-primary
 ```
 
-A killed PostgreSQL primary lost no acknowledged write (0 Paid Orders lost, 0 invariant violations) and writes came
-back after 38 s: about 21 s for Patroni's promotion, then about 13 s for sales to reconnect. A killed Kafka node
-failed no request; a killed Redis primary was replaced by Sentinel in 8.9 s. Details in the
-[report](docs/improvement-report.md#infrastructure-high-availability-adr-0007).
+What happened when one node was killed ([report](docs/improvement-report.md#infrastructure-high-availability-adr-0007)):
 
-**Kubernetes / GitOps live demo:** A companion repository,
-[`strycks/sa-phase-02-deploy`](https://github.com/strycks/sa-phase-02-deploy/tree/feat/k3s-gitops), deploys the same
-GHCR service images on a 3-node K3s homelab cluster managed by Argo CD (`root` + 10 child Applications, CloudNativePG
-with `ANY 1` synchronous standby, Strimzi Kafka, Redis Sentinel, Nginx `DaemonSet` behind a `kube-vip` virtual IP,
-Sealed Secrets, Argo CD Image Updater, and Prometheus/Grafana/Jaeger) for live node-kill failover demos (diagram in
-[`docs/architecture.md`](docs/architecture.md#7-homelab-k3s-and-gitops-deployment)). Every measured Phase 2 number
-in this repository still comes from Docker Compose.
+- **PostgreSQL primary:** no acknowledged write was lost (0 Paid Orders lost, 0 invariant violations). Writes came back after
+  38 s: about 21 s for Patroni's promotion, then about 13 s for sales to reconnect.
+- **Kafka node:** no request failed.
+- **Redis primary:** Sentinel replaced it in 8.9 s.
+
+**Kubernetes / GitOps live demo.** A companion repository,
+[`strycks/sa-phase-02-deploy`](https://github.com/strycks/sa-phase-02-deploy/tree/feat/k3s-gitops), deploys the same GHCR service images on a 3-node K3s homelab cluster, for live node-kill
+failover demos. Every measured Phase 2 number in this repository still comes from Docker Compose.
+
+- **Deployment:** Argo CD manages the cluster (`root` + 10 child Applications), with Sealed Secrets and Argo CD Image Updater.
+- **Stateful tiers:** CloudNativePG with `ANY 1` synchronous standby, Strimzi Kafka, Redis Sentinel.
+- **Entry point:** an Nginx `DaemonSet` behind a `kube-vip` virtual IP.
+- **Monitoring:** Prometheus, Grafana and Jaeger.
+- **Diagram:** [`docs/architecture.md`](docs/architecture.md#7-homelab-k3s-and-gitops-deployment).
 
 ## Patterns applied
 
@@ -358,10 +378,14 @@ Limits of the design:
 
 | Limitation | Impact |
 | --- | --- |
-| Single physical host | Every node of the HA overlay runs on one Docker host and disk: it covers the loss of a container, not of the machine (the companion [K3s/GitOps demo](https://github.com/strycks/sa-phase-02-deploy/tree/feat/k3s-gitops) spreads the same tiers across 3 VMs, still on one physical homelab host and RAID1 array) |
-| One gateway | One Nginx in both Compose topologies; it is a single point of failure (the companion [K3s/GitOps demo](https://github.com/strycks/sa-phase-02-deploy/tree/feat/k3s-gitops) runs an Nginx `DaemonSet` behind a `kube-vip` virtual IP) |
+| Single physical host | Every node of the HA overlay runs on one Docker host and disk: it covers the loss of a container, not of the machine |
+| One gateway | One Nginx in both Compose topologies; it is a single point of failure |
 | Admission token clock skew | A token is accepted up to 60 s past expiry, so a 2-minute Admission lasts up to 3 minutes |
 | No refunds | Tickets of a cancelled Event stay valid (#23) |
+
+The companion [K3s/GitOps demo](https://github.com/strycks/sa-phase-02-deploy/tree/feat/k3s-gitops) eases the first two: it spreads the same tiers
+across 3 VMs, still on one physical homelab host and RAID1 array, and runs an Nginx `DaemonSet` behind a `kube-vip`
+virtual IP.
 
 ## Documentation
 

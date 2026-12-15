@@ -92,11 +92,12 @@ thể cũ, nhưng cơ sở dữ liệu luôn quyết định ai sở hữu một
 
 ## Kết quả
 
-Đo trên cùng homelab, với cùng bộ công cụ cho cả hai phiên bản ([Cách đo](#cách-đo)).
-[Ceiling](GLOSSARY.vi.md#đo-lường) là mức tải bậc thang cao nhất, tính bằng it/s (iteration mỗi giây), mà tại đó mọi
-quy tắc của một bậc vẫn được thỏa mãn; [Goodput](GLOSSARY.vi.md#đo-lường) là số Order đã thanh toán mỗi giây của một
-đợt hot sale. Mọi con số dưới đây lấy từ [`docs/improvement-report.md`](docs/improvement-report.vi.md), tài liệu này dẫn tới lần chạy tương ứng
-trong `results/`.
+Cả hai phiên bản được đo trên cùng homelab, với cùng bộ công cụ ([Cách đo](#cách-đo)). Mọi con số dưới đây lấy từ
+[`docs/improvement-report.md`](docs/improvement-report.vi.md), tài liệu này dẫn tới lần chạy tương ứng trong `results/`.
+
+- **[Ceiling](GLOSSARY.vi.md#đo-lường):** mức tải bậc thang cao nhất, tính bằng it/s (iteration mỗi giây), mà tại đó mọi quy tắc
+  của một bậc vẫn được thỏa mãn.
+- **[Goodput](GLOSSARY.vi.md#đo-lường):** số Order đã thanh toán mỗi giây của một đợt hot sale.
 
 | Thuộc tính chất lượng | Mục tiêu | Phase 1 | Phase 2 | Kết luận | Lý do | Chi tiết |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -104,22 +105,27 @@ trong `results/`.
 | 2a. Hiệu năng: Ceiling bậc thang | `browse` 5x, `book` và `contention` 2x, `login` 1x | 400, 300, 1,600, 60 it/s | 800 (một trong bốn lần chạy), 150, 1,200, không có | **không đạt** | `book`: sales từ chối sớm thay vì xếp hàng chờ; `login`: identity có một CPU (cả bốn: xem bên dưới) | [bậc thang](docs/improvement-report.vi.md#performance-ceiling-theo-bậc-adr-0002-adr-0005) |
 | 2b. Hiệu năng: hot sale | Bán hết 5,000 Seat | 1,966 và 2,039 Seat; Goodput 3.0 và 3.1 | 5,000 và 4,999 Seat; Goodput 7.9 và 7.8 (2.6x) | **đạt** ở lần chạy 3, thiếu một Seat ở lần chạy 4 | Waiting Room điều tốc người mua, và một claim Seat không bao giờ phải chờ lock | [hot sale](docs/improvement-report.vi.md#performance-hot-sale-ở-300-arrivalss-adr-0003-adr-0005) |
 | 3. Tính sẵn sàng | Kill một instance: <= 1% thất bại; cơ sở dữ liệu ngừng: 503 trong 1 s, phục hồi trong 10 s | Một instance, không chạy kịch bản lỗi | Kill: 5.7% thất bại, phục hồi sau 6 s; cơ sở dữ liệu bị pause: 92% thất bại nhanh (p95 11 ms), phục hồi ngay | **không đạt** | Breaker cơ sở dữ liệu của instance còn sống mở khoảng 3 s | [báo cáo](docs/improvement-report.vi.md#availability-41-adr-0005) |
-| 3a. HA hạ tầng (tùy chọn bật, [ADR 0007](docs/adr/0007-infrastructure-high-availability.vi.md)) | Không có trong #10; đo trên máy của developer, không phải homelab; mục tiêu: ghi được trở lại trong 30 s sau khi kill primary PostgreSQL, <= 1% thất bại khi mất một node Kafka, đăng nhập được trở lại trong 15 s sau khi kill primary Redis | Một PostgreSQL, không có replica | PostgreSQL: ghi được trở lại sau 38 s, mất 0 Paid Order, 0 vi phạm; Kafka: 0 trên 1,121 thất bại; Redis: đăng nhập được trở lại sau 9 s | Kafka và Redis trong mục tiêu; PostgreSQL 38 s so với 30 s | `ttl` 20 s của Patroni đặt mức sàn 21 s cho việc promote; sau đó sales cần khoảng 13 s để kết nối lại | [báo cáo](docs/improvement-report.vi.md#high-availability-của-hạ-tầng-adr-0007) |
+| 3a. HA hạ tầng (tùy chọn bật, [ADR 0007](docs/adr/0007-infrastructure-high-availability.vi.md)) | Sau khi kill một node: PostgreSQL ghi lại được trong 30 s; Kafka <= 1% thất bại; Redis đăng nhập lại được trong 15 s | Một PostgreSQL, không có replica | PostgreSQL: ghi được trở lại sau 38 s, mất 0 Paid Order, 0 vi phạm; Kafka: 0 trên 1,121 thất bại; Redis: đăng nhập được trở lại sau 9 s | Kafka và Redis trong mục tiêu; PostgreSQL 38 s so với 30 s | `ttl` 20 s của Patroni đặt mức sàn 21 s cho việc promote; sau đó sales cần khoảng 13 s để kết nối lại | [báo cáo](docs/improvement-report.vi.md#high-availability-của-hạ-tầng-adr-0007) |
 | 4. Bảo mật | S1 đến S9 đạt | Tất cả trượt | Tất cả đạt | **đạt** | Token RS256, refresh family, rate limit | [báo cáo](docs/improvement-report.vi.md#security-adr-0006) |
 | 5. Công bằng | Bot lấy <= 15% số Seat | Không có Waiting Room | 19.6% với một chỗ cho mỗi địa chỉ client (82% và 81% khi không giới hạn) | **không đạt** | Mỗi client bot vẫn vào sớm và mua đủ Seat Cap | [báo cáo](docs/improvement-report.vi.md#fairness-42-fairness-bot-sharemd) |
 | 6. Khả năng quan sát | Health, metrics, correlation id | Không có (A2) | Readiness probe, metrics Prometheus, trace xuyên qua mọi service | **đạt** | Mọi service xuất metrics Prometheus; một dashboard Grafana hiển thị chúng | [báo cáo](docs/improvement-report.vi.md#observability) |
 | 7. Khả năng kiểm thử | Một test CI cho mọi phát hiện kiểm thử được; >= 80% line coverage của domain | 15 test, không có công cụ đo coverage | 272 test; 97.7% (256 trên 262 dòng, đợt review ngày 2026-12-10) | **đạt** | Testcontainers, ArchUnit, bộ race | [báo cáo](docs/improvement-report.vi.md#testability) |
 
+Dòng 3a không có trong #10, và được đo trên máy của developer, không phải homelab.
+
 ### Cách đọc các Ceiling
 
 Ceiling cho biết các quy tắc của bậc bị vi phạm lần đầu ở đâu, không phải một request nhanh đến mức nào. Ở 400 it/s, `browse`
-trả lời với trung vị 0.74 ms (run 1, lần duy nhất đạt tới mức tải đó), so với 11 ms ở phase 1, và trong hot sale phase 2 bán hết 5,000 Seat với Goodput gấp
-2.6 lần.
+trả lời với trung vị 0.74 ms (run 1, lần duy nhất đạt tới mức tải đó), so với 11 ms ở phase 1. Trong hot sale, phase 2 bán hết
+5,000 Seat với Goodput gấp 2.6 lần.
 
-Các Ceiling bậc thang vẫn chưa đạt mục tiêu. Ở `book`, sales từ chối sớm thay vì xếp hàng chờ (ADR 0001, ADR 0003), nên một lần
-nghẽn đĩa hiện ra thành các lỗi 503, và quá 1% lỗi là vỡ bậc. BCrypt chạy trên CPU riêng của identity: `login` bị giới
-hạn, nhưng không thể làm chậm đợt bán vé. Báo cáo có
-[từng mục tiêu chưa đạt, và lý do](docs/improvement-report.vi.md#những-mục-tiêu-chưa-đạt-và-lý-do), cùng
+Các Ceiling bậc thang vẫn chưa đạt mục tiêu:
+
+- **`book`:** sales từ chối sớm thay vì xếp hàng chờ (ADR 0001, ADR 0003), nên một lần nghẽn đĩa hiện ra thành các lỗi 503, và
+  quá 1% lỗi là vỡ bậc.
+- **`login`:** BCrypt chạy trên CPU riêng của identity: `login` bị giới hạn, nhưng không thể làm chậm đợt bán vé.
+
+Báo cáo có [từng mục tiêu chưa đạt, và lý do](docs/improvement-report.vi.md#những-mục-tiêu-chưa-đạt-và-lý-do), cùng
 [chi phí của việc tách service](docs/improvement-report.vi.md#chi-phí-của-việc-tách-service-adr-0002) ở cùng mức tải.
 
 ## Kiến trúc
@@ -137,7 +143,16 @@ Các service được tách theo thuộc tính chất lượng chi phối từng
 | `waiting-room` | Công bằng, hiệu năng | Hàng chờ của mỗi Gated Event trong Redis, và các Admission token mà sales kiểm tra; điều tốc người mua vào sales |
 | `payment-stub` | Khả năng kiểm thử | Nhà cung cấp thanh toán giả lập với độ trễ và tỉ lệ lỗi cố định, cho các lần chạy lỗi và load test |
 
-[`docs/architecture.vi.md`](docs/architecture.vi.md) chứa trọn bộ sơ đồ kiến trúc (file nguồn `.drawio` + `.svg` tại [`docs/diagrams/`](docs/diagrams/)): [góc nhìn component & triển khai](docs/architecture.vi.md#1-góc-nhìn-component-và-triển-khai), [luồng tuần tự hot sale](docs/architecture.vi.md#2-luồng-tuần-tự-của-hot-sale-từ-waiting-room-tới-seat-arbiter-sales-và-payment-compensation), [luồng dữ liệu CQRS & outbox](docs/architecture.vi.md#3-luồng-dữ-liệu-cqrs-transactional-outbox-của-sales-tới-kafka-projection-của-catalogue-và-micro-cache-của-nginx), [bảo mật & ranh giới tin cậy](docs/architecture.vi.md#4-bảo-mật-và-ranh-giới-tin-cậy), [cấu trúc hexagonal & module](docs/architecture.vi.md#5-cấu-trúc-hexagonal-và-module), [overlay HA trên Compose](docs/architecture.vi.md#6-overlay-high-availability-docker-composehayml), và [triển khai homelab K3s & GitOps](docs/architecture.vi.md#7-triển-khai-homelab-k3s-và-gitops).
+[`docs/architecture.vi.md`](docs/architecture.vi.md) chứa trọn bộ sơ đồ kiến trúc (file nguồn `.drawio` + `.svg` tại
+[`docs/diagrams/`](docs/diagrams/)):
+
+- [Góc nhìn component & triển khai](docs/architecture.vi.md#1-góc-nhìn-component-và-triển-khai)
+- [Luồng tuần tự hot sale](docs/architecture.vi.md#2-luồng-tuần-tự-của-hot-sale-từ-waiting-room-tới-seat-arbiter-sales-và-payment-compensation)
+- [Luồng dữ liệu CQRS & outbox](docs/architecture.vi.md#3-luồng-dữ-liệu-cqrs-transactional-outbox-của-sales-tới-kafka-projection-của-catalogue-và-micro-cache-của-nginx)
+- [Bảo mật & ranh giới tin cậy](docs/architecture.vi.md#4-bảo-mật-và-ranh-giới-tin-cậy)
+- [Cấu trúc hexagonal & module](docs/architecture.vi.md#5-cấu-trúc-hexagonal-và-module)
+- [Overlay HA trên Compose](docs/architecture.vi.md#6-overlay-high-availability-docker-composehayml)
+- [Triển khai homelab K3s & GitOps](docs/architecture.vi.md#7-triển-khai-homelab-k3s-và-gitops)
 
 Các quyết định thiết kế:
 
@@ -192,18 +207,22 @@ bash deploy/smoke.sh
 bash loadtest/faults.sh kill-pg-primary   # also kill-kafka-broker, kill-redis-primary
 ```
 
-Khi primary PostgreSQL bị kill, không có thao tác ghi đã xác nhận nào bị mất (mất 0 Paid Order, 0 vi phạm invariant) và
-việc ghi hoạt động trở lại sau 38 s: khoảng 21 s cho việc promote của Patroni, rồi khoảng 13 s để sales kết nối lại. Khi
-một node Kafka bị kill, không request nào thất bại; primary Redis bị kill được Sentinel thay thế sau 8.9 s. Chi tiết trong
-[báo cáo](docs/improvement-report.vi.md#high-availability-của-hạ-tầng-adr-0007).
+Kết quả khi một node bị kill ([báo cáo](docs/improvement-report.vi.md#high-availability-của-hạ-tầng-adr-0007)):
 
-**Demo trực tiếp trên Kubernetes / GitOps:** Một repository đi kèm,
-[`strycks/sa-phase-02-deploy`](https://github.com/strycks/sa-phase-02-deploy/tree/feat/k3s-gitops), triển khai chính
-các image GHCR này lên cụm K3s 3 node trên homelab do Argo CD quản lý (`root` + 10 child Application, CloudNativePG với
-synchronous standby `ANY 1`, Strimzi Kafka, Redis Sentinel, Nginx `DaemonSet` sau địa chỉ IP ảo `kube-vip`, Sealed
-Secrets, Argo CD Image Updater và Prometheus/Grafana/Jaeger) để demo trực tiếp kịch bản tắt cứng node (xem sơ đồ tại
-[`docs/architecture.vi.md`](docs/architecture.vi.md#7-triển-khai-homelab-k3s-và-gitops)). Mọi số liệu đo Phase 2 trong
-repository này vẫn lấy từ Docker Compose.
+- **Primary PostgreSQL:** không có thao tác ghi đã xác nhận nào bị mất (mất 0 Paid Order, 0 vi phạm invariant). Việc ghi hoạt
+  động trở lại sau 38 s: khoảng 21 s cho việc promote của Patroni, rồi khoảng 13 s để sales kết nối lại.
+- **Node Kafka:** không request nào thất bại.
+- **Primary Redis:** được Sentinel thay thế sau 8.9 s.
+
+**Demo trực tiếp trên Kubernetes / GitOps.** Một repository đi kèm,
+[`strycks/sa-phase-02-deploy`](https://github.com/strycks/sa-phase-02-deploy/tree/feat/k3s-gitops), triển khai chính các image GHCR này lên cụm K3s 3 node trên homelab, để demo trực tiếp kịch
+bản tắt cứng node. Mọi số liệu đo Phase 2 trong repository này vẫn lấy từ Docker Compose.
+
+- **Triển khai:** Argo CD quản lý cụm (`root` + 10 child Application), cùng Sealed Secrets và Argo CD Image Updater.
+- **Các tầng có trạng thái:** CloudNativePG với synchronous standby `ANY 1`, Strimzi Kafka, Redis Sentinel.
+- **Điểm vào:** Nginx `DaemonSet` sau địa chỉ IP ảo `kube-vip`.
+- **Giám sát:** Prometheus, Grafana và Jaeger.
+- **Sơ đồ:** [`docs/architecture.vi.md`](docs/architecture.vi.md#7-triển-khai-homelab-k3s-và-gitops).
 
 ## Các pattern đã áp dụng
 
@@ -360,10 +379,13 @@ Giới hạn của thiết kế:
 
 | Giới hạn | Ảnh hưởng |
 | --- | --- |
-| Chỉ một máy vật lý | Mọi node của overlay HA chạy trên một Docker host và một ổ đĩa: nó chịu được việc mất một container, không chịu được việc mất cả máy (bản [demo K3s/GitOps](https://github.com/strycks/sa-phase-02-deploy/tree/feat/k3s-gitops) đi kèm trải các tầng này ra 3 VM, nhưng vẫn trên cùng một máy chủ homelab vật lý và mảng RAID1) |
-| Một gateway | Chỉ một Nginx trong cả hai topology Compose; đó là single point of failure (bản [demo K3s/GitOps](https://github.com/strycks/sa-phase-02-deploy/tree/feat/k3s-gitops) chạy Nginx `DaemonSet` sau địa chỉ IP ảo `kube-vip`) |
+| Chỉ một máy vật lý | Mọi node của overlay HA chạy trên một Docker host và một ổ đĩa: nó chịu được việc mất một container, không chịu được việc mất cả máy |
+| Một gateway | Chỉ một Nginx trong cả hai topology Compose; đó là single point of failure |
 | Lệch đồng hồ của Admission token | Token được chấp nhận tới 60 s sau khi hết hạn, nên một Admission 2 phút kéo dài tới 3 phút |
 | Không hoàn tiền | Ticket của Event bị hủy vẫn hợp lệ (#23) |
+
+Bản [demo K3s/GitOps](https://github.com/strycks/sa-phase-02-deploy/tree/feat/k3s-gitops) đi kèm giảm nhẹ hai giới hạn đầu: nó trải các tầng này trên 3 VM, vẫn trên
+một máy vật lý homelab và một RAID1 array, và chạy Nginx `DaemonSet` sau địa chỉ IP ảo `kube-vip`.
 
 ## Tài liệu
 
