@@ -271,3 +271,16 @@ flowchart LR
 | Gateway | 1 Nginx, stateless | Không được bao phủ: hai instance cần một VIP bên ngoài stack |
 
 Mọi node vẫn chạy trên một Docker host, nên overlay bao phủ việc mất một container, không phải mất cả máy.
+
+## 5. Vận hành
+
+- Giám sát: `docker compose -f deploy/observability/compose.yml up -d` khởi động Jaeger
+  (http://localhost:16686), Prometheus và Grafana (http://localhost:3000, dashboard "Hot sale");
+  thêm `-f deploy/observability/exporters.yml` vào lệnh `docker compose` của hệ thống để có exporter của PostgreSQL
+  và container. Trên homelab chúng chạy trên `load` và `sut` (`SUT_HOST`, `LOAD_HOST`,
+  `PRIVATE_IP`); các UI chỉ lắng nghe trên 127.0.0.1, truy cập chúng qua SSH tunnel (phần đầu của `compose.yml`).
+- Các volume cơ sở dữ liệu đã có sẵn cần role và schema `catalogue` từ
+  [ADR 0004](adr/0004-cqrs-catalogue-outbox-kafka.vi.md) trước lần khởi động catalogue đầu tiên; volume mới nhận chúng
+  từ `deploy/postgres/init.sql`. Khi nâng cấp một stack cũ có volume `identity-keys` / `waiting-room-keys` được tạo
+  bằng root, hãy tạo lại chúng bằng `docker compose down -v` để user runtime không phải root (`uid 10001`) sở hữu
+  các tệp khóa.

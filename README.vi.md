@@ -30,8 +30,19 @@ kèm số liệu đo trước và sau.
 
 </div>
 
+## Tóm tắt nhanh
+
+- **Toàn vẹn dữ liệu:** các race I1 đến I13 có 0 vi phạm trong 100 trên 100 vòng mỗi race; phase 1 vi phạm I1 đến I5 ở mọi vòng.
+- **Hot sale:** phase 2 bán hết 5,000 Seat (phase 1: khoảng 2,000) với Goodput gấp 2.6 lần.
+- **Bảo mật:** S1 đến S9 đều đạt; tất cả đều trượt ở phase 1.
+- **Khả năng kiểm thử:** từ 15 test lên 268 test, với 97.7% line coverage của domain.
+- **Dưới mục tiêu, có đo nguyên nhân:** các Ceiling bậc thang (fail fast gặp các lần nghẽn đĩa của homelab, theo thiết
+  kế: [lý do](#vì-sao-ceiling-thấp-hơn)), kill một instance (5.7% thất bại so với 1%) và tỉ lệ bot
+  (19.6% so với 15%).
+
 ## Mục lục
 
+- [Tóm tắt nhanh](#tóm-tắt-nhanh)
 - [Từ phase 1 đến phase 2](#từ-phase-1-đến-phase-2)
 - [Kết quả](#kết-quả)
 - [Kiến trúc](#kiến-trúc)
@@ -90,7 +101,8 @@ trong `results/`.
 | Thuộc tính chất lượng | Mục tiêu | Phase 1 | Phase 2 | Kết luận | Lý do | Chi tiết |
 | --- | --- | --- | --- | --- | --- | --- |
 | 1. Toàn vẹn dữ liệu | 0 vi phạm qua các lần thử race | I1 đến I5 vi phạm trong 100 trên 100 vòng | I1 đến I13: 0 vi phạm trong 100 trên 100 vòng mỗi race | **đạt** | Mọi claim Seat là một câu lệnh SQL có điều kiện trong một cơ sở dữ liệu | [báo cáo](docs/improvement-report.vi.md#data-integrity-adr-0003) |
-| 2. Hiệu năng | Ceiling: `browse` 5x, `book` và `contention` 2x, `login` 1x; hot sale: bán hết 5,000 Seat | Ceiling 400, 300, 1,600, 60 it/s; hot sale: 1,966 và 2,039 Seat, Goodput 3.0 và 3.1 | Ceiling 800 (một trong bốn lần chạy), 150, 1,200, không có; hot sale: 5,000 và 4,999 Seat, Goodput 7.9 và 7.8 | **không đạt** | Fail fast biến các lần nghẽn đĩa thành 503 (xem bên dưới) | [bậc thang](docs/improvement-report.vi.md#performance-ceiling-theo-bậc-adr-0002-adr-0005), [hot sale](docs/improvement-report.vi.md#performance-hot-sale-ở-300-arrivalss-adr-0003-adr-0005) |
+| 2a. Hiệu năng: Ceiling bậc thang | `browse` 5x, `book` và `contention` 2x, `login` 1x | 400, 300, 1,600, 60 it/s | 800 (một trong bốn lần chạy), 150, 1,200, không có | **không đạt** | Fail fast biến các lần nghẽn đĩa thành 503 (xem bên dưới) | [bậc thang](docs/improvement-report.vi.md#performance-ceiling-theo-bậc-adr-0002-adr-0005) |
+| 2b. Hiệu năng: hot sale | Bán hết 5,000 Seat | 1,966 và 2,039 Seat; Goodput 3.0 và 3.1 | 5,000 và 4,999 Seat; Goodput 7.9 và 7.8 (2.6x) | **đạt** ở lần chạy 3, thiếu một Seat ở lần chạy 4 | Waiting Room điều tốc người mua, và một claim Seat không bao giờ phải chờ lock | [hot sale](docs/improvement-report.vi.md#performance-hot-sale-ở-300-arrivalss-adr-0003-adr-0005) |
 | 3. Tính sẵn sàng | Kill một instance: <= 1% thất bại; cơ sở dữ liệu ngừng: 503 trong 1 s, phục hồi trong 10 s | Một instance, không chạy kịch bản lỗi | Kill: 5.7% thất bại, phục hồi sau 6 s; cơ sở dữ liệu bị pause: 92% thất bại nhanh (p95 11 ms), phục hồi ngay | **không đạt** | Breaker cơ sở dữ liệu của instance còn sống mở khoảng 3 s | [báo cáo](docs/improvement-report.vi.md#availability-41-adr-0005) |
 | 3a. HA hạ tầng (tùy chọn bật, [ADR 0007](docs/adr/0007-infrastructure-high-availability.vi.md)) | Không có trong #10; đo trên máy của developer, không phải homelab; mục tiêu: ghi được trở lại trong 30 s sau khi kill primary PostgreSQL, <= 1% thất bại khi mất một node Kafka, đăng nhập được trở lại trong 15 s sau khi kill primary Redis | Một PostgreSQL, không có replica | PostgreSQL: ghi được trở lại sau 38 s, mất 0 Paid Order, 0 vi phạm; Kafka: 0 trên 1,121 thất bại; Redis: đăng nhập được trở lại sau 9 s | Kafka và Redis trong mục tiêu; PostgreSQL 38 s so với 30 s | `ttl` 20 s của Patroni đặt mức sàn 21 s cho việc promote; sau đó sales cần khoảng 13 s để kết nối lại | [báo cáo](docs/improvement-report.vi.md#high-availability-của-hạ-tầng-adr-0007) |
 | 4. Bảo mật | S1 đến S9 đạt | Tất cả trượt | Tất cả đạt (S4 trên các danh sách đã xây dựng) | **đạt** | Token RS256, refresh family, rate limit | [báo cáo](docs/improvement-report.vi.md#security-adr-0006) |
@@ -98,7 +110,9 @@ trong `results/`.
 | 6. Khả năng quan sát | Health, metrics, correlation id; chỉ ra tầng bị lỗi trong 2 phút | Không có (A2) | Readiness probe, metrics Prometheus, trace xuyên qua mọi service | **đạt**; diễn tập **chưa đo** | Buổi diễn tập 2 phút chưa được chạy | [báo cáo](docs/improvement-report.vi.md#observability) |
 | 7. Khả năng kiểm thử | Một test CI cho mọi phát hiện kiểm thử được; >= 80% line coverage của domain | 15 test, không có công cụ đo coverage | 268 test; 97.7% (256 trên 262 dòng) | **đạt** | Testcontainers, ArchUnit, bộ race | [báo cáo](docs/improvement-report.vi.md#testability) |
 
-**Vì sao Ceiling thấp hơn.** Phase 2 cố ý fail fast (ADR 0001, ADR 0003): `lock_timeout` 200 ms, chờ tối đa 500 ms
+### Vì sao Ceiling thấp hơn
+
+Phase 2 cố ý fail fast (ADR 0001, ADR 0003): `lock_timeout` 200 ms, chờ tối đa 500 ms
 để lấy kết nối cơ sở dữ liệu, rồi đến breaker cơ sở dữ liệu. Trên ổ HDD của homelab, checkpoint định kỳ của PostgreSQL
 làm đĩa nghẽn trong vài giây, nên phase 2 biến lần nghẽn đó thành một loạt 503 làm hỏng bậc mà nó rơi vào, trong khi
 baseline xếp hàng chờ qua được (đã đo). Vì vậy Ceiling thấp hơn cho biết các quy tắc của bậc bị vi phạm ở đâu, chứ không
@@ -127,14 +141,14 @@ flowchart LR
 
 Các service được tách theo thuộc tính chất lượng chi phối từng service ([ADR 0002](docs/adr/0002-microservices-split-by-quality-attribute.vi.md)):
 
-| Service | Vai trò |
-| --- | --- |
-| `gateway` | Nginx: định tuyến, cân bằng tải, gzip, micro-cache và ETag cho Seat Map, giới hạn theo IP |
-| `identity` | Đăng ký và đăng nhập Customer, ký access token (BCrypt trong process riêng) |
-| `sales` | Mọi thao tác ghi: Event, Seat, Order, Ticket. PostgreSQL quyết định ai sở hữu một Seat |
-| `catalogue` | Phía đọc: danh sách Event, tìm kiếm và Seat Map, được cấp dữ liệu từ outbox của sales qua Kafka |
-| `waiting-room` | Hàng chờ của mỗi Gated Event trong Redis, và các Admission token mà sales kiểm tra |
-| `payment-stub` | Nhà cung cấp thanh toán giả lập với độ trễ và tỉ lệ lỗi cố định |
+| Service | Chi phối bởi | Vai trò |
+| --- | --- | --- |
+| `gateway` | Hiệu năng, bảo mật | Nginx: định tuyến, cân bằng tải, gzip, micro-cache và ETag cho Seat Map, giới hạn theo IP |
+| `identity` | Bảo mật, tính sẵn sàng | Đăng ký và đăng nhập Customer, ký access token; process và CPU riêng giữ cho BCrypt không làm hot sale thiếu tài nguyên |
+| `sales` | Toàn vẹn dữ liệu | Mọi thao tác ghi: Event, Seat, Order, Ticket. Một cơ sở dữ liệu quyết định ai sở hữu một Seat, nên không thao tác ghi nào đi qua nhiều service |
+| `catalogue` | Hiệu năng | Phía đọc: danh sách Event, tìm kiếm và Seat Map, được cấp dữ liệu từ outbox của sales qua Kafka; mở rộng tách biệt với phía ghi |
+| `waiting-room` | Công bằng, hiệu năng | Hàng chờ của mỗi Gated Event trong Redis, và các Admission token mà sales kiểm tra; điều tốc người mua vào sales |
+| `payment-stub` | Khả năng kiểm thử | Nhà cung cấp thanh toán giả lập với độ trễ và tỉ lệ lỗi cố định, cho các lần chạy lỗi và load test |
 
 [`docs/architecture.md`](docs/architecture.vi.md) có góc nhìn triển khai, sequence của hot sale và luồng dữ liệu phía
 đọc.
@@ -212,7 +226,7 @@ Transactional Outbox và Idempotent Consumer.
 | Idempotent Consumer | Toàn vẹn dữ liệu | catalogue giữ version cuối cùng của mỗi Seat và mỗi Order | [ADR 0004](docs/adr/0004-cqrs-catalogue-outbox-kafka.vi.md) |
 | Competing Consumers | Tính sẵn sàng | Expiry sweeper, orphan-charge voider và relay chạy trên mọi instance sales với `SKIP LOCKED`; một consumer catalogue cho mỗi partition | [ADR 0003](docs/adr/0003-database-as-seat-arbiter.vi.md), [ADR 0004](docs/adr/0004-cqrs-catalogue-outbox-kafka.vi.md) |
 | Compensating Transaction | Toàn vẹn dữ liệu | Một khoản charge đã capture mà Order của nó không thể thành Paid sẽ bị void (`Payments`) | [ADR 0003](docs/adr/0003-database-as-seat-arbiter.vi.md) |
-| Circuit Breaker | Tính sẵn sàng | Resilience4j trên nhà cung cấp thanh toán (`HttpPaymentProvider`) và cơ sở dữ liệu (`GuardedDataSource`) | #19, [ADR 0005](docs/adr/0005-evaluation-method.vi.md) |
+| Circuit Breaker | Tính sẵn sàng | Resilience4j trên nhà cung cấp thanh toán (`HttpPaymentProvider`) và cơ sở dữ liệu (`GuardedDataSource`) | #19 |
 | Bulkhead | Tính sẵn sàng | Process và cpuset riêng của identity cho BCrypt; một Hikari pool cho mỗi service | [ADR 0002](docs/adr/0002-microservices-split-by-quality-attribute.vi.md), [ADR 0001](docs/adr/0001-mvc-virtual-threads-jdbcclient.vi.md) |
 | Retry | Tính sẵn sàng | Gateway retry các GET tới catalogue trên instance khác, ngoài ra không retry gì | [ADR 0002](docs/adr/0002-microservices-split-by-quality-attribute.vi.md) |
 | Rate Limiting, Throttling | Bảo mật | `RedisLoginRateLimiter`; `limit_req` trong [`gateway/nginx.conf`](gateway/nginx.conf) | [ADR 0006](docs/adr/0006-identity-and-security.vi.md) |
@@ -284,16 +298,8 @@ bash deploy/catalogue-replay.sh      # isolated real-history replay and gateway 
 docker compose down -v
 ```
 
-- Giám sát: `docker compose -f deploy/observability/compose.yml up -d` khởi động Jaeger
-  (http://localhost:16686), Prometheus và Grafana (http://localhost:3000, dashboard "Hot sale");
-  thêm `-f deploy/observability/exporters.yml` vào lệnh `docker compose` của hệ thống để có exporter của PostgreSQL
-  và container. Trên homelab chúng chạy trên `load` và `sut` (`SUT_HOST`, `LOAD_HOST`,
-  `PRIVATE_IP`); các UI chỉ lắng nghe trên 127.0.0.1, truy cập chúng qua SSH tunnel (phần đầu của `compose.yml`).
-- Các volume cơ sở dữ liệu đã có sẵn cần role và schema `catalogue` từ
-  [ADR 0004](docs/adr/0004-cqrs-catalogue-outbox-kafka.vi.md) trước lần khởi động catalogue đầu tiên; volume mới nhận chúng
-  từ `deploy/postgres/init.sql`. Khi nâng cấp một stack cũ có volume `identity-keys` / `waiting-room-keys` được tạo
-  bằng root, hãy tạo lại chúng bằng `docker compose down -v` để user runtime không phải root (`uid 10001`) sở hữu
-  các tệp khóa.
+- Giám sát (Jaeger, Prometheus, Grafana) và ghi chú khi nâng cấp một stack cũ:
+  [`docs/architecture.md`](docs/architecture.vi.md#5-vận-hành).
 - Load test: [`loadtest/README.md`](loadtest/README.md).
 
 ## Tổng quan API
@@ -354,21 +360,34 @@ Các con số lấy từ [báo cáo](docs/improvement-report.vi.md#testability).
 
 Lấy từ phần [Những gì không cải thiện](docs/improvement-report.vi.md#những-gì-không-cải-thiện-và-lý-do) và [Chưa thực hiện](docs/improvement-report.vi.md#chưa-thực-hiện) của báo cáo.
 
+**Do ổ đĩa của homelab.** Checkpoint của PostgreSQL làm ổ HDD nghẽn trong vài giây; nguyên nhân đã được đo
+([lý do](#vì-sao-ceiling-thấp-hơn)).
+
 | Vấn đề | Mức độ | Ảnh hưởng | Bước tiếp theo |
 | --- | --- | --- | --- |
 | Ceiling bậc thang dưới mục tiêu | Cao | `browse`, `book`, `contention` và `login` không đạt mục tiêu; một lần nghẽn đĩa làm hỏng một bậc (đã đo) | Dàn trải checkpoint trên cả hai phiên bản, hoặc đo trên ổ đĩa có write cache |
 | Người mua trong hot sale chờ lâu | Cao | 51% người mua không có kết quả trong 120 s; p95 đầu cuối 108 và 109 s | Đặt tốc độ Admission theo Ceiling đo trên ổ đĩa không bị nghẽn |
+| PostgreSQL phục hồi sau crash | Trung bình | Theo quy tắc, p95 không bao giờ trở lại dưới 200 ms; một phút toàn 409 | Cùng nguyên nhân đĩa như `book` durable |
+| `browse` drop iteration khi các service đang rảnh | Trung bình | Nghi ngờ: các worker nginx bị chặn khi ghi đĩa trong lúc nghẽn | Tắt access log hoặc dùng buffer; micro-cache trên tmpfs |
+
+**Đã biết, có bước tiếp theo.**
+
+| Vấn đề | Mức độ | Ảnh hưởng | Bước tiếp theo |
+| --- | --- | --- | --- |
 | Tỉ lệ bot 19.6% | Trung bình | Trên mục tiêu 15%, kể cả với một chỗ cho mỗi địa chỉ client | Đăng ký trước kèm bốc thăm |
 | Kill một instance sales | Trung bình | 5.7% request thất bại so với 1% | Điều chỉnh ngưỡng của breaker cơ sở dữ liệu theo mức tải tăng gấp đôi |
-| PostgreSQL phục hồi sau crash | Trung bình | Theo quy tắc, p95 không bao giờ trở lại dưới 200 ms; một phút toàn 409 | Cùng nguyên nhân đĩa như `book` durable |
 | Ceiling của `login` | Trung bình | Một CPU duy nhất của identity chạy BCrypt; bậc đầu tiên đã bị vi phạm | Cấp thêm CPU cho identity, lấy từ sales |
-| `browse` drop iteration khi các service đang rảnh | Trung bình | Nghi ngờ: các worker nginx bị chặn khi ghi đĩa trong lúc nghẽn | Tắt access log hoặc dùng buffer; micro-cache trên tmpfs |
 | Độ trễ của Seat Map chưa được đo | Trung bình | Mục tiêu độ tươi p99 <= 1 s chưa có kết quả | Chạy `loadtest/seat_map_freshness.py` trên homelab |
 | Chưa chạy diễn tập khả năng quan sát | Thấp | Chưa có kết quả cho việc chỉ ra tầng bị lỗi trong 2 phút | Chạy [`docs/observability-drill.md`](docs/observability-drill.md) |
 | Chưa xây dựng `GET /admin/orders` và việc tạo seat-zone | Thấp | Chỉ có trong spec; S4 trên danh sách Order của Admin còn mở | Xây dựng cả hai trong sales |
 | Lệch đồng hồ của Admission token | Thấp | Token được chấp nhận tới 60 s sau khi hết hạn, nên một Admission 2 phút kéo dài tới 3 phút | Quyết định quy tắc domain, rồi thu hẹp độ lệch |
 | Chỉ một máy vật lý | Trung bình | Mọi node của overlay HA chạy trên một Docker host và một ổ đĩa: nó chịu được việc mất một container, không chịu được việc mất cả máy | Đặt các replica trên các máy riêng biệt |
 | VIP của gateway nằm ngoài stack | Trung bình | Chỉ một Nginx trong cả hai topology; đó là single point of failure | Hai instance gateway sau một VIP (keepalived hoặc load balancer của cloud) |
+
+**Ngoài phạm vi.**
+
+| Vấn đề | Mức độ | Ảnh hưởng | Bước tiếp theo |
+| --- | --- | --- | --- |
 | Ticket của Event bị hủy vẫn hợp lệ, không hoàn tiền | Ngoài phạm vi | Hủy một Event không hoàn tiền cho các Ticket đã bán (#23) | Một luồng hoàn tiền qua nhà cung cấp thanh toán |
 
 ## Tài liệu
