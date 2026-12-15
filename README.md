@@ -35,9 +35,9 @@ another team, rebuilt as microservices to improve its quality attributes, with b
 - **Hot sale:** phase 2 sold all 5,000 Seats (phase 1: about 2,000) with 2.6x the Goodput.
 - **Security:** S1 to S9 all pass; all failed in phase 1.
 - **Testability:** 15 tests became 272, with 97.7% line coverage of the domain.
-- **Below target, with the cause measured:** the stepped Ceilings (fail fast meets the homelab's disk stalls, by
-  design: [why](#why-the-ceilings-are-lower)), killing one instance (5.7% failed against 1%) and the bot share
-  (19.6% against 15%).
+- **Below target:** the stepped Ceilings ([how to read them](#how-to-read-the-ceilings)), killing one instance (5.7%
+  failed against 1%) and the bot share (19.6% against 15%). The report gives
+  [the reason for each](docs/improvement-report.md#targets-missed-and-why).
 
 ## Table of contents
 
@@ -100,7 +100,7 @@ number below comes from [`docs/improvement-report.md`](docs/improvement-report.m
 | Quality attribute | Target | Phase 1 | Phase 2 | Verdict | Why | Details |
 | --- | --- | --- | --- | --- | --- | --- |
 | 1. Data integrity | 0 violations over the race attempts | I1 to I5 violated in 100 of 100 rounds | I1 to I13: 0 violations in 100 of 100 rounds each | **met** | Every Seat claim is a conditional SQL statement in one database | [report](docs/improvement-report.md#data-integrity-adr-0003) |
-| 2a. Performance: stepped Ceilings | `browse` 5x, `book` and `contention` 2x, `login` 1x | 400, 300, 1,600, 60 it/s | 800 (one of four runs), 150, 1,200, none | **missed** | Fail fast turns disk stalls into 503s (below) | [stepped](docs/improvement-report.md#performance-stepped-ceilings-adr-0002-adr-0005) |
+| 2a. Performance: stepped Ceilings | `browse` 5x, `book` and `contention` 2x, `login` 1x | 400, 300, 1,600, 60 it/s | 800 (one of four runs), 150, 1,200, none | **missed** | `book`: sales refuses early instead of queuing; `login`: identity has one CPU (all four below) | [stepped](docs/improvement-report.md#performance-stepped-ceilings-adr-0002-adr-0005) |
 | 2b. Performance: hot sale | All 5,000 Seats sold | 1,966 and 2,039 Seats; Goodput 3.0 and 3.1 | 5,000 and 4,999 Seats; Goodput 7.9 and 7.8 (2.6x) | **met** in run 3, one Seat short in run 4 | The Waiting Room paces buyers, and a Seat claim never waits on a lock | [hot sale](docs/improvement-report.md#performance-hot-sale-at-300-arrivalss-adr-0003-adr-0005) |
 | 3. Availability | Kill one instance: <= 1% failed; database down: 503 within 1 s, recovery within 10 s | One instance, no fault runs | Kill: 5.7% failed, back in 6 s; database paused: 92% failed fast (p95 11 ms), recovered at once | **missed** | The surviving instance's database breaker opened for about 3 s | [report](docs/improvement-report.md#availability-41-adr-0005) |
 | 3a. Infrastructure HA (opt-in, [ADR 0007](docs/adr/0007-infrastructure-high-availability.md)) | Not in #10; measured on a developer machine, not the homelab; goals: writes back within 30 s of a PostgreSQL primary kill, <= 1% failed when a Kafka node goes, login back within 15 s of a Redis primary kill | One PostgreSQL, no replica | PostgreSQL: writes back in 38 s, 0 Paid Orders lost, 0 violations; Kafka: 0 of 1,121 failed; Redis: login back in 9 s | Kafka and Redis within goal; PostgreSQL 38 s against 30 s | Patroni's 20 s `ttl` sets a 21 s promotion floor; sales then needs about 13 s to reconnect | [report](docs/improvement-report.md#infrastructure-high-availability-adr-0007) |
@@ -109,14 +109,16 @@ number below comes from [`docs/improvement-report.md`](docs/improvement-report.m
 | 6. Observability | Health, metrics, correlation ids | None (A2) | Readiness probes, Prometheus metrics, traces through every service | **met** | Every service exports Prometheus metrics; one Grafana dashboard shows them | [report](docs/improvement-report.md#observability) |
 | 7. Testability | A CI test for every testable finding; >= 80% domain line coverage | 15 tests, no coverage tool | 272 tests; 97.7% (256 of 262 lines, 2026-12-10 review) | **met** | Testcontainers, ArchUnit, race suite | [report](docs/improvement-report.md#testability) |
 
-### Why the Ceilings are lower
+### How to read the Ceilings
 
-Phase 2 fails fast on purpose (ADR 0001, ADR 0003): a 200 ms `lock_timeout`, a
-500 ms wait for a database connection, then a database breaker. On the homelab's HDD, PostgreSQL's timed
-checkpoint stalls the disk for seconds, so phase 2 turns the stall into a burst of 503s that breaks the step it
-lands in, while the baseline queues through it (measured). A lower Ceiling therefore says where the step rules
-break, not that requests are slower: in the hot sale, phase 2 sells all 5,000 Seats with 2.6x the Goodput. The
-causes are in [What did not improve](docs/improvement-report.md#what-did-not-improve-and-why).
+A Ceiling says where the step rules first break, not how fast a request is. At 400 it/s, `browse` answers in 0.74 ms at
+the median (run 1, the only one to reach that rate), against 11 ms in phase 1, and in the hot sale phase 2 sells all 5,000 Seats with 2.6x the Goodput.
+
+The stepped Ceilings still miss their targets. In `book`, sales refuses early instead of queuing (ADR 0001, ADR 0003),
+so a disk stall shows up as 503s, and more than 1% failures breaks a step. BCrypt runs on identity's own CPU, which caps `login`
+but keeps it from slowing a sale. The report has
+[each target missed, and why](docs/improvement-report.md#targets-missed-and-why), and
+[the cost of the split](docs/improvement-report.md#cost-of-the-split-adr-0002) at equal load.
 
 ## Architecture
 
@@ -358,12 +360,12 @@ The counts are from the [report](docs/improvement-report.md#testability).
 
 ## Limitations
 
-Targets missed, with the cause of each in the report's
-[What did not improve](docs/improvement-report.md#what-did-not-improve-and-why):
+Targets missed; the report explains each one in
+[Targets missed, and why](docs/improvement-report.md#targets-missed-and-why):
 
 | Limitation | Impact |
 | --- | --- |
-| Stepped Ceilings below target | `browse`, `book`, `contention` and `login` miss their targets; for all but `login`, a disk stall breaks a step ([why](#why-the-ceilings-are-lower)) |
+| Stepped Ceilings below target | `browse`, `book`, `contention` and `login` miss their targets ([how to read them](#how-to-read-the-ceilings)) |
 | `login` Ceiling | identity's one CPU runs BCrypt; the first step broke |
 | Hot sale buyers wait long | 51% of buyers had no outcome in 120 s; p95 end to end 108 and 109 s |
 | PostgreSQL crash recovery | p95 never back under 200 ms by the rule; a minute of 409s |

@@ -60,7 +60,7 @@ The statements live in
   integrity outranks performance, and the hot sale is gated by the Waiting Room.
 - Failing fast lowers the Ceiling on a disk that stalls: with `lock_timeout` and the 500 ms connection wait
   of ADR 0001, a checkpoint stall of a few seconds becomes a burst of 503s that breaks the step it lands in,
-  where the baseline queues through it, so `book` and `contention` end below the baseline (ADR 0005). This
+  where the baseline queues through it, so `book` ends below the baseline (ADR 0005). This
   is accepted: no request waits on a Seat another Order holds.
 - A rare false 409 when the transaction holding a Seat later rolls back.
 - Between `expires_at` and the end of grace an Order reads as Expired without a write; the
@@ -109,7 +109,7 @@ harness woke early after WSL2 stepped the wall clock back; PR #98 fixed the harn
 
 - **Races:** I1 to I13, 0 violations in 100 of 100 rounds each, no 5xx, SQL invariants pass
   (`results/2026-12-06-phase2-races-run1`). The baseline violated I1 to I5.
-- **`contention`:** 1,200 it/s in both runs, one step below the baseline's 1,600. At 1,600 it/s 1.3% and 1.5%
-  of claims got a 5xx: the connection pool queued 29 requests at the step's start.
+- **`contention`:** 1,200 it/s in both runs, one step below the baseline's 1,600. At 1,600 it/s 1.3% and 1.4%
+  of claims failed with a 5xx or a timeout, and up to 29 requests waited for a connection (ADR 0005).
 - **Hot sale at 300 arrivals/s** (runs 3 and 4): 5,000 and 4,999 of 5,000 Seats paid, 0 stale Pending Orders,
   SQL invariants pass. The baseline sold 1,966 and 2,039 and left 128 and 114 stale Pending Orders.

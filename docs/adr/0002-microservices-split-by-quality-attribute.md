@@ -57,6 +57,9 @@ on its own `cpuset`.
   set `WAITING_ROOM_PLACES_PER_ADDRESS=0`.
 - Access tokens are signed by identity with an asymmetric key and verified locally in each
   service through `common-security`, so no request calls identity on the hot path.
+- The split costs CPU and commits. At 200 it/s, `book` uses 275% of a core across the Java services, against 94% for the
+  baseline, and a paid Order takes about 6 commits instead of 3. Reads get cheaper: `browse` at 400 it/s uses 20%
+  against 422% and more ("Cost of the split" in `docs/improvement-report.md`).
 
 ## Results
 
@@ -75,7 +78,7 @@ identity 1, Waiting Room, Redis and payment stub 2, catalogue and Kafka 3, sales
 | `login` | 60 | none, none (p95 634 and 255 ms at 10) |
 | `book`, `synchronous_commit = on` | 30 | none (p95 484 ms at 10) |
 
-- **Disk stalls decide most phase 2 ceilings.** PostgreSQL's timed checkpoint stalls the homelab's HDD RAID1 for
+- **Disk stalls decide the `book` ceilings.** PostgreSQL's timed checkpoint stalls the homelab's HDD RAID1 for
   seconds; phase 2 fails fast (500 ms connection wait, 200 ms `lock_timeout`, then the database breaker), so a
   stall becomes a burst of 503s and breaks the step it lands in. The baseline queues through the same stall.
   The spread between runs follows when the checkpoint fell (ADR 0005).

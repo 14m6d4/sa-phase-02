@@ -95,8 +95,7 @@ fault **150 it/s**, fault làm crash PostgreSQL **15 it/s** (một nửa ceiling
   là ceiling thấp hơn, như với rate của `book`. 2,400 it/s chỉ giữ được một lần.
 - **`book` ở 400 it/s** chạy nhẹ trong 38 đến 40 s, rồi PostgreSQL dùng cả bốn CPU của nó trong 13 đến
   20 s, cho đến khi hàng đợi được xả trong khi tải vẫn tiếp tục. Truy vấn đếm Seat Cap chiếm phần lớn thời gian SQL của bước: trung bình 6.3 và 4.7 ms,
-  so với 0.5 ms ở 300 it/s. Nghi ngờ, chưa kiểm chứng: planner giữ một plan tồi cho
-  `seat_holds` đang lớn dần cho đến lần autoanalyze tiếp theo. Cả hai run đều vỡ theo cùng cách, nên 300 it/s là ceiling theo
+  so với 0.5 ms ở 300 it/s. Nguyên nhân chưa được tách riêng thêm. Cả hai run đều vỡ theo cùng cách, nên 300 it/s là ceiling theo
   các quy tắc trên, và không phải giới hạn CPU.
 - **Hot sale ở 300 arrival/s, hai run:** 1,966 và 2,039 trên 5,000 Seat được bán, không bao giờ bán hết; 77% người mua
   không có kết quả trong 120 s; 128 và 114 Order Pending tồn đọng; SQL invariant đạt. k6 chạm giới hạn 4,000 VU
@@ -129,7 +128,7 @@ code có giới hạn đó chạy các scenario này như phiên đã chạy; `b
 | --- | --- | --- | --- |
 | `browse` | 400, 400 | 800, không có, không có, không có | 1,200: p95 330 ms, 10% lỗi (run 1); 50: drop (run 2 đến 4) |
 | `book` | 300, 300 | 150, không có, không có | 200: 7.6% lỗi (run 1); 50: 5.8% và 6.2% lỗi (run 2 và 3) |
-| `contention` | 1,600 (đã quyết định ở trên) | 1,200, 1,200 | 1,600: 1.3% và 1.5% 5xx |
+| `contention` | 1,600 (đã quyết định ở trên) | 1,200, 1,200 | 1,600: 1.3% và 1.4% lỗi |
 | `login` (từ 10) | 60, 60 | không có, không có | 10: p95 634 và 255 ms |
 | `book`, `synchronous_commit = on` (từ 10) | 30, 30 | không có | 10: p95 484 ms |
 
@@ -143,28 +142,30 @@ code có giới hạn đó chạy các scenario này như phiên đã chạy; `b
 
 Khi bật tracing (span gửi tới Jaeger trên `load`), `book` giữ được 200 it/s.
 
-- **Disk stall quyết định phần lớn ceiling của phase 2.** Checkpoint định kỳ của PostgreSQL (mỗi 5 phút) làm
+- **Disk stall quyết định ceiling của `book`.** Checkpoint định kỳ của PostgreSQL (mỗi 5 phút) làm
   HDD RAID1 không có write cache đứng trong vài giây. Phase 2 fail fast theo thiết kế (Hikari chờ connection 500 ms,
   `lock_timeout` 200 ms, socket timeout 3 s, rồi đến database breaker), nên một stall trở thành một loạt 503. Các Order
   có thanh toán thất bại trong đó vẫn Pending cho đến khi Hold của chúng kết thúc, và Customer của chúng nhận 409 ở lần claim tiếp theo.
   Baseline thì xếp hàng chờ qua cùng stall đó. Một bước vỡ bất cứ khi nào một stall rơi vào nó, nên trên ổ đĩa này một
-  ceiling của phase 2 nói lên thời điểm checkpoint rơi vào nhiều hơn là năng lực. Đó là nguyên nhân của chênh lệch giữa các run.
+  ceiling `book` của phase 2 nói lên thời điểm checkpoint rơi vào nhiều hơn là năng lực. Đó là nguyên nhân của chênh lệch giữa các run.
   Khác biệt giữa 1, 2 và 4 instance và giữa bật và tắt tracing nằm trong nhiễu đó, nên đường cong
   không cho thấy xu hướng scaling nào. Đo nguyên trạng: writeback cache và thư mục dữ liệu tmpfs đã bị loại ở trên.
 - **`browse` drop iteration khi các service đang rảnh.** Trong các bước vỡ ở 50 đến 100 it/s, p95 vẫn dưới 20 ms
-  và chỉ các iteration bị drop làm vỡ chúng. Nghi ngờ, chưa kiểm chứng: các nginx worker ghi file của micro-cache
-  và access log (stdout, được Docker ghi ra đĩa) một cách đồng bộ, nên một worker bị chặn trong lúc stall. Run 1,
-  không có stall ở các bước thấp, giữ được 800 it/s, gấp đôi baseline. Run 4, sau bản sửa gateway, vỡ ở 50 it/s theo
-  cùng cách, nên giới hạn open-file không phải nguyên nhân.
+  và chỉ các iteration bị drop làm vỡ chúng. Trong run 2 đến 4, iowait lên tới 12 đến 19% đúng những giây tải tụt xuống,
+  trong khi connection pool của sales gần như rảnh. Gateway ghi file của micro-cache và access log xuống cùng ổ đĩa đó.
+  Nguyên nhân chưa được tách riêng thêm. Run 1, không có stall ở các bước thấp, giữ được 800 it/s, gấp đôi baseline.
+  Run 4, sau bản sửa gateway, vỡ ở 50 it/s theo cùng cách, nên giới hạn open-file không phải nguyên nhân.
 - **`book` có latency sàn khoảng 105 ms** ở p50: 100 ms của payment stub.
-- **`contention` giữ được 1,200 it/s trong cả hai run**, thấp hơn một bước so với 1,600 của baseline. Ở 1,600 it/s, 1.3% và 1.5%
-  claim nhận 5xx: connection pool xếp hàng 29 request ở đầu bước, và một vài request chạm timeout 60 s
-  của k6.
+- **`contention` giữ được 1,200 it/s trong cả hai run**, thấp hơn một bước so với 1,600 của baseline. Ở 1,600 it/s, 1.3% và 1.4%
+  claim thất bại: phần lớn nhận 5xx, còn 220 và 73 claim bị timeout. p95 là 12 và 10 ms, nhưng p99 là 12.8 và 16.9 s.
+  Pool 10 connection bị đầy nhiều lần trong mỗi run, với tối đa 29 và 16 request chờ. Nguyên nhân chưa được tách riêng
+  thêm. Ở 1,200 it/s, 0.7% và 0.6% claim thất bại, dưới quy tắc 1%.
 - **`login` bị giới hạn bởi một CPU của identity**, trong khi backend của baseline có chín: BCrypt giữ nó ở mức 106 đến 109%
   của một core tại 10 it/s.
 - **`book` durable vỡ ở 10 it/s**, so với 30 của baseline. `pg_test_fsync` cho 16 đến 25 fsync/s trong
-  run này. Nghi ngờ, chưa kiểm chứng: một lượt đặt vé của phase 2 commit nhiều lần hơn của baseline, và mỗi commit chờ
-  một lần flush.
+  run này. Theo số lần chạy câu lệnh của bước đó, một Paid Order cần khoảng 6 lần commit: 3 ở sales (đặt, bắt đầu và hoàn tất
+  Payment), 1 ở outbox relay và 2 ở projection của catalogue. Baseline cần 3 (hold, order, pay). Phần đóng góp của từng
+  loại vào độ trễ chưa được tách riêng thêm.
 - **Hot sale ở 300 arrival/s**, hai run sau bản sửa gateway (run 3 và 4):
   - Người mua đã thanh toán 5,000 và 4,999 trên 5,000 Seat trong run, so với 1,966 và 2,039 của baseline.
   - Các Seat cuối cùng được thanh toán gần cuối, nên không người mua nào thấy sold-out trước khi run dừng, và không có
@@ -176,8 +177,7 @@ Khi bật tracing (span gửi tới Jaeger trên `load`), `book` giữ được 
 - **Hot sale trước bản sửa** (run 1 và 2, và một run có tracing):
   - Bán hết trong 427, 539 và 500 s ở 11.7, 9.3 và 10.0 Order Paid/s, với 6.4 đến 8.0% 5xx hoặc timeout,
     và 33 đến 47% người mua không có kết quả.
-  - Nghi ngờ, chưa kiểm chứng: những người mua có connection bị gateway reset đã rời hàng đợi, nên ít người mua được admit
-    đã bỏ cuộc hơn vào lúc họ được admit. Các run sau mới được tính.
+  - Các run sau mới được tính.
 - **Race:** I1 đến I13, 0 vi phạm trong 100 trên 100 vòng mỗi race, không có 5xx, SQL invariant đạt (baseline: I1 đến I5
   bị vi phạm).
 

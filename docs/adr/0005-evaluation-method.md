@@ -95,8 +95,7 @@ faults **150 it/s**, faults that crash PostgreSQL **15 it/s** (half the durable 
   is the lower ceiling, as for the `book` rate. 2,400 it/s held only once.
 - **`book` at 400 it/s** runs lightly for 38 to 40 s, then PostgreSQL uses all four of its CPUs for 13 to
   20 s, until the queue drains while the load goes on. The Seat Cap count query dominates the SQL time of the step: 6.3 and 4.7 ms
-  mean, against 0.5 ms at 300 it/s. Suspected, not verified: the planner keeps a bad plan for the growing
-  `seat_holds` until the next autoanalyze. Both runs broke the same way, so 300 it/s is the ceiling by the
+  mean, against 0.5 ms at 300 it/s. The cause was not isolated further. Both runs broke the same way, so 300 it/s is the ceiling by the
   rules above, and not a CPU limit.
 - **Hot sale at 300 arrivals/s, two runs:** 1,966 and 2,039 of 5,000 Seats sold, never sold out; 77% of buyers
   had no outcome in 120 s; 128 and 114 stale Pending Orders; SQL invariants pass. k6 reached its 4,000 VU
@@ -129,7 +128,7 @@ code with that limit runs these scenarios as the session did; `bots` keeps both,
 | --- | --- | --- | --- |
 | `browse` | 400, 400 | 800, none, none, none | 1,200: p95 330 ms, 10% errors (run 1); 50: dropped (runs 2 to 4) |
 | `book` | 300, 300 | 150, none, none | 200: 7.6% errors (run 1); 50: 5.8% and 6.2% errors (runs 2 and 3) |
-| `contention` | 1,600 (decided above) | 1,200, 1,200 | 1,600: 1.3% and 1.5% 5xx |
+| `contention` | 1,600 (decided above) | 1,200, 1,200 | 1,600: 1.3% and 1.4% errors |
 | `login` (from 10) | 60, 60 | none, none | 10: p95 634 and 255 ms |
 | `book`, `synchronous_commit = on` (from 10) | 30, 30 | none | 10: p95 484 ms |
 
@@ -143,28 +142,30 @@ code with that limit runs these scenarios as the session did; `bots` keeps both,
 
 With tracing on (spans sent to Jaeger on `load`), `book` held 200 it/s.
 
-- **Disk stalls decide most phase 2 ceilings.** PostgreSQL's timed checkpoint (every 5 minutes) stalls the
+- **Disk stalls decide the `book` ceilings.** PostgreSQL's timed checkpoint (every 5 minutes) stalls the
   write-cache-less HDD RAID1 for seconds. Phase 2 fails fast by design (Hikari waits 500 ms for a connection,
   `lock_timeout` 200 ms, a 3 s socket timeout, then the database breaker), so a stall becomes a burst of 503s. Orders
   whose payment failed in it stay Pending until their Hold ends, and their Customers get 409 on their next claim.
   The baseline queues through the same stall instead. A step breaks whenever a stall lands in it, so on this disk a
-  phase 2 ceiling says more about when the checkpoint fell than about capacity. That causes the spread between runs.
+  phase 2 `book` ceiling says more about when the checkpoint fell than about capacity. That causes the spread between runs.
   The differences between 1, 2 and 4 instances and between tracing on and off are inside that noise, so the curve
   shows no scaling trend. Measured as is: the writeback cache and the tmpfs data directory are rejected above.
 - **`browse` drops iterations with idle services.** In the steps that broke at 50 to 100 it/s, p95 stayed under 20 ms
-  and only dropped iterations broke them. Suspected, not verified: nginx workers write the micro-cache's files
-  and the access log (stdout, which Docker writes to disk) synchronously, so a worker blocks during a stall. Run 1,
-  with no stall in its low steps, held 800 it/s, twice the baseline. Run 4, after the gateway fix, broke at 50 it/s the
-  same way, so the open-file limit is not the cause.
+  and only dropped iterations broke them. In runs 2 to 4, iowait peaked at 12 to 19% in the seconds the load dipped,
+  while sales' connection pool was almost idle. The gateway writes the micro-cache's files and the access log to the same
+  disk. The cause was not isolated further. Run 1, with no stall in its low steps, held 800 it/s, twice the baseline.
+  Run 4, after the gateway fix, broke at 50 it/s the same way, so the open-file limit is not the cause.
 - **`book` has a latency floor of about 105 ms** at p50: the payment stub's 100 ms.
-- **`contention` held 1,200 it/s in both runs**, one step below the baseline's 1,600. At 1,600 it/s, 1.3% and 1.5% of
-  claims got a 5xx: the connection pool queued 29 requests at the step's start, and a few requests ran into k6's 60 s
-  timeout.
+- **`contention` held 1,200 it/s in both runs**, one step below the baseline's 1,600. At 1,600 it/s, 1.3% and 1.4% of
+  claims failed: most got a 5xx, and 220 and 73 of them timed out. p95 was 12 and 10 ms, but p99 12.8 and 16.9 s. The
+  pool of 10 connections filled several times in each run, with up to 29 and 16 requests waiting. The cause was not
+  isolated further. At 1,200 it/s, 0.7% and 0.6% failed, under the 1% rule.
 - **`login` is bound by identity's one CPU**, where the baseline's backend had nine: BCrypt keeps it at 106 to 109%
   of a core at 10 it/s.
 - **Durable `book` broke at 10 it/s**, against 30 for the baseline. `pg_test_fsync` gave 16 to 25 fsyncs/s in this
-  run. Suspected, not verified: a phase 2 booking commits more often than a baseline one, and each commit waits for
-  a flush.
+  run. By the statement counts of that step, a paid Order takes about 6 commits: 3 in sales (place, start and complete
+  the Payment), 1 in the outbox relay and 2 in catalogue's projection. The baseline takes 3 (hold, order, pay). The
+  share of each in the latency was not isolated further.
 - **Hot sale at 300 arrivals/s**, two runs after the gateway fix (runs 3 and 4):
   - Buyers paid for 5,000 and 4,999 of the 5,000 Seats during the run, against 1,966 and 2,039 for the baseline.
   - The last Seats were paid near the end, so no buyer saw the sell-out before the run stopped, and there is no
@@ -176,8 +177,7 @@ With tracing on (spans sent to Jaeger on `load`), `book` held 200 it/s.
 - **Hot sale before the fix** (runs 1 and 2, and one traced):
   - It sold out in 427, 539 and 500 s at 11.7, 9.3 and 10.0 paid Orders/s, with 6.4 to 8.0% 5xx or timeouts,
     and 33 to 47% of buyers without an outcome.
-  - Suspected, not verified: buyers whose connections the gateway reset left the line, so fewer admitted buyers
-    had given up by the time they were admitted. The later runs count.
+  - The later runs count.
 - **Races:** I1 to I13, 0 violations in 100 of 100 rounds each, no 5xx, SQL invariants pass (baseline: I1 to I5
   violated).
 

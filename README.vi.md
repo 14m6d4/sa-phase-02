@@ -36,9 +36,9 @@ kèm số liệu đo trước và sau.
 - **Hot sale:** phase 2 bán hết 5,000 Seat (phase 1: khoảng 2,000) với Goodput gấp 2.6 lần.
 - **Bảo mật:** S1 đến S9 đều đạt; tất cả đều trượt ở phase 1.
 - **Khả năng kiểm thử:** từ 15 test lên 272 test, với 97.7% line coverage của domain.
-- **Dưới mục tiêu, có đo nguyên nhân:** các Ceiling bậc thang (fail fast gặp các lần nghẽn đĩa của homelab, theo thiết
-  kế: [lý do](#vì-sao-ceiling-thấp-hơn)), kill một instance (5.7% thất bại so với 1%) và tỉ lệ bot
-  (19.6% so với 15%).
+- **Dưới mục tiêu:** các Ceiling bậc thang ([cách đọc](#cách-đọc-các-ceiling)), kill một instance (5.7% thất bại so với
+  1%) và tỉ lệ bot (19.6% so với 15%). Báo cáo nêu
+  [lý do của từng mục](docs/improvement-report.vi.md#những-mục-tiêu-chưa-đạt-và-lý-do).
 
 ## Mục lục
 
@@ -101,7 +101,7 @@ trong `results/`.
 | Thuộc tính chất lượng | Mục tiêu | Phase 1 | Phase 2 | Kết luận | Lý do | Chi tiết |
 | --- | --- | --- | --- | --- | --- | --- |
 | 1. Toàn vẹn dữ liệu | 0 vi phạm qua các lần thử race | I1 đến I5 vi phạm trong 100 trên 100 vòng | I1 đến I13: 0 vi phạm trong 100 trên 100 vòng mỗi race | **đạt** | Mọi claim Seat là một câu lệnh SQL có điều kiện trong một cơ sở dữ liệu | [báo cáo](docs/improvement-report.vi.md#data-integrity-adr-0003) |
-| 2a. Hiệu năng: Ceiling bậc thang | `browse` 5x, `book` và `contention` 2x, `login` 1x | 400, 300, 1,600, 60 it/s | 800 (một trong bốn lần chạy), 150, 1,200, không có | **không đạt** | Fail fast biến các lần nghẽn đĩa thành 503 (xem bên dưới) | [bậc thang](docs/improvement-report.vi.md#performance-ceiling-theo-bậc-adr-0002-adr-0005) |
+| 2a. Hiệu năng: Ceiling bậc thang | `browse` 5x, `book` và `contention` 2x, `login` 1x | 400, 300, 1,600, 60 it/s | 800 (một trong bốn lần chạy), 150, 1,200, không có | **không đạt** | `book`: sales từ chối sớm thay vì xếp hàng chờ; `login`: identity có một CPU (cả bốn: xem bên dưới) | [bậc thang](docs/improvement-report.vi.md#performance-ceiling-theo-bậc-adr-0002-adr-0005) |
 | 2b. Hiệu năng: hot sale | Bán hết 5,000 Seat | 1,966 và 2,039 Seat; Goodput 3.0 và 3.1 | 5,000 và 4,999 Seat; Goodput 7.9 và 7.8 (2.6x) | **đạt** ở lần chạy 3, thiếu một Seat ở lần chạy 4 | Waiting Room điều tốc người mua, và một claim Seat không bao giờ phải chờ lock | [hot sale](docs/improvement-report.vi.md#performance-hot-sale-ở-300-arrivalss-adr-0003-adr-0005) |
 | 3. Tính sẵn sàng | Kill một instance: <= 1% thất bại; cơ sở dữ liệu ngừng: 503 trong 1 s, phục hồi trong 10 s | Một instance, không chạy kịch bản lỗi | Kill: 5.7% thất bại, phục hồi sau 6 s; cơ sở dữ liệu bị pause: 92% thất bại nhanh (p95 11 ms), phục hồi ngay | **không đạt** | Breaker cơ sở dữ liệu của instance còn sống mở khoảng 3 s | [báo cáo](docs/improvement-report.vi.md#availability-41-adr-0005) |
 | 3a. HA hạ tầng (tùy chọn bật, [ADR 0007](docs/adr/0007-infrastructure-high-availability.vi.md)) | Không có trong #10; đo trên máy của developer, không phải homelab; mục tiêu: ghi được trở lại trong 30 s sau khi kill primary PostgreSQL, <= 1% thất bại khi mất một node Kafka, đăng nhập được trở lại trong 15 s sau khi kill primary Redis | Một PostgreSQL, không có replica | PostgreSQL: ghi được trở lại sau 38 s, mất 0 Paid Order, 0 vi phạm; Kafka: 0 trên 1,121 thất bại; Redis: đăng nhập được trở lại sau 9 s | Kafka và Redis trong mục tiêu; PostgreSQL 38 s so với 30 s | `ttl` 20 s của Patroni đặt mức sàn 21 s cho việc promote; sau đó sales cần khoảng 13 s để kết nối lại | [báo cáo](docs/improvement-report.vi.md#high-availability-của-hạ-tầng-adr-0007) |
@@ -110,14 +110,17 @@ trong `results/`.
 | 6. Khả năng quan sát | Health, metrics, correlation id | Không có (A2) | Readiness probe, metrics Prometheus, trace xuyên qua mọi service | **đạt** | Mọi service xuất metrics Prometheus; một dashboard Grafana hiển thị chúng | [báo cáo](docs/improvement-report.vi.md#observability) |
 | 7. Khả năng kiểm thử | Một test CI cho mọi phát hiện kiểm thử được; >= 80% line coverage của domain | 15 test, không có công cụ đo coverage | 272 test; 97.7% (256 trên 262 dòng, đợt review ngày 2026-12-10) | **đạt** | Testcontainers, ArchUnit, bộ race | [báo cáo](docs/improvement-report.vi.md#testability) |
 
-### Vì sao Ceiling thấp hơn
+### Cách đọc các Ceiling
 
-Phase 2 cố ý fail fast (ADR 0001, ADR 0003): `lock_timeout` 200 ms, chờ tối đa 500 ms
-để lấy kết nối cơ sở dữ liệu, rồi đến breaker cơ sở dữ liệu. Trên ổ HDD của homelab, checkpoint định kỳ của PostgreSQL
-làm đĩa nghẽn trong vài giây, nên phase 2 biến lần nghẽn đó thành một loạt 503 làm hỏng bậc mà nó rơi vào, trong khi
-baseline xếp hàng chờ qua được (đã đo). Vì vậy Ceiling thấp hơn cho biết các quy tắc của bậc bị vi phạm ở đâu, chứ không
-phải request chậm hơn: trong hot sale, phase 2 bán hết 5,000 Seat với Goodput gấp 2.6 lần. Nguyên nhân
-nằm ở [Những gì không cải thiện](docs/improvement-report.vi.md#những-gì-không-cải-thiện-và-lý-do).
+Ceiling cho biết các quy tắc của bậc bị vi phạm lần đầu ở đâu, không phải một request nhanh đến mức nào. Ở 400 it/s, `browse`
+trả lời với trung vị 0.74 ms (run 1, lần duy nhất đạt tới mức tải đó), so với 11 ms ở phase 1, và trong hot sale phase 2 bán hết 5,000 Seat với Goodput gấp
+2.6 lần.
+
+Các Ceiling bậc thang vẫn chưa đạt mục tiêu. Ở `book`, sales từ chối sớm thay vì xếp hàng chờ (ADR 0001, ADR 0003), nên một lần
+nghẽn đĩa hiện ra thành các lỗi 503, và quá 1% lỗi là vỡ bậc. BCrypt chạy trên CPU riêng của identity: `login` bị giới
+hạn, nhưng không thể làm chậm đợt bán vé. Báo cáo có
+[từng mục tiêu chưa đạt, và lý do](docs/improvement-report.vi.md#những-mục-tiêu-chưa-đạt-và-lý-do), cùng
+[chi phí của việc tách service](docs/improvement-report.vi.md#chi-phí-của-việc-tách-service-adr-0002) ở cùng mức tải.
 
 ## Kiến trúc
 
@@ -359,12 +362,12 @@ Các con số lấy từ [báo cáo](docs/improvement-report.vi.md#testability).
 
 ## Giới hạn
 
-Các mục tiêu không đạt, nguyên nhân của từng mục nằm ở phần
-[Những gì không cải thiện](docs/improvement-report.vi.md#những-gì-không-cải-thiện-và-lý-do) của báo cáo:
+Các mục tiêu chưa đạt; báo cáo giải thích từng mục ở phần
+[Những mục tiêu chưa đạt, và lý do](docs/improvement-report.vi.md#những-mục-tiêu-chưa-đạt-và-lý-do):
 
 | Giới hạn | Ảnh hưởng |
 | --- | --- |
-| Ceiling bậc thang dưới mục tiêu | `browse`, `book`, `contention` và `login` không đạt mục tiêu; trừ `login`, một lần nghẽn đĩa làm hỏng một bậc ([lý do](#vì-sao-ceiling-thấp-hơn)) |
+| Ceiling bậc thang dưới mục tiêu | `browse`, `book`, `contention` và `login` không đạt mục tiêu ([cách đọc](#cách-đọc-các-ceiling)) |
 | Ceiling của `login` | Một CPU duy nhất của identity chạy BCrypt; bậc đầu tiên đã bị vi phạm |
 | Người mua trong hot sale chờ lâu | 51% người mua không có kết quả trong 120 s; p95 đầu cuối 108 và 109 s |
 | PostgreSQL phục hồi sau crash | Theo quy tắc, p95 không bao giờ trở lại dưới 200 ms; một phút toàn 409 |
