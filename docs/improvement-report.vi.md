@@ -70,12 +70,29 @@ Bậc cao nhất giữ được, tính bằng it/s; "none" nghĩa là bậc đ�
 
 Dữ liệu: `results/2026-12-01-baseline-{browse,book,contention,login}-*`, `results/2026-12-06-phase2-{browse,book,contention,login}-*`.
 
-Ceiling là nơi các quy tắc bậc vỡ lần đầu, không phải tốc độ của một request (`GLOSSARY.md`). Các Ceiling của phase 2 thấp hơn,
-trừ `browse` run 1, chủ yếu vì các lần checkpoint stall của ổ đĩa làm vỡ bậc mà chúng rơi vào: sales fail fast
-qua chúng (ADR 0001, ADR 0003), và trong `browse` gateway bị nghi là bị chặn bởi chúng (xem "Những gì không cải thiện"
-bên dưới). Trong hot sale, phase 2 có Goodput gấp 2.6x baseline. Hai hàng không so sánh tương đương được: mỗi iteration `book` của phase 2
-chờ khoảng 100 ms ở payment stub, thứ mà baseline không gọi, và `login` chạy BCrypt trên một
-CPU của identity, trong khi backend của baseline có chín CPU.
+Ceiling là nơi các quy tắc bậc vỡ lần đầu, không phải tốc độ của một request (`GLOSSARY.md`). Không scenario nào đạt
+mục tiêu; phần "Những mục tiêu chưa đạt, và lý do" bên dưới giải thích từng mục. Hai hàng không so sánh tương đương được: mỗi
+iteration `book` của phase 2 chờ khoảng 100 ms ở payment stub, thứ mà baseline không gọi, và `login` chạy BCrypt trên
+một CPU của identity, trong khi backend của baseline có chín CPU.
+
+#### Chi phí của việc tách service (ADR 0002)
+
+Hai phiên bản ở cùng mức tải, lấy từ các file k6 và telemetry của những lần chạy ở trên. CPU tính bằng % của một core,
+từ giây 10 đến giây 53 của bậc.
+
+| Ở cùng mức tải | Baseline | Phase 2 |
+| --- | --- | --- |
+| `browse` ở 400 it/s, độ trễ trung vị | 11.1 và 11.4 ms | 0.74 ms (run 1) |
+| `browse` ở 400 it/s, CPU của mọi service Java | 422% và 440% | 20% (run 1) |
+| `contention` ở 1,600 it/s, độ trễ trung vị | 3.3 ms ở cả ba run | 4.2 và 4.1 ms |
+| `contention` ở 1,600 it/s, CPU của mọi service Java | 305 đến 316% | 343% và 349% |
+| `book` ở 200 it/s, CPU của mọi service Java | 94% và 93% | 275% (run 1) |
+| `login` ở 10 it/s, độ trễ trung vị | 80 và 78 ms | 172 và 103 ms |
+
+Thiết kế này dùng thêm CPU và số lần commit để đổi lấy khả năng cô lập và một phía đọc rẻ. Phần đọc được lợi nhiều nhất:
+micro-cache của gateway và catalogue trả lời mà không chạm tới sales. Một thao tác ghi tốn hơn, vì outbox, Kafka và
+projection của catalogue phải xử lý mọi Order. `login` chỉ có CPU của identity, đổi lại một cơn bão login không thể lấy
+CPU của đợt bán vé. Bảng này so sánh toàn bộ thiết kế, không chỉ riêng các bước gọi qua mạng.
 
 ### Performance, hot sale ở 300 arrivals/s (ADR 0003, ADR 0005)
 
@@ -218,19 +235,41 @@ thiết lập và cùng kết quả; đó là phép đo cuối cùng (`results/2
 tại đó: `5384cd7`, một vài lần chạy tại `3323b8c` hoặc `b8be15c` (ADR 0005), tất cả đều trước đợt review, và lần chạy bot với một chỗ
 cho mỗi địa chỉ client tại `6ddb34f`, sau đợt review (#104).
 
-## Những gì không cải thiện, và lý do
+## Những mục tiêu chưa đạt, và lý do
 
-| Không đạt | Nguyên nhân |
-| --- | --- |
-| Ceiling của `browse`, `book`, `contention` | Đã đo: checkpoint định kỳ của PostgreSQL làm stall ổ HDD RAID1 không có write cache trong vài giây. Phase 2 fail fast (chờ kết nối 500 ms, `lock_timeout` 200 ms, database breaker), nên một lần stall trở thành một loạt 503 làm vỡ bậc mà nó rơi vào; baseline thì xếp hàng chờ qua nó. Ceiling phụ thuộc vào thời điểm checkpoint xảy ra. |
-| `browse` vỡ ở 50 it/s khi các service đang rảnh | Nghi ngờ, chưa xác minh: các worker nginx bị chặn ở thao tác ghi micro-cache và access log trong một lần stall |
-| Độ trễ của `book` | Payment stub trả lời sau 100 ms; baseline không gọi provider nào. Vốn có trong phép so sánh |
-| `login` | Đã đo: identity có một CPU, BCrypt dùng hết CPU đó ở 10 it/s; backend của baseline có chín CPU |
-| `book` với durable commit | Nghi ngờ, chưa xác minh: một lần đặt chỗ của phase 2 commit thường xuyên hơn, mỗi commit chờ một lần flush trên một ổ đĩa 16 đến 25 fsync/s |
-| Kill một instance sales | Đã đo: database breaker của instance còn sống mở trong khoảng 3 s; 391 claim nhận 503 |
-| PostgreSQL crash | p95 là 377 ms trước khi crash với durable commit, nên quy tắc phục hồi 200 ms không thể đạt được; các Order thất bại trong lúc crash để lại một phút các lỗi 409. Cùng nguyên nhân ổ đĩa như `book` với durable commit |
-| Người mua hot sale không có kết quả, p95 end-to-end | Waiting Room admit 50 người mua/s theo thiết kế, thấp hơn mức sales chịu được trong một lần stall; một người mua ở cuối hàng chờ lâu hơn 120 s |
-| Tỷ lệ của bot | Đã đo: với một chỗ cho mỗi Customer, Waiting Room công bằng theo tài khoản, không theo client (82% và 81%). Một chỗ cho mỗi địa chỉ client (quyết định trong #18, đo trong #104) đưa bot xuống 19.6%: tài khoản duy nhất của mỗi client bot tham gia trước khi sale bắt đầu, và 49 trên 50 đã mua đủ Seat Cap |
+Phase 2 đặt data integrity và hot sale lên trước: 0 vi phạm trong mọi race, và Goodput gấp 2.6x baseline. Các mục tiêu dưới
+đây chưa đạt; mỗi hàng nêu quyết định đứng sau kết quả đó và điều mà quyết định ấy đổi lại được.
+
+**Từ chối sớm, và quy tắc bậc chặt.** Sales chờ connection tối đa 500 ms và chờ lock tối đa 200 ms, sau đó database
+breaker mở (ADR 0001, ADR 0003). Một bậc vỡ khi có hơn 1% lỗi hoặc chỉ một iteration bị bỏ (ADR 0005).
+
+| Chưa đạt | Vì sao | Số đo | Đổi lại |
+| --- | --- | --- | --- |
+| `book`: 150 it/s ở run 1 so với 600; run 2 và 3 không giữ được bậc nào | Checkpoint định kỳ của PostgreSQL làm ổ HDD của homelab nghẽn trong vài giây; sales trả 503 trong lúc đó, và bậc mà nó rơi vào bị vỡ | 5.8% và 6.2% lỗi ở 50 it/s trong run 2 và 3 | Trả lời nhanh khi có sự cố thật: lúc database bị tạm dừng, 92% request fail fast với p95 11 ms |
+| `contention`: 1,200 it/s so với 3,200 | Ở 1,600 it/s, hơn 1% request một chút bị lỗi 5xx hoặc timeout, theo từng đợt, trong khi pool 10 connection có lúc bị đầy | 1.3% và 1.4% request lỗi; tối đa 29 request chờ connection | 95% request vẫn xong trong 12 ms ở 1,600 it/s, và không Seat nào bị bán hai lần |
+| `browse`: 800 it/s ở run 1 so với 2,000; run 2 đến 4 không giữ được bậc nào | Quy tắc không cho phép bỏ iteration nào, và k6 đã bỏ 14 đến 17 trên khoảng 3,000 iteration khi các service gần như rảnh | p95 dưới 20 ms; iowait lên tới 12 đến 19% đúng những giây tải tụt xuống | Trung vị 0.74 ms ở 400 it/s, nhờ micro-cache |
+
+**Chia CPU và commit theo service** (ADR 0002, ADR 0004).
+
+| Chưa đạt | Vì sao | Số đo | Đổi lại |
+| --- | --- | --- | --- |
+| `login`: không giữ được bậc nào so với 60 it/s | BCrypt chạy trên một CPU của identity; backend của baseline có chín CPU | 106 đến 109% của một core ở 10 it/s | Một cơn bão login không thể lấy CPU của đợt bán vé |
+| `book` với durable commit: vỡ ở 10 it/s (chỉ báo cáo, không có mục tiêu) | Một Paid Order cần khoảng 6 lần commit: 3 ở sales, 1 ở outbox relay, 2 ở catalogue; baseline cần 3 | Ổ đĩa thực hiện 16 đến 25 fsync/s; p95 484 ms | Phía đọc được tách riêng, và không event nào bị mất giữa sales và Kafka |
+
+**Luật của đợt bán vé** (ADR 0003, [`fairness-bot-share.md`](fairness-bot-share.md)).
+
+| Chưa đạt | Vì sao | Số đo | Đổi lại |
+| --- | --- | --- | --- |
+| Hot sale: 51% người mua không có kết quả so với 1%, p95 end-to-end 108 và 109 s so với 30 s | Waiting Room admit 50 người mua/s theo thiết kế, nên người ở cuối hàng chờ lâu hơn 120 s | Baseline để 77% người mua không có kết quả | 5,000 và 4,999 trên 5,000 Seat được thanh toán, Goodput gấp 2.6x |
+| Bot: 19.6% số Seat so với 15% | Mỗi địa chỉ client có một chỗ, nhưng mỗi client bot tham gia trước khi mở bán và mua đủ Seat Cap | 49 trên 50 bot mua đủ Seat Cap | Giảm từ 82% và 81% khi mỗi Customer có một chỗ |
+
+**Phục hồi sau sự cố** (ADR 0005, ADR 0007).
+
+| Chưa đạt | Vì sao | Số đo | Đổi lại |
+| --- | --- | --- | --- |
+| Kill một instance sales: 5.7% thất bại so với 1% | Database breaker của instance còn sống mở trong khoảng 3 s | 391 claim nhận 503 | Trở lại dưới SLO 6 s sau khi kill, không Seat nào bị bán hai lần |
+| PostgreSQL crash: p95 không trở lại dưới 200 ms | Lần chạy này dùng durable commit, vốn có p95 trên ngưỡng từ trước khi crash; các Order thất bại trong lúc crash để lại một phút các lỗi 409 | p95 377 ms trước khi crash | SQL invariant pass sau khi crash |
+| Overlay HA, kill primary PostgreSQL: ghi được trở lại sau 38 s so với 30 s | `ttl` 20 s của Patroni đặt mức sàn cho việc promote, sau đó sales kết nối lại | Khoảng 21 s cho việc promote và 13 s cho sales, trên máy của developer | 0 Paid Order bị mất, 0 vi phạm |
 
 ## Giới hạn
 

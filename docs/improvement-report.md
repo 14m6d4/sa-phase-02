@@ -70,12 +70,29 @@ Highest step held, in it/s; "none" means the first step broke.
 
 Data: `results/2026-12-01-baseline-{browse,book,contention,login}-*`, `results/2026-12-06-phase2-{browse,book,contention,login}-*`.
 
-A Ceiling is where the step rules first break, not how fast one request is (`GLOSSARY.md`). Phase 2's are lower,
-except `browse` run 1, mostly because the disk's checkpoint stalls break the step they land in: sales fails fast
-through them (ADR 0001, ADR 0003), and in `browse` the gateway is suspected to block on them ("What did not improve"
-below). In the hot sale, phase 2 has 2.6x the baseline's Goodput. Two rows are not like for like: every phase 2 `book` iteration
-waits about 100 ms on the payment stub, which the baseline does not call, and `login` runs BCrypt on identity's one
-CPU, where the baseline's backend had nine.
+A Ceiling is where the step rules first break, not how fast one request is (`GLOSSARY.md`). No scenario reached its
+target; "Targets missed, and why" below explains each one. Two rows are not like for like: every phase 2 `book`
+iteration waits about 100 ms on the payment stub, which the baseline does not call, and `login` runs BCrypt on
+identity's one CPU, where the baseline's backend had nine.
+
+#### Cost of the split (ADR 0002)
+
+Both versions at the same rate, from the k6 and telemetry files of the runs above. CPU is in % of one core, over
+seconds 10 to 53 of the step.
+
+| At the same rate | Baseline | Phase 2 |
+| --- | --- | --- |
+| `browse` at 400 it/s, median latency | 11.1 and 11.4 ms | 0.74 ms (run 1) |
+| `browse` at 400 it/s, CPU of all Java services | 422% and 440% | 20% (run 1) |
+| `contention` at 1,600 it/s, median latency | 3.3 ms in all three runs | 4.2 and 4.1 ms |
+| `contention` at 1,600 it/s, CPU of all Java services | 305 to 316% | 343% and 349% |
+| `book` at 200 it/s, CPU of all Java services | 94% and 93% | 275% (run 1) |
+| `login` at 10 it/s, median latency | 80 and 78 ms | 172 and 103 ms |
+
+The design spends CPU and commits to buy isolation and a cheap read side. Reads gain the most: the gateway's
+micro-cache and catalogue answer them without touching sales. A write costs more, since the outbox, Kafka and
+catalogue's projection work on every Order. `login` has only identity's CPU, and in return a login storm cannot take
+CPU from a sale. The table compares the whole design, not the network hops alone.
 
 ### Performance, hot sale at 300 arrivals/s (ADR 0003, ADR 0005)
 
@@ -218,19 +235,41 @@ settings and the same result; that is the final measurement (`results/2026-12-10
 at: `5384cd7`, a few runs at `3323b8c` or `b8be15c` (ADR 0005), all before the review, and the bot run with one place
 per client address at `6ddb34f`, after it (#104).
 
-## What did not improve, and why
+## Targets missed, and why
 
-| Missed | Cause |
-| --- | --- |
-| `browse`, `book`, `contention` Ceilings | Measured: PostgreSQL's timed checkpoint stalls the write-cache-less HDD RAID1 for seconds. Phase 2 fails fast (500 ms connection wait, 200 ms `lock_timeout`, database breaker), so a stall becomes a burst of 503s that breaks the step it lands in; the baseline queues through it. The Ceiling follows when the checkpoint fell. |
-| `browse` broke at 50 it/s with idle services | Suspected, not verified: nginx workers block on the micro-cache and access log writes during a stall |
-| `book` latency | Payment stub answers after 100 ms; the baseline calls no provider. Inherent to the comparison |
-| `login` | Measured: identity has one CPU, BCrypt uses all of it at 10 it/s; the baseline's backend had nine |
-| Durable `book` | Suspected, not verified: a phase 2 booking commits more often, each commit waits for a flush on a 16 to 25 fsync/s disk |
-| Kill one sales instance | Measured: the surviving instance's database breaker opened for about 3 s; 391 claims got 503 |
-| PostgreSQL crash | p95 was 377 ms before the crash with durable commits, so the 200 ms recovery rule cannot be met; Orders failed in the crash leave a minute of 409s. Same disk cause as durable `book` |
-| Hot sale buyers without outcome, end-to-end p95 | The Waiting Room admits 50 buyers/s by design, below what sales sustains in a stall; a buyer late in line waits longer than 120 s |
-| Bot share | Measured: with one place per Customer the Waiting Room was fair per account, not per client (82% and 81%). One place per client address (decided in #18, measured in #104) took bots to 19.6%: each bot client's one account joins before the sale, and 49 of the 50 bought the full Seat Cap |
+Phase 2 puts data integrity and the hot sale first: 0 violations in every race, and 2.6x the baseline's Goodput. The
+targets below were missed; each row gives the decision behind the result and what that decision buys.
+
+**Refusing early, and strict step rules.** Sales waits at most 500 ms for a connection and 200 ms for a lock, then the
+database breaker opens (ADR 0001, ADR 0003). A step breaks at more than 1% failures or at one dropped iteration (ADR 0005).
+
+| Missed | Why | Measured | In return |
+| --- | --- | --- | --- |
+| `book`: 150 it/s in run 1 against 600; runs 2 and 3 held no step | PostgreSQL's timed checkpoint stalls the homelab's HDD for seconds; sales answers 503 during the stall, and the step it lands in breaks | 5.8% and 6.2% errors at 50 it/s in runs 2 and 3 | Fast answers in a real outage: with the database paused, 92% of requests fail fast at p95 11 ms |
+| `contention`: 1,200 it/s against 3,200 | At 1,600 it/s slightly more than 1% of requests failed, with a 5xx or a timeout, in bursts while the pool of 10 connections was full at times | 1.3% and 1.4% failed; up to 29 requests waiting for a connection | 95% of requests still finish within 12 ms at 1,600 it/s, and no Seat is sold twice |
+| `browse`: 800 it/s in run 1 against 2,000; runs 2 to 4 held no step | The rules allow no dropped iteration, and k6 dropped 14 to 17 of about 3,000 while the services were almost idle | p95 under 20 ms; iowait peaked at 12 to 19% in the seconds the load dipped | Median 0.74 ms at 400 it/s, from the micro-cache |
+
+**CPU and commits split by service** (ADR 0002, ADR 0004).
+
+| Missed | Why | Measured | In return |
+| --- | --- | --- | --- |
+| `login`: no step held against 60 it/s | BCrypt runs on identity's one CPU; the baseline's backend had nine | 106 to 109% of a core at 10 it/s | A login storm cannot take CPU from the sale |
+| Durable `book`: broke at 10 it/s (reported, no target) | One paid Order takes about 6 commits: 3 in sales, 1 in the outbox relay, 2 in catalogue; the baseline takes 3 | The disk does 16 to 25 fsyncs/s; p95 484 ms | The read side is separate, and no event is lost between sales and Kafka |
+
+**Rules of the sale** (ADR 0003, [`fairness-bot-share.md`](fairness-bot-share.md)).
+
+| Missed | Why | Measured | In return |
+| --- | --- | --- | --- |
+| Hot sale: 51% of buyers without an outcome against 1%, end-to-end p95 108 and 109 s against 30 s | The Waiting Room admits 50 buyers/s by design, so a buyer late in line waits longer than 120 s | The baseline left 77% without an outcome | 5,000 and 4,999 of 5,000 Seats paid, 2.6x the Goodput |
+| Bots: 19.6% of the Seats against 15% | A client address gets one place, but each bot client joins before the sale and buys the full Seat Cap | 49 of the 50 bots bought the full Seat Cap | Down from 82% and 81% with one place per Customer |
+
+**Recovery after a fault** (ADR 0005, ADR 0007).
+
+| Missed | Why | Measured | In return |
+| --- | --- | --- | --- |
+| Kill one sales instance: 5.7% failed against 1% | The surviving instance's database breaker opened for about 3 s | 391 claims got 503 | Back under the SLO 6 s after the kill, with no Seat sold twice |
+| PostgreSQL crash: p95 not back under 200 ms | This run uses durable commits, whose p95 was above the limit before the crash; Orders that failed in it leave a minute of 409s | p95 377 ms before the crash | The SQL invariants pass after the crash |
+| HA overlay, kill the PostgreSQL primary: writes back in 38 s against 30 s | Patroni's 20 s `ttl` sets the floor for a promotion, then sales reconnects | About 21 s for the promotion and 13 s for sales, on a developer machine | 0 Paid Orders lost, 0 violations |
 
 ## Limitations
 

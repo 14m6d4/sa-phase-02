@@ -60,7 +60,7 @@ Các câu lệnh nằm trong
   toàn vẹn được ưu tiên hơn hiệu năng, và hot sale được Waiting Room gate.
 - Fail fast hạ Ceiling trên một ổ đĩa bị stall: với `lock_timeout` và thời gian chờ connection 500 ms
   của ADR 0001, một checkpoint stall vài giây trở thành một loạt 503 làm vỡ bước mà nó rơi vào,
-  trong khi baseline xếp hàng chờ qua nó, nên `book` và `contention` kết thúc dưới baseline (ADR 0005). Điều này
+  trong khi baseline xếp hàng chờ qua nó, nên `book` kết thúc dưới baseline (ADR 0005). Điều này
   được chấp nhận: không request nào chờ một Seat mà Order khác đang giữ.
 - Hiếm khi có 409 sai khi transaction đang giữ một Seat sau đó rollback.
 - Giữa `expires_at` và lúc hết grace, một Order được đọc là Expired mà không cần ghi; trạng thái
@@ -109,7 +109,7 @@ harness thức dậy sớm sau khi WSL2 lùi wall clock; PR #98 sửa harness, k
 
 - **Race:** I1 đến I13, 0 vi phạm trong 100 trên 100 vòng mỗi race, không có 5xx, SQL invariant đạt
   (`results/2026-12-06-phase2-races-run1`). Baseline vi phạm I1 đến I5.
-- **`contention`:** 1,200 it/s trong cả hai run, thấp hơn một bước so với 1,600 của baseline. Ở 1,600 it/s, 1.3% và 1.5%
-  claim nhận 5xx: connection pool xếp hàng 29 request ở đầu bước.
+- **`contention`:** 1,200 it/s trong cả hai run, thấp hơn một bước so với 1,600 của baseline. Ở 1,600 it/s, 1.3% và 1.4%
+  claim thất bại vì 5xx hoặc timeout, và tối đa 29 request chờ connection (ADR 0005).
 - **Hot sale ở 300 arrival/s** (run 3 và 4): 5,000 và 4,999 trên 5,000 Seat được thanh toán, 0 Order Pending tồn đọng,
   SQL invariant đạt. Baseline bán được 1,966 và 2,039 và để lại 128 và 114 Order Pending tồn đọng.

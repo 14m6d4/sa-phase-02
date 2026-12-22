@@ -57,6 +57,9 @@ trên `cpuset` riêng.
   đặt `WAITING_ROOM_PLACES_PER_ADDRESS=0`.
 - Access token được identity ký bằng khóa bất đối xứng và được xác minh cục bộ trong từng
   service qua `common-security`, nên không request nào gọi identity trên hot path.
+- Việc tách service tốn thêm CPU và commit. Ở 200 it/s, `book` dùng 275% của một core trên mọi service Java, so với 94% của
+  baseline, và một Paid Order cần khoảng 6 lần commit thay vì 3. Phần đọc thì rẻ hơn: `browse` ở 400 it/s dùng 20%
+  so với từ 422% trở lên ("Chi phí của việc tách service" trong `docs/improvement-report.vi.md`).
 
 ## Kết quả
 
@@ -75,7 +78,7 @@ identity 1, Waiting Room, Redis và payment stub 2, catalogue và Kafka 3, sales
 | `login` | 60 | không có, không có (p95 634 và 255 ms ở 10) |
 | `book`, `synchronous_commit = on` | 30 | không có (p95 484 ms ở 10) |
 
-- **Disk stall quyết định phần lớn ceiling của phase 2.** Checkpoint định kỳ của PostgreSQL làm HDD RAID1 của homelab
+- **Disk stall quyết định ceiling của `book`.** Checkpoint định kỳ của PostgreSQL làm HDD RAID1 của homelab
   đứng trong vài giây; phase 2 fail fast (chờ connection 500 ms, `lock_timeout` 200 ms, rồi đến database breaker), nên một
   stall trở thành một loạt 503 và làm vỡ bước mà nó rơi vào. Baseline thì xếp hàng chờ qua cùng stall đó.
   Độ chênh giữa các run phụ thuộc vào thời điểm checkpoint rơi vào (ADR 0005).
